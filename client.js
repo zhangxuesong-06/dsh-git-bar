@@ -172,6 +172,8 @@ window.__ModuleLoader__.load({
       githubRepoReadmeTruncated: '仅显示前 20000 字符',
       githubRepoCopyClone: '复制克隆地址',
       githubRepoCopyCloneDone: '克隆地址已复制',
+      githubRepoOpenInBrowser: '在浏览器中打开',
+      githubRepoDetailOpen: '详情',
       githubRepoOpenSite: '打开主页',
       githubRepoNotFound: '仓库不存在或无权访问',
       githubRepoBadName: '仓库名称不合法',
@@ -547,6 +549,8 @@ window.__ModuleLoader__.load({
       githubRepoReadmeTruncated: 'Showing the first 20000 characters only',
       githubRepoCopyClone: 'Copy clone URL',
       githubRepoCopyCloneDone: 'Clone URL copied',
+      githubRepoOpenInBrowser: 'Open in browser',
+      githubRepoDetailOpen: 'Details',
       githubRepoOpenSite: 'Open homepage',
       githubRepoNotFound: 'Repository not found or not accessible',
       githubRepoBadName: 'Invalid repository name',
@@ -2163,9 +2167,10 @@ window.__ModuleLoader__.load({
                 key: 'repo-' + index + '-' + fullName,
                 role: 'button',
                 tabIndex: 0,
-                title: fullName,
+                title: toText(t('githubRepoOpenInBrowser')) + ' · ' + fullName,
+                'aria-label': toText(t('githubRepoOpenInBrowser')) + ' · ' + fullName,
                 onClick: function () {
-                  openRepoDetail(repo)
+                  openRepo(repo)
                 },
                 onKeyDown: function (event) {
                   try {
@@ -2175,7 +2180,7 @@ window.__ModuleLoader__.load({
                   } catch (error) {
                     return
                   }
-                  openRepoDetail(repo)
+                  openRepo(repo)
                 }
               },
               h(
@@ -2227,12 +2232,13 @@ window.__ModuleLoader__.load({
                   {
                     type: 'button',
                     className: 'gitbar-btn gitbar-github-btn',
+                    title: t('githubRepoDetailOpen'),
                     onClick: function (event) {
                       if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
-                      openRepo(repo)
+                      openRepoDetail(repo)
                     }
                   },
-                  t('githubRepoOpen')
+                  t('githubRepoDetailOpen')
                 )
               ),
               h('span', { className: 'gitbar-github-repo-chevron', 'aria-hidden': 'true' }, '›')
