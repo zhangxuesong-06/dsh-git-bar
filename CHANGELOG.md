@@ -3,6 +3,15 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.4.44] - 2026-11-30
+
+### 修复
+
+- **CI 在 Windows 上偶发失败（`refresh: …` 四项）**：运行时 MCP 自动挂载的启动定时器会在测试中途触发，
+  在测试上下文里读取凭据并消耗掉 mock 的 HTTP 响应，导致 token 刷新相关断言失败。现在挂载前先确认
+  `loader` 与 `ctx.plugin` 存在（测试/无 loader 的宿主直接跳过，不读凭据、不起定时器），
+  并且所有 Host 测试显式设置 `DSH_GIT_BAR_MCP=off`。
+
 ## [1.4.43] - 2026-11-30
 
 ### 功能

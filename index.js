@@ -3495,7 +3495,7 @@ export const inject = ['webServer']
  * `cordis.patch.yml` stays as the environment-variable path for people who set
  * `DSH_GIT_BAR_GITHUB_TOKEN` themselves.
  */
-async function configureGithubMcp(ctx, attempts = 3) {
+async function configureGithubMcp(ctx) {
   if (process.env.DSH_GIT_BAR_MCP === 'off') return
   // An operator-provided token already mounts the declarative row; mounting a
   // second server under the same name would only collide.
@@ -3503,6 +3503,10 @@ async function configureGithubMcp(ctx, attempts = 3) {
     disposeGithubMcp()
     return
   }
+  // Resolve the loader *before* touching credentials: a composition without a
+  // loader (unit tests, headless hosts) must not spend a token refresh on this.
+  const loader = ctx.get('loader')
+  if (!loader || typeof loader.import !== 'function' || typeof ctx.plugin !== 'function') return
   let token = ''
   let access = null
   try {
@@ -3516,11 +3520,6 @@ async function configureGithubMcp(ctx, attempts = 3) {
     return
   }
   if (githubMcpRuntime.fiber && githubMcpRuntime.token === token) return
-  const loader = ctx.get('loader')
-  if (!loader || typeof loader.import !== 'function' || typeof ctx.plugin !== 'function') {
-    if (attempts > 1) setTimeout(() => configureGithubMcp(ctx, attempts - 1).catch(() => {}), 4000)
-    return
-  }
   let plugin = null
   try {
     const namespace = await loader.import('@deepseek-ai/dsh-mcp-client', () => [])
@@ -3555,10 +3554,12 @@ export function apply(ctx) {
   // per load so an upgraded profile starts cleanly.
   cleanupGithubEnvToken().catch(() => {})
   // MCP needs the credential store and the loader, both of which may mount after
-  // this plugin, so the first attempt waits for the boot to settle.
-  const bootTimer = setTimeout(() => configureGithubMcp(ctx).catch(() => {}), 2500)
+  // this plugin, so the first attempt waits for the boot to settle. Without a
+  // loader there is nothing to mount into (unit tests, headless hosts).
+  const canMountMcp = Boolean(ctx.get('loader')) && typeof ctx.plugin === 'function'
+  const bootTimer = canMountMcp ? setTimeout(() => configureGithubMcp(ctx).catch(() => {}), 2500) : null
   ctx.effect(() => () => {
-    clearTimeout(bootTimer)
+    if (bootTimer !== null) clearTimeout(bootTimer)
     disposeGithubMcp()
   })
   const webServer = ctx.get('webServer')

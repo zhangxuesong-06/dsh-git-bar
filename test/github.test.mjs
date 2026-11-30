@@ -35,6 +35,8 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 const dataDir = mkdtempSync(join(tmpdir(), 'dshgit-gh-data-'))
 process.env.DSH_GIT_BAR_DATA_DIR = dataDir
 process.env.GIT_TERMINAL_PROMPT = '0'
+// The runtime MCP mount needs the real loader; unit hosts never have one.
+process.env.DSH_GIT_BAR_MCP = 'off'
 // Deterministic networking: never inherit the machine's proxy in the unit run.
 process.env.DSH_GIT_BAR_HTTP_PROXY = 'none'
 // Stand in for the OAuth App the project ships, so the browser flow is

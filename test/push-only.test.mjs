@@ -1,3 +1,4 @@
+process.env.DSH_GIT_BAR_MCP = 'off'
 // Strip a half-populated GIT_CONFIG_* environment (the desktop process can export GIT_CONFIG_COUNT
 // without the matching keys, which breaks every git child).
 for (const key of Object.keys(process.env)) {
