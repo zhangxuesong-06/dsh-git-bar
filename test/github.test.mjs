@@ -268,6 +268,75 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
     JSON.stringify({ total: activity.total, counts: activity.counts }),
   )
 
+  // Repository detail: metadata, newest commits and a README excerpt.
+  queued(() =>
+    respond({
+      full_name: 'octo/alpha',
+      name: 'alpha',
+      owner: { login: 'octo' },
+      private: false,
+      description: 'first repo',
+      default_branch: 'main',
+      stargazers_count: 3,
+      forks_count: 1,
+      open_issues_count: 2,
+      subscribers_count: 4,
+      size: 64,
+      archived: false,
+      fork: false,
+      visibility: 'public',
+      topics: ['dsh', 'git'],
+      html_url: 'https://github.com/octo/alpha',
+      clone_url: 'https://github.com/octo/alpha.git',
+      homepage: 'https://octo.invalid',
+      license: { spdx_id: 'MIT' },
+      language: 'TypeScript',
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2026-01-02T00:00:00Z',
+      pushed_at: '2026-01-03T00:00:00Z',
+    }),
+  )
+  queued(() =>
+    respond([
+      { sha: 'abcdef1234567890', html_url: 'https://github.com/octo/alpha/commit/abcdef1', commit: { message: 'fix: thing\n\nbody', author: { name: 'Octo', date: '2026-01-03T00:00:00Z' } } },
+      { sha: '1234567890abcdef', html_url: '', commit: { message: 'feat: other', author: { name: 'Cat', date: '2026-01-02T00:00:00Z' } } },
+    ]),
+  )
+  queued(() =>
+    respond({
+      name: 'README.md',
+      encoding: 'base64',
+      content: Buffer.from('# alpha\n\nhello world').toString('base64'),
+    }),
+  )
+  const detail = await ask(repo, '/dsh-git-bar/github/repo?name=octo/alpha')
+  check(
+    'repo detail: metadata',
+    detail.ok === true &&
+      detail.repo.fullName === 'octo/alpha' &&
+      detail.repo.stars === 3 &&
+      detail.repo.license === 'MIT' &&
+      detail.repo.defaultBranch === 'main' &&
+      detail.repo.topics.length === 2,
+    JSON.stringify(detail.repo),
+  )
+  check(
+    'repo detail: commits mapped',
+    Array.isArray(detail.commits) &&
+      detail.commits.length === 2 &&
+      detail.commits[0].shortSha === 'abcdef1' &&
+      detail.commits[0].message === 'fix: thing' &&
+      detail.commits[1].author === 'Cat',
+    JSON.stringify(detail.commits),
+  )
+  check(
+    'repo detail: readme decoded',
+    detail.readme && detail.readme.name === 'README.md' && detail.readme.text.includes('hello world') && detail.readme.truncated === false,
+    JSON.stringify(detail.readme),
+  )
+  const badDetail = await ask(repo, '/dsh-git-bar/github/repo?name=not-a-repo')
+  check('repo detail: rejects a bad name', badDetail.ok === false && badDetail.reason === 'bad-repo', JSON.stringify(badDetail))
+
   // Contribution calendar: GitHub's profile HTML is parsed into day cells.
   const calendarHtml = [
     '<h2>150 contributions in the last year</h2>',

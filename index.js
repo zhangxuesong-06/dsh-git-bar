@@ -2556,6 +2556,79 @@ async function githubActivity(ctx) {
   return { ok: true, login, total: items.length, counts, items: items.slice(0, 20) }
 }
 
+/**
+ * One repository's details for the account page: metadata, the newest commits and
+ * a README excerpt. Read-only; every call is scoped to the signed-in grant.
+ */
+async function githubRepoDetail(ctx, fullName) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = String(fullName ?? '').trim()
+  if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(name)) return { ok: false, reason: 'bad-repo' }
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const [repoResult, commitsResult, readmeResult] = await Promise.all([
+    githubRequest(`/repos/${encoded}`, { token: access.token }),
+    githubRequest(`/repos/${encoded}/commits?per_page=6`, { token: access.token }),
+    githubRequest(`/repos/${encoded}/readme`, { token: access.token }),
+  ])
+  if (!repoResult.ok) {
+    return { ok: false, reason: repoResult.reason ?? 'http-error', detail: repoResult.detail ?? '' }
+  }
+  const repo = repoResult.data && typeof repoResult.data === 'object' ? repoResult.data : {}
+  const commits = (commitsResult.ok && Array.isArray(commitsResult.data) ? commitsResult.data : []).map((commit) => {
+    const sha = asText(commit && commit.sha)
+    const info = commit && commit.commit && typeof commit.commit === 'object' ? commit.commit : {}
+    const author = info.author && typeof info.author === 'object' ? info.author : {}
+    return {
+      sha,
+      shortSha: sha.slice(0, 7),
+      message: asText(info.message).split('\n')[0],
+      author: asText(author.name) || asText(commit && commit.author && commit.author.login),
+      date: asText(author.date),
+      htmlUrl: asText(commit && commit.html_url),
+    }
+  })
+  const readme = readmeResult.ok && readmeResult.data && typeof readmeResult.data === 'object' ? readmeResult.data : null
+  let readmeText = ''
+  if (readme && typeof readme.content === 'string' && readme.content !== '') {
+    try {
+      readmeText = Buffer.from(readme.content, readme.encoding === 'base64' ? 'base64' : 'utf8').toString('utf8')
+    } catch {
+      readmeText = ''
+    }
+  }
+  return {
+    ok: true,
+    repo: {
+      fullName: asText(repo.full_name),
+      name: asText(repo.name),
+      owner: asText(repo.owner && repo.owner.login),
+      private: repo.private === true,
+      description: asText(repo.description),
+      defaultBranch: asText(repo.default_branch),
+      stars: Number(repo.stargazers_count) || 0,
+      forks: Number(repo.forks_count) || 0,
+      openIssues: Number(repo.open_issues_count) || 0,
+      watchers: Number(repo.subscribers_count ?? repo.watchers_count) || 0,
+      sizeKb: Number(repo.size) || 0,
+      archived: repo.archived === true,
+      fork: repo.fork === true,
+      visibility: asText(repo.visibility),
+      topics: Array.isArray(repo.topics) ? repo.topics.map((topic) => asText(topic)).filter(Boolean).slice(0, 12) : [],
+      htmlUrl: asText(repo.html_url) || `https://github.com/${name}`,
+      cloneUrl: asText(repo.clone_url),
+      homepage: asText(repo.homepage),
+      license: asText(repo.license && repo.license.spdx_id),
+      language: asText(repo.language),
+      createdAt: asText(repo.created_at),
+      updatedAt: asText(repo.updated_at),
+      pushedAt: asText(repo.pushed_at),
+    },
+    commits,
+    readme: readmeText === '' ? null : { name: asText(readme.name) || 'README.md', text: readmeText.slice(0, 6000), truncated: readmeText.length > 6000 },
+  }
+}
+
 async function githubRepos(ctx, query, limit) {
   const access = await githubAccessToken(ctx)
   if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
@@ -2910,7 +2983,7 @@ async function handle(ctx, req, res) {
         send(200, await githubStatus(ctx))
         return
       }
-      if (req.method !== 'POST' && step !== 'repos' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log') {
+      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log') {
         send(405, { ok: false, reason: 'method-not-allowed' })
         return
       }
@@ -2984,6 +3057,10 @@ async function handle(ctx, req, res) {
           200,
           await githubRepos(ctx, url.searchParams.get('q') ?? '', url.searchParams.get('limit') ?? ''),
         )
+        return
+      }
+      if (step === 'repo') {
+        send(200, await githubRepoDetail(ctx, url.searchParams.get('name') ?? ''))
         return
       }
       if (step === 'clone/preview') {
