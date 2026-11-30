@@ -1500,6 +1500,45 @@ window.__ModuleLoader__.load({
       return { get: get, set: set, subscribe: subscribe }
     })()
 
+    // The sidebar owns the panel-row button, so right-clicks on its padding or the
+    // label never reach the icon component. A module-level store lets the capture
+    // listener in `apply` open the same menu from anywhere inside that row.
+    var gitbarSideMenuStore = (function () {
+      var state = { open: false, x: 0, y: 0 }
+      var listeners = typeof Set === 'function' ? new Set() : null
+      function notify() {
+        if (!listeners) return
+        var snapshot = state
+        listeners.forEach(function (listener) {
+          try {
+            listener(snapshot)
+          } catch (error) {
+            /* ignore */
+          }
+        })
+      }
+      return {
+        get: function () {
+          return state
+        },
+        set: function (next) {
+          state = next && typeof next === 'object' ? { open: next.open === true, x: toNumber(next.x) || 0, y: toNumber(next.y) || 0 } : { open: false, x: 0, y: 0 }
+          notify()
+        },
+        subscribe: function (listener) {
+          if (!listeners || typeof listener !== 'function') return function () {}
+          listeners.add(listener)
+          return function () {
+            try {
+              listeners.delete(listener)
+            } catch (error) {
+              /* ignore */
+            }
+          }
+        }
+      }
+    })()
+
     function gitbarUiMode() {
       var state = gitbarUiModeStore.get()
       return state && state.mode === 'local' ? 'local' : 'github'
@@ -1525,8 +1564,17 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function computeIconMenuPosition(x, y, viewportWidth, viewportHeight, menuWidth, menuHeight) {
-      var winW = toNumber(viewportWidth) || 1024
+    /** Window size for menu placement; never throws inside a slot render. */
+    function gitbarViewportSize() {
+      try {
+        if (typeof window === 'undefined' || !window) return { width: 0, height: 0 }
+        return { width: toNumber(window.innerWidth) || 0, height: toNumber(window.innerHeight) || 0 }
+      } catch (error) {
+        return { width: 0, height: 0 }
+      }
+    }
+
+    function computeIconMenuPosition(x, y, viewportWidth, viewportHeight, menuWidth, menuHeight) {      var winW = toNumber(viewportWidth) || 1024
       var winH = toNumber(viewportHeight) || 768
       var width = toNumber(menuWidth) || 176
       var height = toNumber(menuHeight) || 96
@@ -1579,6 +1627,12 @@ window.__ModuleLoader__.load({
         var unsubscribeMode = gitbarUiModeStore.subscribe(function (next) {
           setMode(next && next.mode === 'local' ? 'local' : 'github')
         })
+        var unsubscribeSideMenu = gitbarSideMenuStore.subscribe(function (next) {
+          if (!next || next.open !== true) return
+          var viewport = gitbarViewportSize()
+          setMenuPos(computeIconMenuPosition(next.x, next.y, viewport.width, viewport.height, 176, 96))
+          setMenuOpen(true)
+        })
         setDot(githubPanelDotState())
         setMode(gitbarUiMode())
         return function () {
@@ -1590,6 +1644,11 @@ window.__ModuleLoader__.load({
           }
           try {
             unsubscribeMode()
+          } catch (error) {
+            /* ignore */
+          }
+          try {
+            unsubscribeSideMenu()
           } catch (error) {
             /* ignore */
           }
@@ -1635,6 +1694,24 @@ window.__ModuleLoader__.load({
               document.removeEventListener('pointerdown', onPointerDown, true)
               document.removeEventListener('scroll', onScroll, true)
             }
+          } catch (error) {
+            /* ignore */
+          }
+        }
+      }, [menuOpen])
+      // Mount the dialog in the top layer once it renders; close it when the menu
+      // state goes away so the native dialog never lingers.
+      useEffect(function () {
+        if (!menuOpen) return undefined
+        var element = menuRef.current
+        try {
+          if (element && typeof element.show === 'function' && element.open !== true) element.show()
+        } catch (error) {
+          /* an already-open dialog is fine */
+        }
+        return function () {
+          try {
+            if (element && typeof element.close === 'function' && element.open === true) element.close()
           } catch (error) {
             /* ignore */
           }
@@ -1708,12 +1785,23 @@ window.__ModuleLoader__.load({
           h('span', { className: 'gitbar-side-dot gitbar-side-dot-' + dot, 'aria-hidden': 'true' }),
           menuOpen
             ? h(
-              'div',
+              // A native dialog sits in the top layer, so the rail's overflow and
+              // transforms can neither clip nor re-anchor the menu.
+              'dialog',
               {
                 ref: menuRef,
                 className: 'gitbar-panel gitbar-side-menu',
                 role: 'menu',
-                style: { position: 'fixed', left: posHook[0].left + 'px', top: posHook[0].top + 'px', width: '176px', zIndex: 2147483647 }
+                'aria-label': translate('switchPanelGithub'),
+                onCancel: function (event) {
+                  try {
+                    if (event && typeof event.preventDefault === 'function') event.preventDefault()
+                  } catch (error) {
+                    /* ignore */
+                  }
+                  setMenuOpen(false)
+                },
+                style: { position: 'fixed', left: posHook[0].left + 'px', top: posHook[0].top + 'px', width: '176px', margin: 0, inset: 'auto', zIndex: 2147483647 }
               },
               h('style', { key: 'gitbar-side-menu-style' }, CSS),
               menuItem('github', translate('switchPanelGithub')),
@@ -13656,6 +13744,41 @@ window.__ModuleLoader__.load({
 
     // ── plugin registration ───────────────────────────────────────────────
     function apply(ctx) {
+      // The sidebar owns the panel-row button, so a right-click on its padding or
+      // label never reaches the slot component. Capture it here: any button that
+      // contains our glyph is our row.
+      try {
+        if (typeof document !== 'undefined' && document && typeof document.addEventListener === 'function') {
+          var onSidebarContextMenu = function (event) {
+            try {
+              if (!event || event.defaultPrevented) return
+              var target = event.target
+              var button = target && typeof target.closest === 'function' ? target.closest('button') : null
+              if (!button || typeof button.querySelector !== 'function') return
+              if (!button.querySelector('.gitbar-side-icon')) return
+              if (typeof event.preventDefault === 'function') event.preventDefault()
+              if (typeof event.stopPropagation === 'function') event.stopPropagation()
+              gitbarSideMenuStore.set({ open: true, x: toNumber(event.clientX) || 0, y: toNumber(event.clientY) || 0 })
+            } catch (error) {
+              /* a broken click must not break the rail */
+            }
+          }
+          document.addEventListener('contextmenu', onSidebarContextMenu, true)
+          if (ctx && typeof ctx.effect === 'function') {
+            ctx.effect(function () {
+              return function () {
+                try {
+                  document.removeEventListener('contextmenu', onSidebarContextMenu, true)
+                } catch (error) {
+                  /* ignore */
+                }
+              }
+            })
+          }
+        }
+      } catch (error) {
+        /* outside a browser document */
+      }
       try {
         requestJson(withQuery(LOCAL_BASE + '/roots', [{ key: 'session', value: lastCapsuleSessionId }]), null, function (result) {
           if (result && result.ok === true && result.config && (result.config.uiMode === 'local' || result.config.uiMode === 'github')) {
