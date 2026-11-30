@@ -309,6 +309,13 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
       content: Buffer.from('# alpha\n\nhello world').toString('base64'),
     }),
   )
+  queued(() =>
+    respond([
+      { name: 'main', protected: true, commit: { sha: 'aaaaaaaaaaaaaaaa' } },
+      { name: 'feature', protected: false, commit: { sha: 'bbbbbbbbbbbbbbbb' } },
+    ]),
+  )
+  queued(() => respond([{ name: 'v1.4.40', commit: { sha: 'cccccccccccccccc' } }]))
   const detail = await ask(repo, '/dsh-git-bar/github/repo?name=octo/alpha')
   check(
     'repo detail: metadata',
@@ -333,6 +340,18 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
     'repo detail: readme decoded',
     detail.readme && detail.readme.name === 'README.md' && detail.readme.text.includes('hello world') && detail.readme.truncated === false,
     JSON.stringify(detail.readme),
+  )
+  check(
+    'repo detail: branches and tags',
+    Array.isArray(detail.branches) &&
+      detail.branches.length === 2 &&
+      detail.branches[0].name === 'main' &&
+      detail.branches[0].protected === true &&
+      detail.branches[0].sha === 'aaaaaaaaaaaaaaaa' &&
+      Array.isArray(detail.tags) &&
+      detail.tags.length === 1 &&
+      detail.tags[0].name === 'v1.4.40',
+    JSON.stringify({ branches: detail.branches, tags: detail.tags }),
   )
   const badDetail = await ask(repo, '/dsh-git-bar/github/repo?name=not-a-repo')
   check('repo detail: rejects a bad name', badDetail.ok === false && badDetail.reason === 'bad-repo', JSON.stringify(badDetail))

@@ -2566,10 +2566,12 @@ async function githubRepoDetail(ctx, fullName) {
   const name = String(fullName ?? '').trim()
   if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(name)) return { ok: false, reason: 'bad-repo' }
   const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
-  const [repoResult, commitsResult, readmeResult] = await Promise.all([
+  const [repoResult, commitsResult, readmeResult, branchesResult, tagsResult] = await Promise.all([
     githubRequest(`/repos/${encoded}`, { token: access.token }),
     githubRequest(`/repos/${encoded}/commits?per_page=6`, { token: access.token }),
     githubRequest(`/repos/${encoded}/readme`, { token: access.token }),
+    githubRequest(`/repos/${encoded}/branches?per_page=30`, { token: access.token }),
+    githubRequest(`/repos/${encoded}/tags?per_page=30`, { token: access.token }),
   ])
   if (!repoResult.ok) {
     return { ok: false, reason: repoResult.reason ?? 'http-error', detail: repoResult.detail ?? '' }
@@ -2597,6 +2599,16 @@ async function githubRepoDetail(ctx, fullName) {
       readmeText = ''
     }
   }
+  const branches = (branchesResult.ok && Array.isArray(branchesResult.data) ? branchesResult.data : [])
+    .map((branch) => ({
+      name: asText(branch && branch.name),
+      sha: asText(branch && branch.commit && branch.commit.sha),
+      protected: branch && branch.protected === true,
+    }))
+    .filter((branch) => branch.name !== '')
+  const tags = (tagsResult.ok && Array.isArray(tagsResult.data) ? tagsResult.data : [])
+    .map((tag) => ({ name: asText(tag && tag.name), sha: asText(tag && tag.commit && tag.commit.sha) }))
+    .filter((tag) => tag.name !== '')
   return {
     ok: true,
     repo: {
@@ -2625,7 +2637,9 @@ async function githubRepoDetail(ctx, fullName) {
       pushedAt: asText(repo.pushed_at),
     },
     commits,
-    readme: readmeText === '' ? null : { name: asText(readme.name) || 'README.md', text: readmeText.slice(0, 6000), truncated: readmeText.length > 6000 },
+    branches,
+    tags,
+    readme: readmeText === '' ? null : { name: asText(readme.name) || 'README.md', text: readmeText.slice(0, 20000), truncated: readmeText.length > 20000 },
   }
 }
 
