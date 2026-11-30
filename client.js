@@ -157,13 +157,19 @@ window.__ModuleLoader__.load({
       githubDeviceOpen: '打开验证页',
       githubDeviceExpired: '验证码已过期，请重试',
       githubDeviceDenied: '授权被拒绝',
+      githubRepoBranches: '分支 {n}',
+      githubRepoTags: '标签 {n}',
+      githubRepoDefaultBranchBadge: '默认',
+      githubRepoExpand: '展开',
+      githubRepoCollapse: '收起',
+      githubRepoMore: '+{n}',
       githubRepoDetailLoading: '正在读取仓库…',
       githubRepoDetailError: '仓库详情加载失败',
       githubRepoDetailRetry: '重试',
       githubRepoCommitTitle: '最近提交',
       githubRepoReadmeTitle: 'README',
       githubRepoNoReadme: '没有 README',
-      githubRepoReadmeTruncated: '仅显示前 6000 字符',
+      githubRepoReadmeTruncated: '仅显示前 20000 字符',
       githubRepoCopyClone: '复制克隆地址',
       githubRepoCopyCloneDone: '克隆地址已复制',
       githubRepoOpenSite: '打开主页',
@@ -526,13 +532,19 @@ window.__ModuleLoader__.load({
       githubDeviceOpen: 'Open verification page',
       githubDeviceExpired: 'The code expired, please try again',
       githubDeviceDenied: 'Authorization denied',
+      githubRepoBranches: 'Branches {n}',
+      githubRepoTags: 'Tags {n}',
+      githubRepoDefaultBranchBadge: 'default',
+      githubRepoExpand: 'Expand',
+      githubRepoCollapse: 'Collapse',
+      githubRepoMore: '+{n}',
       githubRepoDetailLoading: 'Loading repository…',
       githubRepoDetailError: 'Failed to load repository details',
       githubRepoDetailRetry: 'Retry',
       githubRepoCommitTitle: 'Recent commits',
       githubRepoReadmeTitle: 'README',
       githubRepoNoReadme: 'No README',
-      githubRepoReadmeTruncated: 'Showing the first 6000 characters only',
+      githubRepoReadmeTruncated: 'Showing the first 20000 characters only',
       githubRepoCopyClone: 'Copy clone URL',
       githubRepoCopyCloneDone: 'Clone URL copied',
       githubRepoOpenSite: 'Open homepage',
@@ -1543,6 +1555,15 @@ window.__ModuleLoader__.load({
       var detailErrorHook = useState('')
       var detailError = detailErrorHook[0]
       var setDetailError = detailErrorHook[1]
+      var detailBranchesHook = useState(false)
+      var detailBranchesOpen = detailBranchesHook[0]
+      var setDetailBranchesOpen = detailBranchesHook[1]
+      var detailTagsHook = useState(false)
+      var detailTagsOpen = detailTagsHook[0]
+      var setDetailTagsOpen = detailTagsHook[1]
+      var detailCommitsHook = useState(true)
+      var detailCommitsOpen = detailCommitsHook[0]
+      var setDetailCommitsOpen = detailCommitsHook[1]
       var alive = useRef(true)
       var statusAbort = useRef(null)
       var networkAbort = useRef(null)
@@ -1840,6 +1861,9 @@ window.__ModuleLoader__.load({
         if (!fullName) return
         setDetailName(fullName)
         setDetailClosing(false)
+        setDetailBranchesOpen(false)
+        setDetailTagsOpen(false)
+        setDetailCommitsOpen(true)
         setDetailOpen(true)
         setDetailData(null)
         setDetailError('')
@@ -2366,6 +2390,86 @@ window.__ModuleLoader__.load({
             return h('span', { className: 'gitbar-github-chip', key: 'topic-' + toText(topic) }, toText(topic))
           })))
         }
+        function openRefUrl(url) {
+          var opened = null
+          try {
+            if (typeof window !== 'undefined' && window && typeof window.open === 'function') opened = window.open(url, '_blank', 'noopener,noreferrer')
+          } catch (error) {
+            opened = null
+          }
+          if (!opened) {
+            copyClientText(url)
+            showNotice(t('githubLinkCopied'))
+          }
+        }
+
+        var detailBranches = Array.isArray(detailData.branches) ? detailData.branches.slice(0, 30) : []
+        if (detailBranches.length > 0) {
+          var branchVisible = detailBranchesOpen ? detailBranches : detailBranches.slice(0, 6)
+          var branchChips = branchVisible.map(function (branch) {
+            var branchName = toText(branch && branch.name)
+            var isDefault = branchName === toText(detailRepo.defaultBranch)
+            return h('button', {
+              type: 'button',
+              className: 'gitbar-github-chip gitbar-repo-ref',
+              key: 'branch-' + branchName,
+              title: toText(branch && branch.sha),
+              onClick: function (event) {
+                if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+                openRefUrl('https://github.com/' + toText(detailRepo.fullName) + '/tree/' + encodeURIComponent(branchName))
+              }
+            }, branchName, isDefault ? h('span', { className: 'gitbar-repo-ref-default' }, t('githubRepoDefaultBranchBadge')) : null)
+          })
+          if (!detailBranchesOpen && detailBranches.length > 6) branchChips.push(h('span', { className: 'gitbar-github-chip', key: 'branch-more' }, toText(t('githubRepoMore')).replace('{n}', String(detailBranches.length - 6))))
+          repoDetailBody.push(
+            h('div', { className: 'gitbar-repo-refgroup', key: 'branches' },
+              h('button', {
+                type: 'button',
+                className: 'gitbar-repo-refgroup-head',
+                'aria-expanded': detailBranchesOpen ? 'true' : 'false',
+                onClick: function () { setDetailBranchesOpen(!detailBranchesOpen) }
+              },
+                h('span', { className: 'gitbar-repo-refgroup-title' }, toText(t('githubRepoBranches')).replace('{n}', String(detailBranches.length))),
+                h('span', { className: 'gitbar-repo-refgroup-hint' }, detailBranchesOpen ? t('githubRepoCollapse') : t('githubRepoExpand')),
+                h('span', { className: 'gitbar-repo-refgroup-caret', 'aria-hidden': 'true' }, detailBranchesOpen ? '▾' : '▸')
+              ),
+              h('div', { className: 'gitbar-repo-chips' }, branchChips)
+            )
+          )
+        }
+        var detailTags = Array.isArray(detailData.tags) ? detailData.tags.slice(0, 30) : []
+        if (detailTags.length > 0) {
+          var tagVisible = detailTagsOpen ? detailTags : detailTags.slice(0, 6)
+          var tagChips = tagVisible.map(function (tag) {
+            var tagName = toText(tag && tag.name)
+            return h('button', {
+              type: 'button',
+              className: 'gitbar-github-chip gitbar-repo-ref',
+              key: 'tag-' + tagName,
+              title: toText(tag && tag.sha),
+              onClick: function (event) {
+                if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+                openRefUrl('https://github.com/' + toText(detailRepo.fullName) + '/releases/tag/' + encodeURIComponent(tagName))
+              }
+            }, tagName)
+          })
+          if (!detailTagsOpen && detailTags.length > 6) tagChips.push(h('span', { className: 'gitbar-github-chip', key: 'tag-more' }, toText(t('githubRepoMore')).replace('{n}', String(detailTags.length - 6))))
+          repoDetailBody.push(
+            h('div', { className: 'gitbar-repo-refgroup', key: 'tags' },
+              h('button', {
+                type: 'button',
+                className: 'gitbar-repo-refgroup-head',
+                'aria-expanded': detailTagsOpen ? 'true' : 'false',
+                onClick: function () { setDetailTagsOpen(!detailTagsOpen) }
+              },
+                h('span', { className: 'gitbar-repo-refgroup-title' }, toText(t('githubRepoTags')).replace('{n}', String(detailTags.length))),
+                h('span', { className: 'gitbar-repo-refgroup-hint' }, detailTagsOpen ? t('githubRepoCollapse') : t('githubRepoExpand')),
+                h('span', { className: 'gitbar-repo-refgroup-caret', 'aria-hidden': 'true' }, detailTagsOpen ? '▾' : '▸')
+              ),
+              h('div', { className: 'gitbar-repo-chips' }, tagChips)
+            )
+          )
+        }
         var detailActions = [
           h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', key: 'clone', onClick: function () { cloneRepo(detailRepo) } }, t('githubRepoClone')),
           h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', key: 'open', onClick: function () { openRepo(detailRepo) } }, t('githubRepoOpen')),
@@ -2377,7 +2481,16 @@ window.__ModuleLoader__.load({
         if (detailCommits.length > 0) {
           repoDetailBody.push(
             h('div', { className: 'gitbar-repo-section', key: 'commits' },
-              h('span', { className: 'gitbar-repo-section-title' }, t('githubRepoCommitTitle')),
+              h('button', {
+                type: 'button',
+                className: 'gitbar-repo-section-toggle',
+                'aria-expanded': detailCommitsOpen ? 'true' : 'false',
+                onClick: function () { setDetailCommitsOpen(!detailCommitsOpen) }
+              },
+                h('span', { className: 'gitbar-repo-section-title' }, toText(t('githubRepoCommitTitle')) + ' (' + String(detailCommits.length) + ')'),
+                h('span', { className: 'gitbar-repo-section-caret', 'aria-hidden': 'true' }, detailCommitsOpen ? '▾' : '▸')
+              ),
+              h('div', { className: 'gitbar-repo-commits-body' + (detailCommitsOpen ? ' gitbar-repo-commits-open' : '') },
               detailCommits.map(function (commit, commitIndex) {
                 return h('button', {
                   type: 'button',
@@ -2405,6 +2518,7 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'gitbar-repo-commit-meta' }, formatAgoText(t, commit && commit.date, nowTick))
                 )
               })
+              )
             )
           )
         }
@@ -2414,7 +2528,7 @@ window.__ModuleLoader__.load({
             h('span', { className: 'gitbar-repo-section-title' }, t('githubRepoReadmeTitle')),
             readme && toText(readme.text)
               ? h('div', null,
-                h('pre', { className: 'gitbar-repo-readme' }, toText(readme.text)),
+                h('div', { className: 'gitbar-md-wrap' }, renderGithubMarkdown(readme.text)),
                 readme.truncated === true ? h('span', { className: 'gitbar-repo-hint' }, t('githubRepoReadmeTruncated')) : null
               )
               : h('span', { className: 'gitbar-repo-hint' }, t('githubRepoNoReadme'))
@@ -3391,6 +3505,369 @@ window.__ModuleLoader__.load({
         timer = null
         settle.apply(null, arguments)
       })
+    }
+
+    // ── Minimal zero-dependency Markdown renderer (React elements only) ──
+    // Deliberately linear: one pass over lines, one pass per inline run, no
+    // nested backtracking regexes, so a 20k-char README stays cheap.
+    function markdownSafeUrl(raw) {
+      var value = toText(raw).trim()
+      if (!value) return ''
+      if (value.charAt(0) === '#') return value
+      var lower = value.toLowerCase()
+      if (lower.indexOf('http://') === 0 || lower.indexOf('https://') === 0) return value
+      return ''
+    }
+
+    function markdownOpenLink(url) {
+      var href = toText(url)
+      if (!href || href.charAt(0) === '#') return
+      try {
+        if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
+          var opened = window.open(href, '_blank', 'noopener,noreferrer')
+          if (opened) return
+        }
+      } catch (error) {
+        /* ignore */
+      }
+      copyClientText(href)
+    }
+
+    function renderMarkdownInline(text, prefix) {
+      var source = toText(text)
+      var nodes = []
+      var buffer = ''
+      var serial = 0
+      var index = 0
+      function pushNode(node) {
+        if (buffer) {
+          nodes.push(buffer)
+          buffer = ''
+        }
+        nodes.push(node)
+      }
+      function nextKey() {
+        serial += 1
+        return prefix + '-i' + serial
+      }
+      while (index < source.length) {
+        var rest = source.slice(index)
+        var match = null
+        if (rest.charAt(0) === '`') {
+          match = /^`([^`\n]+)`/.exec(rest)
+          if (match) {
+            pushNode(h('code', { className: 'gitbar-md-code', key: nextKey() }, match[1]))
+            index += match[0].length
+            continue
+          }
+        }
+        if (rest.indexOf('![') === 0) {
+          match = /^!\[([^\]\n]*)\]\(([^)\s]+)\)/.exec(rest)
+          if (match) {
+            var imageSrc = markdownSafeUrl(match[2])
+            if (imageSrc) {
+              pushNode(
+                h('img', {
+                  className: 'gitbar-md-img',
+                  key: nextKey(),
+                  src: imageSrc,
+                  alt: match[1],
+                  title: match[1],
+                  loading: 'lazy',
+                  onError: function (event) {
+                    try {
+                      if (event && event.target) event.target.style.display = 'none'
+                    } catch (error) {
+                      /* ignore */
+                    }
+                  }
+                })
+              )
+            } else {
+              pushNode(match[0])
+            }
+            index += match[0].length
+            continue
+          }
+        }
+        if (rest.charAt(0) === '[') {
+          match = /^\[([^\]\n]*)\]\(([^)\s]+)\)/.exec(rest)
+          if (match) {
+            var linkUrl = markdownSafeUrl(match[2])
+            if (linkUrl) {
+              pushNode(
+                h(
+                  'a',
+                  {
+                    className: 'gitbar-md-link',
+                    key: nextKey(),
+                    href: linkUrl,
+                    rel: 'noopener noreferrer',
+                    target: '_blank',
+                    onClick: function (event) {
+                      if (event && typeof event.preventDefault === 'function') event.preventDefault()
+                      markdownOpenLink(linkUrl)
+                    }
+                  },
+                  renderMarkdownInline(match[1], nextKey())
+                )
+              )
+            } else {
+              pushNode(match[0])
+            }
+            index += match[0].length
+            continue
+          }
+        }
+        if (rest.charAt(0) === '<') {
+          match = /^<(https?:\/\/[^>\s]+)>/.exec(rest)
+          if (match) {
+            pushNode(
+              h(
+                'a',
+                {
+                  className: 'gitbar-md-link',
+                  key: nextKey(),
+                  href: match[1],
+                  rel: 'noopener noreferrer',
+                  target: '_blank',
+                  onClick: function (event) {
+                    if (event && typeof event.preventDefault === 'function') event.preventDefault()
+                    markdownOpenLink(match[1])
+                  }
+                },
+                match[1]
+              )
+            )
+            index += match[0].length
+            continue
+          }
+        }
+        if (rest.indexOf('**') === 0) {
+          match = /^\*\*([^*\n]+)\*\*/.exec(rest)
+          if (match) {
+            pushNode(h('strong', { className: 'gitbar-md-strong', key: nextKey() }, renderMarkdownInline(match[1], nextKey())))
+            index += match[0].length
+            continue
+          }
+        }
+        if (rest.indexOf('~~') === 0) {
+          match = /^~~([^~\n]+)~~/.exec(rest)
+          if (match) {
+            pushNode(h('del', { className: 'gitbar-md-del', key: nextKey() }, renderMarkdownInline(match[1], nextKey())))
+            index += match[0].length
+            continue
+          }
+        }
+        if (rest.charAt(0) === '*' || rest.charAt(0) === '_') {
+          match = rest.charAt(0) === '*' ? /^\*([^*\n]+)\*/.exec(rest) : /^_([^_\n]+)_/.exec(rest)
+          if (match) {
+            pushNode(h('em', { className: 'gitbar-md-em', key: nextKey() }, renderMarkdownInline(match[1], nextKey())))
+            index += match[0].length
+            continue
+          }
+        }
+        buffer += source.charAt(index)
+        index += 1
+      }
+      if (buffer) nodes.push(buffer)
+      return nodes
+    }
+
+    function markdownIsBlockStart(line) {
+      var value = toText(line)
+      if (!value.trim()) return true
+      if (/^```/.test(value)) return true
+      if (/^#{1,6}\s+/.test(value)) return true
+      if (/^(?:-{3,}|\*{3,}|_{3,})\s*$/.test(value)) return true
+      if (/^>\s?/.test(value)) return true
+      if (/^\s*(?:[-*+]|\d+\.)\s+/.test(value)) return true
+      if (value.indexOf('|') >= 0) return true
+      return false
+    }
+
+    function markdownSplitCells(line) {
+      var value = toText(line).trim()
+      if (value.charAt(0) === '|') value = value.slice(1)
+      if (value.charAt(value.length - 1) === '|') value = value.slice(0, -1)
+      return value.split('|').map(function (cell) {
+        return cell.trim()
+      })
+    }
+
+    function markdownTableAlignments(separatorLine) {
+      return markdownSplitCells(separatorLine).map(function (cell) {
+        var value = toText(cell)
+        var left = value.charAt(0) === ':'
+        var right = value.charAt(value.length - 1) === ':'
+        if (left && right) return 'center'
+        if (right) return 'right'
+        if (left) return 'left'
+        return ''
+      })
+    }
+
+    function markdownTableSeparator(line) {
+      var value = toText(line).trim()
+      if (value.indexOf('|') < 0 && value.indexOf('-') < 0) return false
+      return /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/.test(value)
+    }
+
+    function renderMarkdownBlocks(source) {
+      var lines = toText(source).replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')
+      var blocks = []
+      var serial = 0
+      var index = 0
+      function nextKey() {
+        serial += 1
+        return 'md-b' + serial
+      }
+      while (index < lines.length) {
+        var line = lines[index]
+        if (!toText(line).trim()) {
+          index += 1
+          continue
+        }
+        var fence = /^```(\S*)\s*$/.exec(toText(line))
+        if (fence) {
+          var language = toText(fence[1])
+          var codeLines = []
+          index += 1
+          while (index < lines.length && !/^```\s*$/.test(toText(lines[index]))) {
+            codeLines.push(lines[index])
+            index += 1
+          }
+          if (index < lines.length) index += 1
+          blocks.push(
+            h(
+              'pre',
+              { className: 'gitbar-md-pre', key: nextKey() },
+              language ? h('span', { className: 'gitbar-md-lang' }, language) : null,
+              h('code', null, codeLines.join('\n'))
+            )
+          )
+          continue
+        }
+        var heading = /^(#{1,6})\s+(.*)$/.exec(toText(line))
+        if (heading) {
+          var level = heading[1].length
+          blocks.push(h('h' + level, { className: 'gitbar-md-h gitbar-md-h' + level, key: nextKey() }, renderMarkdownInline(heading[2], nextKey())))
+          index += 1
+          continue
+        }
+        if (/^(?:-{3,}|\*{3,}|_{3,})\s*$/.test(toText(line).trim())) {
+          blocks.push(h('hr', { className: 'gitbar-md-hr', key: nextKey() }))
+          index += 1
+          continue
+        }
+        if (/^>\s?/.test(toText(line))) {
+          var quoteLines = []
+          while (index < lines.length && /^>\s?/.test(toText(lines[index]))) {
+            quoteLines.push(toText(lines[index]).replace(/^>\s?/, ''))
+            index += 1
+          }
+          blocks.push(h('blockquote', { className: 'gitbar-md-quote', key: nextKey() }, renderMarkdownBlocks(quoteLines.join('\n'))))
+          continue
+        }
+        if (toText(line).indexOf('|') >= 0 && index + 1 < lines.length && markdownTableSeparator(lines[index + 1])) {
+          var headerCells = markdownSplitCells(line)
+          var alignments = markdownTableAlignments(lines[index + 1])
+          index += 2
+          var bodyRows = []
+          while (index < lines.length && toText(lines[index]).indexOf('|') >= 0 && toText(lines[index]).trim()) {
+            bodyRows.push(markdownSplitCells(lines[index]))
+            index += 1
+          }
+          var headerRow = h(
+            'tr',
+            { key: nextKey() },
+            headerCells.map(function (cell, cellIndex) {
+              return h('th', { className: 'gitbar-md-th', key: 'th-' + cellIndex, style: { textAlign: alignments[cellIndex] || 'left' } }, renderMarkdownInline(cell, nextKey()))
+            })
+          )
+          var tableRows = bodyRows.map(function (row) {
+            var rowKey = nextKey()
+            return h(
+              'tr',
+              { key: rowKey },
+              headerCells.map(function (cell, cellIndex) {
+                return h(
+                  'td',
+                  { className: 'gitbar-md-td', key: 'td-' + cellIndex, style: { textAlign: alignments[cellIndex] || 'left' } },
+                  renderMarkdownInline(row[cellIndex] === undefined ? '' : row[cellIndex], nextKey())
+                )
+              })
+            )
+          })
+          blocks.push(
+            h(
+              'div',
+              { className: 'gitbar-md-table-wrap', key: nextKey() },
+              h('table', { className: 'gitbar-md-table' }, h('thead', null, headerRow), h('tbody', null, tableRows))
+            )
+          )
+          continue
+        }
+        var unordered = /^(\s*)([-*+])\s+(.*)$/.exec(toText(line))
+        var ordered = unordered ? null : /^(\s*)(\d+)\.\s+(.*)$/.exec(toText(line))
+        if (unordered || ordered) {
+          var isOrdered = Boolean(ordered)
+          var items = []
+          while (index < lines.length) {
+            var itemMatch = isOrdered ? /^(\s*)(\d+)\.\s+(.*)$/.exec(toText(lines[index])) : /^(\s*)([-*+])\s+(.*)$/.exec(toText(lines[index]))
+            if (!itemMatch) break
+            var indent = itemMatch[1].length
+            var item = { indent: indent, text: itemMatch[3], children: [] }
+            if (indent >= 2 && items.length > 0) items[items.length - 1].children.push(item)
+            else items.push(item)
+            index += 1
+          }
+          blocks.push(
+            h(
+              isOrdered ? 'ol' : 'ul',
+              { className: 'gitbar-md-list', key: nextKey() },
+              items.map(function (item) {
+                var itemKey = nextKey()
+                return h(
+                  'li',
+                  { className: 'gitbar-md-li', key: itemKey },
+                  renderMarkdownInline(item.text, itemKey),
+                  item.children.length > 0
+                    ? h(
+                      'ul',
+                      { className: 'gitbar-md-list gitbar-md-list-nested' },
+                      item.children.map(function (child) {
+                        return h('li', { className: 'gitbar-md-li', key: nextKey() }, renderMarkdownInline(child.text, nextKey()))
+                      })
+                    )
+                    : null
+                )
+              })
+            )
+          )
+          continue
+        }
+        var paragraphLines = []
+        while (index < lines.length && !markdownIsBlockStart(lines[index])) {
+          paragraphLines.push(toText(lines[index]))
+          index += 1
+        }
+        if (paragraphLines.length === 0) {
+          paragraphLines.push(toText(line))
+          index += 1
+        }
+        var paragraphChildren = []
+        paragraphLines.forEach(function (paragraphLine, lineIndex) {
+          if (lineIndex > 0) paragraphChildren.push(h('br', { key: 'br-' + lineIndex }))
+          paragraphChildren.push.apply(paragraphChildren, renderMarkdownInline(paragraphLine, nextKey()))
+        })
+        blocks.push(h('p', { className: 'gitbar-md-p', key: nextKey() }, paragraphChildren))
+      }
+      return blocks
+    }
+
+    function renderGithubMarkdown(text) {
+      return h('div', { className: 'gitbar-md' }, renderMarkdownBlocks(text))
     }
 
     function describeClientNode(element) {
@@ -4471,6 +4948,40 @@ window.__ModuleLoader__.load({
       '.gitbar-repo-readme{margin:0;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;line-height:1.5;max-height:320px;overflow:auto;background:var(--dsw-alias-bg-layer-2);border-radius:6px;padding:8px}',
       '.gitbar-repo-state{padding:12px;font-size:11.5px;color:var(--dsw-alias-label-secondary);display:flex;flex-direction:column;gap:8px;align-items:flex-start}',
       '.gitbar-repo-hint{font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-md{display:flex;flex-direction:column;gap:6px;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-primary);word-break:break-word}',
+      '.gitbar-md-wrap{max-height:320px;overflow:auto;padding:8px;background:var(--dsw-alias-bg-layer-2);border-radius:6px}',
+      '.gitbar-md-h{margin:2px 0;font-weight:600;line-height:1.3}',
+      '.gitbar-md-h1{font-size:16px}',
+      '.gitbar-md-h2{font-size:14px}',
+      '.gitbar-md-h3{font-size:13px}',
+      '.gitbar-md-h4{font-size:12px}',
+      '.gitbar-md-h5,.gitbar-md-h6{font-size:11.5px}',
+      '.gitbar-md-p{margin:0}',
+      '.gitbar-md-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;background:var(--dsw-alias-bg-layer-2);border-radius:3px;padding:0 3px}',
+      '.gitbar-md-pre{position:relative;margin:0;padding:8px;background:var(--dsw-alias-bg-layer-2);border-radius:6px;overflow:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;line-height:1.5;max-height:280px}',
+      '.gitbar-md-pre code{font-family:inherit;background:transparent;padding:0}',
+      '.gitbar-md-lang{display:block;font-size:9px;color:var(--dsw-alias-label-secondary);text-transform:uppercase;margin-bottom:4px}',
+      '.gitbar-md-hr{border:none;border-top:1px solid var(--dsw-alias-border-l1);margin:4px 0}',
+      '.gitbar-md-quote{margin:0;padding:2px 0 2px 8px;border-left:3px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-md-list{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:2px}',
+      '.gitbar-md-list-nested{margin-top:2px}',
+      '.gitbar-md-table-wrap{overflow:auto;max-width:100%}',
+      '.gitbar-md-table{border-collapse:collapse;font-size:11px}',
+      '.gitbar-md-th,.gitbar-md-td{border:1px solid var(--dsw-alias-border-l1);padding:3px 6px}',
+      '.gitbar-md-th{background:var(--dsw-alias-bg-layer-2);font-weight:600}',
+      '.gitbar-md-img{max-width:100%;height:auto;display:block;margin:4px 0}',
+      '.gitbar-md-link{color:var(--dsw-alias-brand-primary);text-decoration:underline}',
+      '.gitbar-repo-refgroup{display:flex;flex-direction:column;gap:4px}',
+      '.gitbar-repo-refgroup-head{display:flex;align-items:center;gap:6px;padding:0;border:none;background:transparent;color:inherit;font:inherit;font-size:11px;cursor:pointer;text-align:left}',
+      '.gitbar-repo-refgroup-title{font-weight:600}',
+      '.gitbar-repo-refgroup-hint{font-size:10px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-repo-refgroup-caret{font-size:10px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-repo-ref{display:inline-flex;align-items:center;gap:3px;cursor:pointer;font:inherit;background:transparent}',
+      '.gitbar-repo-ref-default{font-size:9px;padding:0 3px;border:1px solid var(--dsw-alias-border-l2);border-radius:4px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-repo-section-toggle{display:flex;align-items:center;gap:6px;padding:0;border:none;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:left}',
+      '.gitbar-repo-section-caret{font-size:10px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-repo-commits-body{max-height:0;opacity:0;overflow:hidden;transition:max-height 120ms ease,opacity 120ms ease}',
+      '.gitbar-repo-commits-open{max-height:520px;opacity:1}',
       '.gitbar-github-repo-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}',
       '.gitbar-github-repo-name{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-github-repo-badge{flex:0 0 auto;padding:0 4px;border:1px solid var(--dsw-alias-border-l2);border-radius:5px;font-size:9px;line-height:14px;color:var(--dsw-alias-label-secondary)}',
@@ -4613,7 +5124,7 @@ window.__ModuleLoader__.load({
       '.gitbar-gp-login{display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l1)}',
       '@keyframes gitbar-gp-in{from{opacity:0;transform:translateY(-4px) scale(.99)}to{opacity:1;transform:none}}',
       '@keyframes gitbar-github-in{from{opacity:0;transform:translateY(-2px)}to{opacity:1;transform:none}}',
-      '@media (prefers-reduced-motion: reduce){.gitbar-panel-anim,.gitbar-panel-closing,.gitbar-pulse,.gitbar-picker,.gitbar-picker-row,.gitbar-commit-detail,.gitbar-body-back,.gitbar-body-forward,.gitbar-commits-shell,.gitbar-commitpanel,.gitbar-graph-commitbtn,.gitbar-commitpanel-primary,.gitbar-rowactions,.gitbar-rowact,.gitbar-groupstage,.gitbar-commitpanel-undo,.gitbar-graph-result,.gitbar-graph-more,.gitbar-github-panel,.gitbar-github-repo,.gitbar-github-tab,.gitbar-github-caret,.gitbar-clone-fill,.gitbar-clone,.gitbar-gp,.gitbar-gp-repo,.gitbar-hero-clone,.gitbar-github-net-btn,.gitbar-github-pulse,.gitbar-github-skeleton-dot,.gitbar-github-compact,.gitbar-github-account-dot,.gitbar-avatar-panel,.gitbar-github-page-cols > *,.gitbar-github-repo-row,.gitbar-github-activity-row,.gitbar-github-tabpane,.gitbar-spin,.gitbar-github-org-row,.gitbar-github-tabbtn,.gitbar-avatar-panel-closing,.gitbar-contrib-cell,.gitbar-contrib-skeleton,.gitbar-repo-card,.gitbar-repo-card-closing,.gitbar-github-step,.gitbar-github-cta-btn,.gitbar-github-disclosure,.gitbar-github-danger,.gitbar-flash,.gitbar-busy,.gitbar-row,.gitbar-branchrow,.gitbar-commit,.gitbar-filelink,.gitbar-pill,.gitbar-btn,.gitbar-branchbtn,.gitbar-commitstoggle,.gitbar-caret,.gitbar-commitschev,.gitbar-graph,.gitbar-graph-row,.gitbar-graph-status,.gitbar-confirm,.gitbar-graph-status-ok,.gitbar-graph-skeleton,.gitbar-graph-chip,.gitbar-graph-escape{animation:none !important;transition:none !important}}'
+      '@media (prefers-reduced-motion: reduce){.gitbar-panel-anim,.gitbar-panel-closing,.gitbar-pulse,.gitbar-picker,.gitbar-picker-row,.gitbar-commit-detail,.gitbar-body-back,.gitbar-body-forward,.gitbar-commits-shell,.gitbar-commitpanel,.gitbar-graph-commitbtn,.gitbar-commitpanel-primary,.gitbar-rowactions,.gitbar-rowact,.gitbar-groupstage,.gitbar-commitpanel-undo,.gitbar-graph-result,.gitbar-graph-more,.gitbar-github-panel,.gitbar-github-repo,.gitbar-github-tab,.gitbar-github-caret,.gitbar-clone-fill,.gitbar-clone,.gitbar-gp,.gitbar-gp-repo,.gitbar-hero-clone,.gitbar-github-net-btn,.gitbar-github-pulse,.gitbar-github-skeleton-dot,.gitbar-github-compact,.gitbar-github-account-dot,.gitbar-avatar-panel,.gitbar-github-page-cols > *,.gitbar-github-repo-row,.gitbar-github-activity-row,.gitbar-github-tabpane,.gitbar-spin,.gitbar-github-org-row,.gitbar-github-tabbtn,.gitbar-avatar-panel-closing,.gitbar-contrib-cell,.gitbar-contrib-skeleton,.gitbar-repo-card,.gitbar-repo-card-closing,.gitbar-repo-commits-body,.gitbar-github-step,.gitbar-github-cta-btn,.gitbar-github-disclosure,.gitbar-github-danger,.gitbar-flash,.gitbar-busy,.gitbar-row,.gitbar-branchrow,.gitbar-commit,.gitbar-filelink,.gitbar-pill,.gitbar-btn,.gitbar-branchbtn,.gitbar-commitstoggle,.gitbar-caret,.gitbar-commitschev,.gitbar-graph,.gitbar-graph-row,.gitbar-graph-status,.gitbar-confirm,.gitbar-graph-status-ok,.gitbar-graph-skeleton,.gitbar-graph-chip,.gitbar-graph-escape{animation:none !important;transition:none !important}}'
     ].join('')
 
     // ── components ────────────────────────────────────────────────────────
