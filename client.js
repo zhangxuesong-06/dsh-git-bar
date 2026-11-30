@@ -61,6 +61,8 @@ window.__ModuleLoader__.load({
     var GITHUB_CLONE_URL = GITHUB_BASE + '/clone'
     var GITHUB_CLONE_STATUS_URL = GITHUB_BASE + '/clone/status'
     var GITHUB_NETWORK_URL = GITHUB_BASE + '/network'
+    var GITHUB_REPO_DETAIL_URL = GITHUB_BASE + '/repo'
+    var REPO_DETAIL_CACHE_TTL_MS = 60000
     var GITHUB_NETWORK_TTL_MS = 30000
     var CLONE_DIAGNOSTIC_DELAY_MS = 150
     var CLONE_DIAGNOSTIC_SETTLED_MS = 600
@@ -155,6 +157,21 @@ window.__ModuleLoader__.load({
       githubDeviceOpen: '打开验证页',
       githubDeviceExpired: '验证码已过期，请重试',
       githubDeviceDenied: '授权被拒绝',
+      githubRepoDetailLoading: '正在读取仓库…',
+      githubRepoDetailError: '仓库详情加载失败',
+      githubRepoDetailRetry: '重试',
+      githubRepoCommitTitle: '最近提交',
+      githubRepoReadmeTitle: 'README',
+      githubRepoNoReadme: '没有 README',
+      githubRepoReadmeTruncated: '仅显示前 6000 字符',
+      githubRepoCopyClone: '复制克隆地址',
+      githubRepoCopyCloneDone: '克隆地址已复制',
+      githubRepoOpenSite: '打开主页',
+      githubRepoNotFound: '仓库不存在或无权访问',
+      githubRepoBadName: '仓库名称不合法',
+      githubRepoStatIssues: '开放 issue {n}',
+      githubRepoStatSize: '大小 {n} KB',
+      githubRepoDefaultBranch: '默认分支 {branch}',
       githubLatestPush: '最近推送 {when}',
       githubStatInline: '{value} {label}',
       githubContribTitle: '过去一年 {n} 次贡献',
@@ -509,6 +526,21 @@ window.__ModuleLoader__.load({
       githubDeviceOpen: 'Open verification page',
       githubDeviceExpired: 'The code expired, please try again',
       githubDeviceDenied: 'Authorization denied',
+      githubRepoDetailLoading: 'Loading repository…',
+      githubRepoDetailError: 'Failed to load repository details',
+      githubRepoDetailRetry: 'Retry',
+      githubRepoCommitTitle: 'Recent commits',
+      githubRepoReadmeTitle: 'README',
+      githubRepoNoReadme: 'No README',
+      githubRepoReadmeTruncated: 'Showing the first 6000 characters only',
+      githubRepoCopyClone: 'Copy clone URL',
+      githubRepoCopyCloneDone: 'Clone URL copied',
+      githubRepoOpenSite: 'Open homepage',
+      githubRepoNotFound: 'Repository not found or not accessible',
+      githubRepoBadName: 'Invalid repository name',
+      githubRepoStatIssues: 'Open issues {n}',
+      githubRepoStatSize: 'Size {n} KB',
+      githubRepoDefaultBranch: 'Default branch {branch}',
       githubLatestPush: 'pushed {when}',
       githubStatInline: '{value} {label}',
       githubContribTitle: '{n} contributions in the last year',
@@ -1493,6 +1525,24 @@ window.__ModuleLoader__.load({
       var nowTickHook = useState(Date.now())
       var nowTick = nowTickHook[0]
       var setNowTick = nowTickHook[1]
+      var detailOpenHook = useState(false)
+      var detailOpen = detailOpenHook[0]
+      var setDetailOpen = detailOpenHook[1]
+      var detailClosingHook = useState(false)
+      var detailClosing = detailClosingHook[0]
+      var setDetailClosing = detailClosingHook[1]
+      var detailNameHook = useState('')
+      var detailName = detailNameHook[0]
+      var setDetailName = detailNameHook[1]
+      var detailDataHook = useState(null)
+      var detailData = detailDataHook[0]
+      var setDetailData = detailDataHook[1]
+      var detailPendingHook = useState(false)
+      var detailPending = detailPendingHook[0]
+      var setDetailPending = detailPendingHook[1]
+      var detailErrorHook = useState('')
+      var detailError = detailErrorHook[0]
+      var setDetailError = detailErrorHook[1]
       var alive = useRef(true)
       var statusAbort = useRef(null)
       var networkAbort = useRef(null)
@@ -1503,6 +1553,10 @@ window.__ModuleLoader__.load({
       var searchTimer = useRef(null)
       var noticeTimer = useRef(null)
       var refreshSafety = useRef(null)
+      var detailAbort = useRef(null)
+      var detailCache = useRef({})
+      var detailTimer = useRef(null)
+      var detailDialog = useRef(null)
 
       function publish(nextStatus, nextNetwork) {
         var current = gitbarGithubAccountStore.get() || {}
@@ -1636,6 +1690,7 @@ window.__ModuleLoader__.load({
       }
 
       function refreshAll(done) {
+        detailCache.current = {}
         try {
           if (refreshSafety.current !== null) clearTimeout(refreshSafety.current)
         } catch (error) {
@@ -1652,6 +1707,20 @@ window.__ModuleLoader__.load({
             }
           }
           refreshSafety.current = null
+          abortRepoDetail()
+          try {
+            if (detailTimer.current !== null) clearTimeout(detailTimer.current)
+          } catch (error) {
+            /* ignore */
+          }
+          detailTimer.current = null
+          try {
+            var detailNode = detailDialog.current
+            if (detailNode && typeof detailNode.close === 'function') detailNode.close()
+          } catch (error) {
+            /* ignore */
+          }
+          detailDialog.current = null
           if (!alive.current) return
           setLastRefresh(Date.now())
           setNowTick(Date.now())
@@ -1692,6 +1761,140 @@ window.__ModuleLoader__.load({
         }, 2000)
       }
 
+      function attachRepoDialog(node) {
+        detailDialog.current = node
+        if (!node || typeof node.show !== 'function') return
+        if (node.open === true) return
+        function attempt(allowRetry) {
+          try {
+            node.show()
+          } catch (error) {
+            if (allowRetry && typeof requestAnimationFrame === 'function') {
+              try {
+                requestAnimationFrame(function () {
+                  attempt(false)
+                })
+                return
+              } catch (error2) {
+                /* ignore */
+              }
+            }
+            return
+          }
+          if (node.open !== true && allowRetry && typeof requestAnimationFrame === 'function') {
+            try {
+              requestAnimationFrame(function () {
+                attempt(false)
+              })
+            } catch (error3) {
+              /* ignore */
+            }
+          }
+        }
+        attempt(true)
+      }
+
+      function abortRepoDetail() {
+        try {
+          if (detailAbort.current) detailAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        detailAbort.current = null
+      }
+
+      function loadRepoDetail(fullName, force) {
+        var name = toText(fullName)
+        if (!name) return
+        var cached = detailCache.current[name]
+        if (!force && cached && Date.now() - cached.at < REPO_DETAIL_CACHE_TTL_MS) {
+          setDetailPending(false)
+          setDetailError('')
+          setDetailData(cached.data)
+          return
+        }
+        abortRepoDetail()
+        setDetailPending(true)
+        setDetailError('')
+        detailAbort.current = requestJson(
+          withQuery(GITHUB_REPO_DETAIL_URL, [{ key: 'name', value: name }]),
+          null,
+          function (result) {
+            if (!alive.current) return
+            detailAbort.current = null
+            setDetailPending(false)
+            if (result && result.ok === true && result.repo && typeof result.repo === 'object') {
+              detailCache.current[name] = { at: Date.now(), data: result }
+              setDetailData(result)
+              setDetailError('')
+              return
+            }
+            setDetailData(null)
+            setDetailError(toText(result && result.reason) || 'network')
+          }
+        )
+      }
+
+      function openRepoDetail(repo) {
+        var fullName = toText(repo && repo.fullName) || toText(repo && repo.name)
+        if (!fullName) return
+        setDetailName(fullName)
+        setDetailClosing(false)
+        setDetailOpen(true)
+        setDetailData(null)
+        setDetailError('')
+        loadRepoDetail(fullName, false)
+      }
+
+      function closeRepoDetail() {
+        if (!detailOpen) return
+        abortRepoDetail()
+        try {
+          if (detailTimer.current !== null) clearTimeout(detailTimer.current)
+        } catch (error) {
+          /* ignore */
+        }
+        detailTimer.current = null
+        if (readReducedMotion()) {
+          setDetailOpen(false)
+          setDetailClosing(false)
+          return
+        }
+        setDetailClosing(true)
+        detailTimer.current = setTimeout(function () {
+          detailTimer.current = null
+          if (!alive.current) return
+          setDetailOpen(false)
+          setDetailClosing(false)
+        }, 140)
+      }
+
+      function copyRepoClone(repo) {
+        var url = toText(repo && repo.cloneUrl)
+        if (!url) return
+        copyClientText(url)
+        showNotice(t('githubRepoCopyCloneDone'))
+      }
+
+      function openRepoHome(repo) {
+        var url = toText(repo && repo.homepage)
+        if (!url) return
+        var opened = null
+        try {
+          if (typeof window !== 'undefined' && window && typeof window.open === 'function') opened = window.open(url, '_blank', 'noopener,noreferrer')
+        } catch (error) {
+          opened = null
+        }
+        if (!opened) {
+          copyClientText(url)
+          showNotice(t('githubLinkCopied'))
+        }
+      }
+
+      function retryRepoDetail() {
+        if (detailName) loadRepoDetail(detailName, true)
+      }
+
       function openRepo(repo) {
         var url = 'https://github.com/' + toText(repo && repo.fullName)
         var opened = null
@@ -1728,6 +1931,47 @@ window.__ModuleLoader__.load({
           setAppliedQuery(next.trim().toLowerCase())
         }, 300)
       }
+
+      useEffect(function () {
+        if (!detailOpen) return undefined
+        function onDetailKeyDown(event) {
+          try {
+            if (!event || (event.key !== 'Escape' && event.key !== 'Esc')) return
+            if (typeof event.preventDefault === 'function') event.preventDefault()
+          } catch (error) {
+            return
+          }
+          closeRepoDetail()
+        }
+        function onDetailPointerDown(event) {
+          var node = detailDialog.current
+          var target = event && event.target ? event.target : null
+          try {
+            if (node && target && typeof node.contains === 'function' && node.contains(target)) return
+          } catch (error) {
+            /* ignore */
+          }
+          closeRepoDetail()
+        }
+        try {
+          if (typeof document !== 'undefined' && document && typeof document.addEventListener === 'function') {
+            document.addEventListener('keydown', onDetailKeyDown, true)
+            document.addEventListener('pointerdown', onDetailPointerDown, true)
+          }
+        } catch (error) {
+          /* ignore */
+        }
+        return function () {
+          try {
+            if (typeof document !== 'undefined' && document && typeof document.removeEventListener === 'function') {
+              document.removeEventListener('keydown', onDetailKeyDown, true)
+              document.removeEventListener('pointerdown', onDetailPointerDown, true)
+            }
+          } catch (error) {
+            /* ignore */
+          }
+        }
+      }, [detailOpen])
 
       useEffect(function () {
         alive.current = true
@@ -1890,7 +2134,26 @@ window.__ModuleLoader__.load({
           rows.push(
             h(
               'div',
-              { className: 'gitbar-github-repo-row', key: 'repo-' + index + '-' + fullName },
+              {
+                className: 'gitbar-github-repo-row gitbar-github-repo-row-clickable',
+                key: 'repo-' + index + '-' + fullName,
+                role: 'button',
+                tabIndex: 0,
+                title: fullName,
+                onClick: function () {
+                  openRepoDetail(repo)
+                },
+                onKeyDown: function (event) {
+                  try {
+                    if (!event) return
+                    if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar' && event.keyCode !== 13 && event.keyCode !== 32) return
+                    if (typeof event.preventDefault === 'function') event.preventDefault()
+                  } catch (error) {
+                    return
+                  }
+                  openRepoDetail(repo)
+                }
+              },
               h(
                 'div',
                 { className: 'gitbar-github-repo-main' },
@@ -1925,15 +2188,30 @@ window.__ModuleLoader__.load({
                 { className: 'gitbar-github-repo-actions' },
                 h(
                   'button',
-                  { type: 'button', className: 'gitbar-btn gitbar-github-btn', onClick: function () { cloneRepo(repo) } },
+                  {
+                    type: 'button',
+                    className: 'gitbar-btn gitbar-github-btn',
+                    onClick: function (event) {
+                      if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+                      cloneRepo(repo)
+                    }
+                  },
                   t('githubRepoClone')
                 ),
                 h(
                   'button',
-                  { type: 'button', className: 'gitbar-btn gitbar-github-btn', onClick: function () { openRepo(repo) } },
+                  {
+                    type: 'button',
+                    className: 'gitbar-btn gitbar-github-btn',
+                    onClick: function (event) {
+                      if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+                      openRepo(repo)
+                    }
+                  },
                   t('githubRepoOpen')
                 )
-              )
+              ),
+              h('span', { className: 'gitbar-github-repo-chevron', 'aria-hidden': 'true' }, '›')
             )
           )
         })
@@ -2052,6 +2330,98 @@ window.__ModuleLoader__.load({
         if (pushed !== null && (latestPushedAt === null || pushed > latestPushedAt)) latestPushedAt = pushed
       })
 
+      var repoDetailBody = []
+      if (detailPending && !detailData) {
+        repoDetailBody.push(h('div', { className: 'gitbar-repo-state', key: 'loading' }, t('githubRepoDetailLoading')))
+      } else if (detailError) {
+        var detailErrorText = detailError === 'not-signed-in'
+          ? t('githubReposSignIn')
+          : detailError === 'not-found'
+            ? t('githubRepoNotFound')
+            : detailError === 'bad-repo'
+              ? t('githubRepoBadName')
+              : t('githubRepoDetailError')
+        repoDetailBody.push(
+          h('div', { className: 'gitbar-repo-state gitbar-repo-error', key: 'error', role: 'alert' },
+            h('span', null, detailErrorText),
+            h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', onClick: retryRepoDetail }, t('githubRepoDetailRetry'))
+          )
+        )
+      } else if (detailData && detailData.repo) {
+        var detailRepo = detailData.repo
+        var repoChips = []
+        repoChips.push(h('span', { className: 'gitbar-github-chip', key: 'vis' }, detailRepo.private === true ? t('githubPrivateBadge') : t('githubPublicBadge')))
+        if (detailRepo.archived === true) repoChips.push(h('span', { className: 'gitbar-github-chip', key: 'archived' }, t('githubArchivedBadge')))
+        if (detailRepo.fork === true) repoChips.push(h('span', { className: 'gitbar-github-chip', key: 'fork' }, t('githubForkBadge')))
+        if (toText(detailRepo.defaultBranch)) repoChips.push(h('span', { className: 'gitbar-github-chip', key: 'branch' }, toText(t('githubRepoDefaultBranch')).replace('{branch}', toText(detailRepo.defaultBranch))))
+        repoChips.push(h('span', { className: 'gitbar-github-chip', key: 'stars' }, toText(t('githubRepoStars')).replace('{n}', String(toNumber(detailRepo.stars) || 0))))
+        repoChips.push(h('span', { className: 'gitbar-github-chip', key: 'forks' }, toText(t('githubRepoForks')).replace('{n}', String(toNumber(detailRepo.forks) || 0))))
+        repoChips.push(h('span', { className: 'gitbar-github-chip', key: 'issues' }, toText(t('githubRepoStatIssues')).replace('{n}', String(toNumber(detailRepo.openIssues) || 0))))
+        repoChips.push(h('span', { className: 'gitbar-github-chip', key: 'size' }, toText(t('githubRepoStatSize')).replace('{n}', String(toNumber(detailRepo.sizeKb) || 0))))
+        if (toText(detailRepo.license)) repoChips.push(h('span', { className: 'gitbar-github-chip', key: 'license' }, toText(detailRepo.license)))
+        repoDetailBody.push(h('div', { className: 'gitbar-repo-chips', key: 'chips' }, repoChips))
+        var detailTopics = Array.isArray(detailRepo.topics) ? detailRepo.topics.slice(0, 8) : []
+        if (detailTopics.length > 0) {
+          repoDetailBody.push(h('div', { className: 'gitbar-repo-chips', key: 'topics' }, detailTopics.map(function (topic) {
+            return h('span', { className: 'gitbar-github-chip', key: 'topic-' + toText(topic) }, toText(topic))
+          })))
+        }
+        var detailActions = [
+          h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', key: 'clone', onClick: function () { cloneRepo(detailRepo) } }, t('githubRepoClone')),
+          h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', key: 'open', onClick: function () { openRepo(detailRepo) } }, t('githubRepoOpen')),
+          h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', key: 'copy', onClick: function () { copyRepoClone(detailRepo) } }, t('githubRepoCopyClone'))
+        ]
+        if (toText(detailRepo.homepage)) detailActions.push(h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', key: 'site', onClick: function () { openRepoHome(detailRepo) } }, t('githubRepoOpenSite')))
+        repoDetailBody.push(h('div', { className: 'gitbar-repo-actions', key: 'actions' }, detailActions))
+        var detailCommits = Array.isArray(detailData.commits) ? detailData.commits.slice(0, 6) : []
+        if (detailCommits.length > 0) {
+          repoDetailBody.push(
+            h('div', { className: 'gitbar-repo-section', key: 'commits' },
+              h('span', { className: 'gitbar-repo-section-title' }, t('githubRepoCommitTitle')),
+              detailCommits.map(function (commit, commitIndex) {
+                return h('button', {
+                  type: 'button',
+                  className: 'gitbar-repo-commit',
+                  key: 'commit-' + commitIndex + '-' + toText(commit && commit.sha),
+                  title: toText(commit && commit.message),
+                  onClick: function () {
+                    var url = toText(commit && commit.htmlUrl)
+                    if (!url) return
+                    var opened = null
+                    try {
+                      if (typeof window !== 'undefined' && window && typeof window.open === 'function') opened = window.open(url, '_blank', 'noopener,noreferrer')
+                    } catch (error) {
+                      opened = null
+                    }
+                    if (!opened) {
+                      copyClientText(url)
+                      showNotice(t('githubLinkCopied'))
+                    }
+                  }
+                },
+                  h('span', { className: 'gitbar-repo-commit-sha' }, toText(commit && commit.shortSha)),
+                  h('span', { className: 'gitbar-repo-commit-msg' }, toText(commit && commit.message)),
+                  h('span', { className: 'gitbar-repo-commit-meta' }, toText(commit && commit.author)),
+                  h('span', { className: 'gitbar-repo-commit-meta' }, formatAgoText(t, commit && commit.date, nowTick))
+                )
+              })
+            )
+          )
+        }
+        var readme = detailData.readme && typeof detailData.readme === 'object' ? detailData.readme : null
+        repoDetailBody.push(
+          h('div', { className: 'gitbar-repo-section', key: 'readme' },
+            h('span', { className: 'gitbar-repo-section-title' }, t('githubRepoReadmeTitle')),
+            readme && toText(readme.text)
+              ? h('div', null,
+                h('pre', { className: 'gitbar-repo-readme' }, toText(readme.text)),
+                readme.truncated === true ? h('span', { className: 'gitbar-repo-hint' }, t('githubRepoReadmeTruncated')) : null
+              )
+              : h('span', { className: 'gitbar-repo-hint' }, t('githubRepoNoReadme'))
+          )
+        )
+      }
+
       return h(
         'div',
         { className: 'gitbar-github-page' },
@@ -2167,7 +2537,73 @@ window.__ModuleLoader__.load({
             notice ? h('div', { className: 'gitbar-github-repos-state', key: 'notice', role: 'status' }, notice) : null,
             h('div', { className: 'gitbar-github-repos-list', key: 'repos-list' }, rows)
           )
-        )
+        ),
+        detailOpen
+          ? h(
+            'dialog',
+            {
+              ref: attachRepoDialog,
+              className: 'gitbar-gp-dialog gitbar-repo-dialog',
+              style: {
+                position: 'fixed',
+                inset: 'auto',
+                left: '50%',
+                top: '50%',
+                transform: 'translate(-50%,-50%)',
+                margin: 0,
+                padding: 0,
+                border: 0,
+                background: 'transparent',
+                maxWidth: 'none',
+                maxHeight: 'none',
+                width: 'min(640px, calc(100vw - 32px))',
+                height: 'auto',
+                overflow: 'visible',
+                boxSizing: 'border-box',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 2147483647
+              },
+              'aria-label': detailName || t('githubRepoDetailLoading'),
+              onKeyDown: function (event) {
+                try {
+                  if (!event || (event.key !== 'Escape' && event.key !== 'Esc')) return
+                  if (typeof event.preventDefault === 'function') event.preventDefault()
+                } catch (error) {
+                  return
+                }
+                closeRepoDetail()
+              },
+              onClose: function () {
+                if (detailOpen && !detailClosing) closeRepoDetail()
+              }
+            },
+            h('style', { key: 'gitbar-repo-dialog-style' }, CSS),
+            h(
+              'div',
+              { className: 'gitbar-panel gitbar-repo-card' + (detailClosing ? ' gitbar-repo-card-closing' : '') },
+              h(
+                'div',
+                { className: 'gitbar-repo-head' },
+                h(
+                  'div',
+                  { className: 'gitbar-repo-heading' },
+                  h('span', { className: 'gitbar-repo-title' }, detailName),
+                  detailData && detailData.repo && toText(detailData.repo.description)
+                    ? h('span', { className: 'gitbar-repo-subtitle', title: toText(detailData.repo.description) }, toText(detailData.repo.description))
+                    : null
+                ),
+                h(
+                  'button',
+                  { type: 'button', className: 'gitbar-btn', title: t('close'), 'aria-label': t('close'), onClick: closeRepoDetail },
+                  '×'
+                )
+              ),
+              h('div', { className: 'gitbar-repo-body' }, repoDetailBody)
+            )
+          )
+          : null
       )
     }
 
@@ -4012,6 +4448,29 @@ window.__ModuleLoader__.load({
       '.gitbar-github-repos-search .gitbar-github-input{width:100%}',
       '.gitbar-github-repos-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:6px;max-height:none;overflow:visible}',
       '.gitbar-github-repo-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;min-width:0}',
+      '.gitbar-github-repo-row-clickable{cursor:pointer}',
+      '.gitbar-github-repo-row-clickable:hover{background:var(--dsw-alias-bg-layer-2)}',
+      '.gitbar-github-repo-row-clickable:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
+      '.gitbar-github-repo-chevron{flex:0 0 auto;color:var(--dsw-alias-label-secondary);font-size:14px;line-height:1}',
+      '.gitbar-repo-card{display:flex;flex-direction:column;width:100%;max-height:min(80vh,640px);overflow:hidden;border-radius:12px;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l2);box-shadow:0 12px 32px rgba(0,0,0,.28);animation:gitbar-avatar-panel-in 150ms cubic-bezier(.2,0,0,1) both}',
+      '.gitbar-repo-card-closing{animation:gitbar-panel-out 140ms cubic-bezier(.4,0,1,1) both}',
+      '.gitbar-repo-head{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
+      '.gitbar-repo-heading{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}',
+      '.gitbar-repo-title{font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-repo-subtitle{font-size:11px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-repo-body{display:flex;flex-direction:column;gap:8px;padding:10px 12px;overflow:auto;min-height:0}',
+      '.gitbar-repo-chips{display:flex;flex-wrap:wrap;gap:4px}',
+      '.gitbar-repo-section{display:flex;flex-direction:column;gap:4px}',
+      '.gitbar-repo-section-title{font-size:11px;font-weight:600}',
+      '.gitbar-repo-actions{display:flex;flex-wrap:wrap;gap:6px}',
+      '.gitbar-repo-commit{display:flex;align-items:baseline;gap:6px;padding:3px 0;border:none;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}',
+      '.gitbar-repo-commit:hover{color:var(--dsw-alias-brand-primary)}',
+      '.gitbar-repo-commit-sha{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-repo-commit-msg{flex:1 1 auto;min-width:0;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-repo-commit-meta{font-size:10px;color:var(--dsw-alias-label-secondary);white-space:nowrap}',
+      '.gitbar-repo-readme{margin:0;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;line-height:1.5;max-height:320px;overflow:auto;background:var(--dsw-alias-bg-layer-2);border-radius:6px;padding:8px}',
+      '.gitbar-repo-state{padding:12px;font-size:11.5px;color:var(--dsw-alias-label-secondary);display:flex;flex-direction:column;gap:8px;align-items:flex-start}',
+      '.gitbar-repo-hint{font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-github-repo-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}',
       '.gitbar-github-repo-name{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-github-repo-badge{flex:0 0 auto;padding:0 4px;border:1px solid var(--dsw-alias-border-l2);border-radius:5px;font-size:9px;line-height:14px;color:var(--dsw-alias-label-secondary)}',
@@ -4154,7 +4613,7 @@ window.__ModuleLoader__.load({
       '.gitbar-gp-login{display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l1)}',
       '@keyframes gitbar-gp-in{from{opacity:0;transform:translateY(-4px) scale(.99)}to{opacity:1;transform:none}}',
       '@keyframes gitbar-github-in{from{opacity:0;transform:translateY(-2px)}to{opacity:1;transform:none}}',
-      '@media (prefers-reduced-motion: reduce){.gitbar-panel-anim,.gitbar-panel-closing,.gitbar-pulse,.gitbar-picker,.gitbar-picker-row,.gitbar-commit-detail,.gitbar-body-back,.gitbar-body-forward,.gitbar-commits-shell,.gitbar-commitpanel,.gitbar-graph-commitbtn,.gitbar-commitpanel-primary,.gitbar-rowactions,.gitbar-rowact,.gitbar-groupstage,.gitbar-commitpanel-undo,.gitbar-graph-result,.gitbar-graph-more,.gitbar-github-panel,.gitbar-github-repo,.gitbar-github-tab,.gitbar-github-caret,.gitbar-clone-fill,.gitbar-clone,.gitbar-gp,.gitbar-gp-repo,.gitbar-hero-clone,.gitbar-github-net-btn,.gitbar-github-pulse,.gitbar-github-skeleton-dot,.gitbar-github-compact,.gitbar-github-account-dot,.gitbar-avatar-panel,.gitbar-github-page-cols > *,.gitbar-github-repo-row,.gitbar-github-activity-row,.gitbar-github-tabpane,.gitbar-spin,.gitbar-github-org-row,.gitbar-github-tabbtn,.gitbar-avatar-panel-closing,.gitbar-contrib-cell,.gitbar-contrib-skeleton,.gitbar-github-step,.gitbar-github-cta-btn,.gitbar-github-disclosure,.gitbar-github-danger,.gitbar-flash,.gitbar-busy,.gitbar-row,.gitbar-branchrow,.gitbar-commit,.gitbar-filelink,.gitbar-pill,.gitbar-btn,.gitbar-branchbtn,.gitbar-commitstoggle,.gitbar-caret,.gitbar-commitschev,.gitbar-graph,.gitbar-graph-row,.gitbar-graph-status,.gitbar-confirm,.gitbar-graph-status-ok,.gitbar-graph-skeleton,.gitbar-graph-chip,.gitbar-graph-escape{animation:none !important;transition:none !important}}'
+      '@media (prefers-reduced-motion: reduce){.gitbar-panel-anim,.gitbar-panel-closing,.gitbar-pulse,.gitbar-picker,.gitbar-picker-row,.gitbar-commit-detail,.gitbar-body-back,.gitbar-body-forward,.gitbar-commits-shell,.gitbar-commitpanel,.gitbar-graph-commitbtn,.gitbar-commitpanel-primary,.gitbar-rowactions,.gitbar-rowact,.gitbar-groupstage,.gitbar-commitpanel-undo,.gitbar-graph-result,.gitbar-graph-more,.gitbar-github-panel,.gitbar-github-repo,.gitbar-github-tab,.gitbar-github-caret,.gitbar-clone-fill,.gitbar-clone,.gitbar-gp,.gitbar-gp-repo,.gitbar-hero-clone,.gitbar-github-net-btn,.gitbar-github-pulse,.gitbar-github-skeleton-dot,.gitbar-github-compact,.gitbar-github-account-dot,.gitbar-avatar-panel,.gitbar-github-page-cols > *,.gitbar-github-repo-row,.gitbar-github-activity-row,.gitbar-github-tabpane,.gitbar-spin,.gitbar-github-org-row,.gitbar-github-tabbtn,.gitbar-avatar-panel-closing,.gitbar-contrib-cell,.gitbar-contrib-skeleton,.gitbar-repo-card,.gitbar-repo-card-closing,.gitbar-github-step,.gitbar-github-cta-btn,.gitbar-github-disclosure,.gitbar-github-danger,.gitbar-flash,.gitbar-busy,.gitbar-row,.gitbar-branchrow,.gitbar-commit,.gitbar-filelink,.gitbar-pill,.gitbar-btn,.gitbar-branchbtn,.gitbar-commitstoggle,.gitbar-caret,.gitbar-commitschev,.gitbar-graph,.gitbar-graph-row,.gitbar-graph-status,.gitbar-confirm,.gitbar-graph-status-ok,.gitbar-graph-skeleton,.gitbar-graph-chip,.gitbar-graph-escape{animation:none !important;transition:none !important}}'
     ].join('')
 
     // ── components ────────────────────────────────────────────────────────
