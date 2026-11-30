@@ -269,6 +269,30 @@ window.__ModuleLoader__.load({
       githubProfileFollowers: '{n} 关注者',
       githubProfileFollowing: '{n} 正在关注',
       githubLinkCopied: '链接已复制',
+      localGitPanelLabel: '本地 Git',
+      localGitTitle: '本地 Git',
+      localGitSubtitle: '{repos} 个仓库 · 扫描 {dirs} 个目录 · {ms}ms',
+      localGitRefresh: '刷新',
+      localGitRefreshPending: '扫描中…',
+      localGitRoots: '扫描目录',
+      localGitAddRoot: '添加目录',
+      localGitAddRootPlaceholder: '输入要扫描的目录',
+      localGitRemoveRoot: '移除目录',
+      localGitScan: '扫描',
+      localGitSearchPlaceholder: '搜索名称 / 路径 / 远端',
+      localGitSortRecent: '最近提交',
+      localGitSortName: '名称',
+      localGitOpenWorkspace: '打开工作区',
+      localGitCopyPath: '复制路径',
+      localGitCopied: '路径已复制',
+      localGitDirty: '{n} 处改动',
+      localGitEmpty: '没有找到 git 仓库，添加目录后再扫描',
+      localGitError: '扫描失败',
+      localGitRetry: '重试',
+      localGitTruncated: '扫描达到上限，仅显示部分结果',
+      localGitDefaultRootsHint: '默认扫描 clone 目录与文档目录',
+      switchPanelGithub: 'GitHub',
+      switchPanelLocal: '本地 Git',
       githubPanelLabel: 'GitHub',
       githubPanelSubtitle: '登录状态与权限',
       githubPanelSignedOutHint: '用浏览器登录后可提交与推送',
@@ -646,6 +670,30 @@ window.__ModuleLoader__.load({
       githubProfileFollowers: '{n} followers',
       githubProfileFollowing: '{n} following',
       githubLinkCopied: 'Link copied',
+      localGitPanelLabel: 'Local Git',
+      localGitTitle: 'Local Git',
+      localGitSubtitle: '{repos} repos · scanned {dirs} dirs · {ms}ms',
+      localGitRefresh: 'Refresh',
+      localGitRefreshPending: 'Scanning…',
+      localGitRoots: 'Scan roots',
+      localGitAddRoot: 'Add root',
+      localGitAddRootPlaceholder: 'Directory to scan',
+      localGitRemoveRoot: 'Remove root',
+      localGitScan: 'Scan',
+      localGitSearchPlaceholder: 'Search name / path / remote',
+      localGitSortRecent: 'Recent commit',
+      localGitSortName: 'Name',
+      localGitOpenWorkspace: 'Open workspace',
+      localGitCopyPath: 'Copy path',
+      localGitCopied: 'Path copied',
+      localGitDirty: '{n} changes',
+      localGitEmpty: 'No git repositories found — add a root and scan again',
+      localGitError: 'Scan failed',
+      localGitRetry: 'Retry',
+      localGitTruncated: 'Scan hit the limit — showing partial results',
+      localGitDefaultRootsHint: 'Scans the clone and documents directories by default',
+      switchPanelGithub: 'GitHub',
+      switchPanelLocal: 'Local Git',
       githubPanelLabel: 'GitHub',
       githubPanelSubtitle: 'sign-in and scopes',
       githubPanelSignedOutHint: 'Sign in to commit and push',
@@ -1414,7 +1462,96 @@ window.__ModuleLoader__.load({
       return scopes.indexOf('workflow') >= 0 ? 'ok' : 'warn'
     }
 
-    // Sidebar entry icon: ownerProps carry { size, active }.
+    // UI mode: 'github' (account page) or 'local' (local git scan page).
+    var LOCAL_BASE = '/dsh-git-bar/local'
+    var GIT_BRANCH_ICON_PATH = 'M5 1.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm0 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm7-2.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z'
+    var gitbarUiModeStore = (function () {
+      var state = { mode: 'github', config: null }
+      var listeners = typeof Set === 'function' ? new Set() : null
+      function notify() {
+        if (!listeners) return
+        var snapshot = state
+        listeners.forEach(function (listener) {
+          try {
+            listener(snapshot)
+          } catch (error) {
+            /* ignore */
+          }
+        })
+      }
+      function get() {
+        return state
+      }
+      function set(next) {
+        state = next && typeof next === 'object' ? next : { mode: 'github', config: null }
+        notify()
+      }
+      function subscribe(listener) {
+        if (!listeners || typeof listener !== 'function') return function () {}
+        listeners.add(listener)
+        return function () {
+          try {
+            listeners.delete(listener)
+          } catch (error) {
+            /* ignore */
+          }
+        }
+      }
+      return { get: get, set: set, subscribe: subscribe }
+    })()
+
+    function gitbarUiMode() {
+      var state = gitbarUiModeStore.get()
+      return state && state.mode === 'local' ? 'local' : 'github'
+    }
+
+    function gitbarSidebarLabel(t) {
+      return t(gitbarUiMode() === 'local' ? 'localGitPanelLabel' : 'githubPanelLabel')
+    }
+
+    function switchUiMode(mode, done) {
+      var next = mode === 'local' ? 'local' : 'github'
+      return requestJson(
+        GITHUB_BASE + '/config',
+        { method: 'POST', body: JSON.stringify({ uiMode: next }) },
+        function (result) {
+          if (result && result.ok === true) {
+            gitbarUiModeStore.set({ mode: next, config: result.config || null })
+            if (typeof done === 'function') done(true, result)
+            return
+          }
+          if (typeof done === 'function') done(false, result)
+        }
+      )
+    }
+
+    function computeIconMenuPosition(x, y, viewportWidth, viewportHeight, menuWidth, menuHeight) {
+      var winW = toNumber(viewportWidth) || 1024
+      var winH = toNumber(viewportHeight) || 768
+      var width = toNumber(menuWidth) || 176
+      var height = toNumber(menuHeight) || 96
+      var left = toNumber(x)
+      if (left === null) left = 8
+      var top = toNumber(y)
+      if (top === null) top = 8
+      var placementX = 'right'
+      var placementY = 'below'
+      if (left + width > winW - 8) {
+        left = left - width
+        placementX = 'left'
+      }
+      if (left < 8) left = 8
+      if (left + width > winW - 8) left = Math.max(8, winW - width - 8)
+      if (top + height > winH - 8) {
+        top = top - height
+        placementY = 'above'
+      }
+      if (top < 8) top = 8
+      if (top + height > winH - 8) top = Math.max(8, winH - height - 8)
+      return { left: Math.round(left), top: Math.round(top), placementX: placementX, placementY: placementY }
+    }
+
+    // Sidebar entry icon: ownerProps carry { size, active }; right click opens the mode menu.
     function GithubPanelIcon(props) {
       var source = props && props.ownerProps && typeof props.ownerProps === 'object' ? props.ownerProps : props || {}
       var size = toNumber(source.size)
@@ -1423,11 +1560,182 @@ window.__ModuleLoader__.load({
       var dotHook = useState(githubPanelDotState())
       var dot = dotHook[0]
       var setDot = dotHook[1]
+      var modeHook = useState(gitbarUiMode())
+      var mode = modeHook[0]
+      var setMode = modeHook[1]
+      var menuHook = useState(false)
+      var menuOpen = menuHook[0]
+      var setMenuOpen = menuHook[1]
+      var posHook = useState({ left: 8, top: 8 })
+      var menuPos = posHook[0]
+      var setMenuPos = posHook[1]
+      var menuRef = useRef(null)
+      var aliveRef = useRef(true)
       useEffect(function () {
-        var unsubscribe = gitbarGithubAccountStore.subscribe(function () {
+        aliveRef.current = true
+        var unsubscribeStatus = gitbarGithubAccountStore.subscribe(function () {
           setDot(githubPanelDotState())
         })
+        var unsubscribeMode = gitbarUiModeStore.subscribe(function (next) {
+          setMode(next && next.mode === 'local' ? 'local' : 'github')
+        })
         setDot(githubPanelDotState())
+        setMode(gitbarUiMode())
+        return function () {
+          aliveRef.current = false
+          try {
+            unsubscribeStatus()
+          } catch (error) {
+            /* ignore */
+          }
+          try {
+            unsubscribeMode()
+          } catch (error) {
+            /* ignore */
+          }
+        }
+      }, [])
+      useEffect(function () {
+        if (!menuOpen) return undefined
+        function onKeyDown(event) {
+          try {
+            if (!event || (event.key !== 'Escape' && event.key !== 'Esc')) return
+            if (typeof event.preventDefault === 'function') event.preventDefault()
+          } catch (error) {
+            return
+          }
+          setMenuOpen(false)
+        }
+        function onPointerDown(event) {
+          var node = menuRef.current
+          var target = event && event.target ? event.target : null
+          try {
+            if (node && target && typeof node.contains === 'function' && node.contains(target)) return
+          } catch (error) {
+            /* ignore */
+          }
+          setMenuOpen(false)
+        }
+        function onScroll() {
+          setMenuOpen(false)
+        }
+        try {
+          if (typeof document !== 'undefined' && document && typeof document.addEventListener === 'function') {
+            document.addEventListener('keydown', onKeyDown, true)
+            document.addEventListener('pointerdown', onPointerDown, true)
+            document.addEventListener('scroll', onScroll, true)
+          }
+        } catch (error) {
+          /* ignore */
+        }
+        return function () {
+          try {
+            if (typeof document !== 'undefined' && document && typeof document.removeEventListener === 'function') {
+              document.removeEventListener('keydown', onKeyDown, true)
+              document.removeEventListener('pointerdown', onPointerDown, true)
+              document.removeEventListener('scroll', onScroll, true)
+            }
+          } catch (error) {
+            /* ignore */
+          }
+        }
+      }, [menuOpen])
+      function openMenu(event) {
+        try {
+          if (event && typeof event.preventDefault === 'function') event.preventDefault()
+          if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+        } catch (error) {
+          /* ignore */
+        }
+        var clientX = event ? toNumber(event.clientX) : null
+        var clientY = event ? toNumber(event.clientY) : null
+        var winW = 0
+        var winH = 0
+        try {
+          if (typeof window !== 'undefined' && window) {
+            winW = toNumber(window.innerWidth) || 0
+            winH = toNumber(window.innerHeight) || 0
+          }
+        } catch (error) {
+          winW = 0
+          winH = 0
+        }
+        setMenuPos(computeIconMenuPosition(clientX === null ? 8 : clientX, clientY === null ? 8 : clientY, winW, winH, 176, 96))
+        setMenuOpen(true)
+      }
+      function chooseMode(nextMode) {
+        setMenuOpen(false)
+        if (nextMode === gitbarUiMode()) return
+        switchUiMode(nextMode)
+      }
+      function menuItem(key, label) {
+        return h(
+          'button',
+          {
+            type: 'button',
+            key: 'mode-' + key,
+            className: 'gitbar-side-menu-item' + (mode === key ? ' gitbar-side-menu-item-on' : ''),
+            role: 'menuitemradio',
+            'aria-checked': mode === key ? 'true' : 'false',
+            onClick: function () {
+              chooseMode(key)
+            }
+          },
+          h('span', { className: 'gitbar-side-menu-check', 'aria-hidden': 'true' }, mode === key ? '✓' : ''),
+          h('span', { className: 'gitbar-side-menu-label' }, label)
+        )
+      }
+      try {
+        return h(
+          'span',
+          { className: 'gitbar-side-icon' + (active ? ' gitbar-side-icon-on' : ''), 'aria-hidden': 'true', onContextMenu: openMenu },
+          h('style', { key: 'gitbar-side-style' }, CSS),
+          mode === 'local'
+            ? h(
+              'svg',
+              { width: size, height: size, viewBox: '0 0 16 16', fill: 'currentColor', focusable: 'false', 'aria-hidden': 'true' },
+              h('circle', { cx: 4, cy: 3.5, r: 1.8 }),
+              h('circle', { cx: 4, cy: 12.5, r: 1.8 }),
+              h('circle', { cx: 12, cy: 4.5, r: 1.8 }),
+              h('path', { d: 'M4 5.4v5.2', stroke: 'currentColor', strokeWidth: 1.6, fill: 'none' }),
+              h('path', { d: 'M12 6.4v1.4a2 2 0 0 1-2 2H4', stroke: 'currentColor', strokeWidth: 1.6, fill: 'none' })
+            )
+            : h(
+              'svg',
+              { width: size, height: size, viewBox: '0 0 16 16', fill: 'currentColor', focusable: 'false', 'aria-hidden': 'true' },
+              h('path', { d: GITHUB_MARK_PATH })
+            ),
+          h('span', { className: 'gitbar-side-dot gitbar-side-dot-' + dot, 'aria-hidden': 'true' }),
+          menuOpen
+            ? h(
+              'div',
+              {
+                ref: menuRef,
+                className: 'gitbar-panel gitbar-side-menu',
+                role: 'menu',
+                style: { position: 'fixed', left: posHook[0].left + 'px', top: posHook[0].top + 'px', width: '176px', zIndex: 2147483647 }
+              },
+              h('style', { key: 'gitbar-side-menu-style' }, CSS),
+              menuItem('github', translate('switchPanelGithub')),
+              menuItem('local', translate('switchPanelLocal'))
+            )
+            : null
+        )
+      } catch (error) {
+        return null
+      }
+    }
+
+    // Main panel: switches between the GitHub account page and the local git page.
+    function GitbarMainPanel(props) {
+      var modeHook = useState(gitbarUiMode())
+      var mode = modeHook[0]
+      var setMode = modeHook[1]
+      useEffect(function () {
+        var unsubscribe = gitbarUiModeStore.subscribe(function (next) {
+          setMode(next && next.mode === 'local' ? 'local' : 'github')
+        })
+        setMode(gitbarUiMode())
         return function () {
           try {
             unsubscribe()
@@ -1436,21 +1744,522 @@ window.__ModuleLoader__.load({
           }
         }
       }, [])
-      try {
-        return h(
-          'span',
-          { className: 'gitbar-side-icon' + (active ? ' gitbar-side-icon-on' : ''), 'aria-hidden': 'true' },
-          h('style', { key: 'gitbar-side-style' }, CSS),
-          h(
-            'svg',
-            { width: size, height: size, viewBox: '0 0 16 16', fill: 'currentColor', focusable: 'false', 'aria-hidden': 'true' },
-            h('path', { d: GITHUB_MARK_PATH })
-          ),
-          h('span', { className: 'gitbar-side-dot gitbar-side-dot-' + dot, 'aria-hidden': 'true' })
-        )
-      } catch (error) {
-        return null
+      if (mode === 'local') return h(LocalGitPage, props)
+      return h(GithubAccountPage, props)
+    }
+
+    // Local git repositories: scan roots, list repos, open them as workspaces.
+    function LocalGitPage(props) {
+      var t = props.t || translate
+      var sessionId = toText(props.sessionId) || lastCapsuleSessionId
+      var rootsHook = useState([])
+      var roots = rootsHook[0]
+      var setRoots = rootsHook[1]
+      var reposHook = useState([])
+      var repos = reposHook[0]
+      var setRepos = reposHook[1]
+      var scannedHook = useState(null)
+      var scanned = scannedHook[0]
+      var setScanned = scannedHook[1]
+      var pendingHook = useState(true)
+      var pending = pendingHook[0]
+      var setPending = pendingHook[1]
+      var errorHook = useState('')
+      var error = errorHook[0]
+      var setError = errorHook[1]
+      var queryHook = useState('')
+      var query = queryHook[0]
+      var setQuery = queryHook[1]
+      var appliedHook = useState('')
+      var appliedQuery = appliedHook[0]
+      var setAppliedQuery = appliedHook[1]
+      var sortHook = useState('recent')
+      var sort = sortHook[0]
+      var setSort = sortHook[1]
+      var addValueHook = useState('')
+      var addValue = addValueHook[0]
+      var setAddValue = addValueHook[1]
+      var addPendingHook = useState(false)
+      var addPending = addPendingHook[0]
+      var setAddPending = addPendingHook[1]
+      var noticeHook = useState('')
+      var notice = noticeHook[0]
+      var setNotice = noticeHook[1]
+      var openingHook = useState('')
+      var openingPath = openingHook[0]
+      var setOpeningPath = openingHook[1]
+      var alive = useRef(true)
+      var rootsAbort = useRef(null)
+      var scanAbort = useRef(null)
+      var searchTimer = useRef(null)
+      var noticeTimer = useRef(null)
+
+      function showNotice(text) {
+        var message = toText(text)
+        if (!message) return
+        setNotice(message)
+        try {
+          if (noticeTimer.current !== null) clearTimeout(noticeTimer.current)
+        } catch (error) {
+          /* ignore */
+        }
+        noticeTimer.current = setTimeout(function () {
+          noticeTimer.current = null
+          if (alive.current) setNotice('')
+        }, 1600)
       }
+
+      function loadRoots(done) {
+        try {
+          if (rootsAbort.current) rootsAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        rootsAbort.current = requestJson(
+          withQuery(LOCAL_BASE + '/roots', [{ key: 'session', value: sessionId }]),
+          null,
+          function (result) {
+            if (!alive.current) return
+            rootsAbort.current = null
+            if (result && result.ok === true && Array.isArray(result.roots)) setRoots(result.roots)
+            if (typeof done === 'function') done()
+          }
+        )
+      }
+
+      function loadCachedRepos(done) {
+        requestJson(
+          withQuery(LOCAL_BASE + '/repos', [{ key: 'session', value: sessionId }]),
+          null,
+          function (result) {
+            if (!alive.current) return
+            if (result && result.ok === true && Array.isArray(result.repos)) {
+              setRepos(result.repos)
+              if (result.scanned && typeof result.scanned === 'object') setScanned(result.scanned)
+            }
+            if (typeof done === 'function') done()
+          }
+        )
+      }
+
+      function scanRepos(done) {
+        try {
+          if (scanAbort.current) scanAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        setPending(true)
+        setError('')
+        scanAbort.current = requestJson(
+          LOCAL_BASE + '/scan',
+          { method: 'POST', body: JSON.stringify({}) },
+          function (result) {
+            if (!alive.current) return
+            scanAbort.current = null
+            setPending(false)
+            if (result && result.ok === true && Array.isArray(result.repos)) {
+              setRepos(result.repos)
+              setScanned(result.scanned && typeof result.scanned === 'object' ? result.scanned : null)
+              setError('')
+            } else {
+              setError(toText(result && result.reason) || 'network')
+            }
+            if (typeof done === 'function') done(result)
+          }
+        )
+      }
+
+      function saveRoots(nextRoots, done) {
+        var payload = { uiMode: gitbarUiMode(), localScanRoots: Array.isArray(nextRoots) ? nextRoots : [] }
+        requestJson(
+          GITHUB_BASE + '/config',
+          { method: 'POST', body: JSON.stringify(payload) },
+          function (result) {
+            if (!alive.current) return
+            if (result && result.ok === true) {
+              var config = result.config && typeof result.config === 'object' ? result.config : null
+              if (config && Array.isArray(config.localScanRoots)) setRoots(config.localScanRoots)
+              else setRoots(payload.localScanRoots)
+              if (typeof done === 'function') done(true, result)
+              return
+            }
+            if (typeof done === 'function') done(false, result)
+          }
+        )
+      }
+
+      function addRoot() {
+        var value = toText(addValue).trim()
+        if (!value || addPending) return
+        var nextRoots = roots.slice()
+        if (nextRoots.indexOf(value) < 0) nextRoots.push(value)
+        setAddPending(true)
+        saveRoots(nextRoots, function (ok) {
+          if (!alive.current) return
+          setAddPending(false)
+          if (!ok) {
+            showNotice(t('localGitError'))
+            return
+          }
+          setAddValue('')
+          scanRepos()
+        })
+      }
+
+      function removeRoot(root) {
+        var target = toText(root)
+        if (!target) return
+        var nextRoots = roots.filter(function (item) {
+          return toText(item) !== target
+        })
+        saveRoots(nextRoots, function (ok) {
+          if (!alive.current || !ok) return
+          scanRepos()
+        })
+      }
+
+      function copyPath(path) {
+        copyClientText(path)
+        showNotice(t('localGitCopied'))
+      }
+
+      function openRepoWorkspace(path) {
+        var target = toText(path)
+        if (!target) return
+        var services = props.services && props.services.workspaces && props.services.uiWorkspace ? props.services : resolveWorkspaceServices()
+        if (!services || !services.workspaces || typeof services.workspaces.create !== 'function' || !services.uiWorkspace || typeof services.uiWorkspace.openWorkspace !== 'function') {
+          copyPath(target)
+          return
+        }
+        setOpeningPath(target)
+        Promise.resolve()
+          .then(function () {
+            return services.workspaces.create({ path: target })
+          })
+          .then(function (workspace) {
+            var id = workspace && (workspace.id || workspace.workspaceId) ? workspace.id || workspace.workspaceId : ''
+            if (!id) throw new Error('no-workspace-id')
+            return Promise.resolve(services.uiWorkspace.openWorkspace(id))
+          })
+          .then(
+            function () {
+              if (!alive.current) return
+              setOpeningPath('')
+              showNotice(t('githubWorkspaceOpened'))
+            },
+            function () {
+              if (!alive.current) return
+              setOpeningPath('')
+              copyPath(target)
+            }
+          )
+      }
+
+      useEffect(function () {
+        alive.current = true
+        loadRoots()
+        loadCachedRepos(function () {
+          if (alive.current) scanRepos()
+        })
+        return function () {
+          alive.current = false
+          try {
+            if (rootsAbort.current) rootsAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          rootsAbort.current = null
+          try {
+            if (scanAbort.current) scanAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          scanAbort.current = null
+          try {
+            if (searchTimer.current !== null) clearTimeout(searchTimer.current)
+          } catch (error) {
+            /* ignore */
+          }
+          searchTimer.current = null
+          try {
+            if (noticeTimer.current !== null) clearTimeout(noticeTimer.current)
+          } catch (error) {
+            /* ignore */
+          }
+          noticeTimer.current = null
+        }
+      }, [sessionId])
+
+      function onQueryChange(value) {
+        var next = toText(value)
+        setQuery(next)
+        try {
+          if (searchTimer.current !== null) clearTimeout(searchTimer.current)
+        } catch (error) {
+          /* ignore */
+        }
+        searchTimer.current = setTimeout(function () {
+          searchTimer.current = null
+          if (!alive.current) return
+          setAppliedQuery(next.trim().toLowerCase())
+        }, 300)
+      }
+
+      var filtered = repos.filter(function (repo) {
+        if (!appliedQuery) return true
+        var haystack = (toText(repo && repo.name) + ' ' + toText(repo && repo.path) + ' ' + toText(repo && repo.remote)).toLowerCase()
+        return haystack.indexOf(appliedQuery) >= 0
+      })
+      filtered = filtered.slice().sort(function (a, b) {
+        if (sort === 'name') {
+          var an = toText(a && a.name).toLowerCase()
+          var bn = toText(b && b.name).toLowerCase()
+          return an < bn ? -1 : an > bn ? 1 : 0
+        }
+        var at = toNumber(a && a.commit && a.commit.date)
+        if (at === null) at = 0
+        var bt = toNumber(b && b.commit && b.commit.date)
+        if (bt === null) bt = 0
+        return bt - at
+      })
+      var repoCount = toNumber(scanned && scanned.found)
+      if (repoCount === null) repoCount = repos.length
+      var dirCount = toNumber(scanned && scanned.dirs)
+      if (dirCount === null) dirCount = 0
+      var msCount = toNumber(scanned && scanned.ms)
+      if (msCount === null) msCount = 0
+      var subtitleText = toText(t('localGitSubtitle'))
+        .replace('{repos}', String(repoCount))
+        .replace('{dirs}', String(dirCount))
+        .replace('{ms}', String(msCount))
+
+      var rows = []
+      if (pending && repos.length === 0) {
+        rows.push(h('div', { className: 'gitbar-local-state', key: 'loading' }, t('loading')))
+      } else if (error) {
+        rows.push(
+          h(
+            'div',
+            { className: 'gitbar-local-state gitbar-local-error', key: 'error', role: 'alert' },
+            h('span', null, t('localGitError')),
+            h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', onClick: function () { scanRepos() } }, t('localGitRetry'))
+          )
+        )
+      } else if (filtered.length === 0) {
+        rows.push(h('div', { className: 'gitbar-local-state', key: 'empty' }, t('localGitEmpty')))
+      } else {
+        filtered.forEach(function (repo, index) {
+          var path = toText(repo && repo.path)
+          var remote = toText(repo && repo.remote)
+          var branch = toText(repo && repo.branch)
+          var dirtyNumber = toNumber(repo && repo.dirty)
+          if (dirtyNumber === null && repo && repo.dirty === true) dirtyNumber = 1
+          if (dirtyNumber === null) dirtyNumber = 0
+          var commit = repo && repo.commit && typeof repo.commit === 'object' ? repo.commit : null
+          var commitDate = toNumber(commit && commit.date)
+          rows.push(
+            h(
+              'div',
+              {
+                className: 'gitbar-local-row',
+                key: 'local-' + index + '-' + path,
+                role: 'button',
+                tabIndex: 0,
+                title: path,
+                onClick: function () {
+                  openRepoWorkspace(path)
+                },
+                onKeyDown: function (event) {
+                  try {
+                    if (!event) return
+                    if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar' && event.keyCode !== 13 && event.keyCode !== 32) return
+                    if (typeof event.preventDefault === 'function') event.preventDefault()
+                  } catch (error) {
+                    return
+                  }
+                  openRepoWorkspace(path)
+                }
+              },
+              h(
+                'div',
+                { className: 'gitbar-local-main' },
+                h('div', { className: 'gitbar-local-name' }, toText(repo && repo.name) || path),
+                h(
+                  'div',
+                  { className: 'gitbar-local-meta' },
+                  branch ? h('span', { className: 'gitbar-github-chip', key: 'branch' }, branch) : null,
+                  dirtyNumber > 0 ? h('span', { className: 'gitbar-local-badge gitbar-local-badge-dirty', key: 'dirty' }, toText(t('localGitDirty')).replace('{n}', String(dirtyNumber))) : null,
+                  remote ? h('span', { className: 'gitbar-local-remote', key: 'remote', title: remote }, remote) : null
+                ),
+                commit
+                  ? h(
+                    'div',
+                    { className: 'gitbar-local-commit' },
+                    h('span', { className: 'gitbar-local-commit-subject', title: toText(commit.subject) }, toText(commit.subject)),
+                    commitDate !== null ? h('span', { className: 'gitbar-local-commit-time' }, formatAgoText(t, commitDate, Date.now())) : null
+                  )
+                  : null
+              ),
+              h(
+                'div',
+                { className: 'gitbar-local-actions' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-btn gitbar-github-btn',
+                    disabled: openingPath === path,
+                    onClick: function (event) {
+                      if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+                      openRepoWorkspace(path)
+                    }
+                  },
+                  openingPath === path ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null,
+                  t('localGitOpenWorkspace')
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-btn gitbar-github-btn',
+                    onClick: function (event) {
+                      if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+                      copyPath(path)
+                    }
+                  },
+                  t('localGitCopyPath')
+                )
+              )
+            )
+          )
+        })
+      }
+      if (scanned && scanned.truncated === true) {
+        rows.push(h('div', { className: 'gitbar-local-state', key: 'truncated' }, t('localGitTruncated')))
+      }
+
+      return h(
+        'div',
+        { className: 'gitbar-local-page' },
+        h('style', { key: 'gitbar-local-style' }, CSS),
+        h(
+          'div',
+          { className: 'gitbar-local-card' },
+          h(
+            'div',
+            { className: 'gitbar-local-head' },
+            h(
+              'div',
+              { className: 'gitbar-local-heading' },
+              h('span', { className: 'gitbar-local-title' }, t('localGitTitle')),
+              h('span', { className: 'gitbar-local-subtitle' }, subtitleText)
+            ),
+            h('span', { className: 'gitbar-spacer' }),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'gitbar-btn gitbar-github-btn',
+                disabled: pending,
+                onClick: function () {
+                  if (pending) return
+                  scanRepos(function () {
+                    if (alive.current) showNotice(t('githubRefreshed'))
+                  })
+                }
+              },
+              pending ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null,
+              pending ? t('localGitRefreshPending') : t('localGitRefresh')
+            )
+          ),
+          h(
+            'div',
+            { className: 'gitbar-local-roots' },
+            h('span', { className: 'gitbar-local-roots-label' }, t('localGitRoots')),
+            roots.length > 0
+              ? roots.map(function (root, rootIndex) {
+                var value = toText(root)
+                return h(
+                  'span',
+                  { className: 'gitbar-local-root', key: 'root-' + rootIndex + '-' + value, title: value },
+                  h('span', { className: 'gitbar-local-root-text' }, value),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'gitbar-local-root-remove',
+                      title: t('localGitRemoveRoot'),
+                      'aria-label': t('localGitRemoveRoot'),
+                      onClick: function () {
+                        removeRoot(value)
+                      }
+                    },
+                    '×'
+                  )
+                )
+              })
+              : h('span', { className: 'gitbar-local-hint' }, t('localGitDefaultRootsHint')),
+            h(
+              'span',
+              { className: 'gitbar-local-add' },
+              h('input', {
+                type: 'text',
+                className: 'gitbar-github-input',
+                value: addValue,
+                placeholder: t('localGitAddRootPlaceholder'),
+                'aria-label': t('localGitAddRootPlaceholder'),
+                onChange: function (event) {
+                  setAddValue(event && event.target ? event.target.value : '')
+                },
+                onKeyDown: function (event) {
+                  try {
+                    if (!event || event.key !== 'Enter') return
+                    if (typeof event.preventDefault === 'function') event.preventDefault()
+                  } catch (error) {
+                    return
+                  }
+                  addRoot()
+                }
+              }),
+              h(
+                'button',
+                { type: 'button', className: 'gitbar-btn gitbar-github-btn', disabled: addPending || !toText(addValue).trim(), onClick: addRoot },
+                addPending ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null,
+                t('localGitAddRoot')
+              )
+            )
+          ),
+          h(
+            'div',
+            { className: 'gitbar-local-toolbar' },
+            h('input', {
+              type: 'text',
+              className: 'gitbar-github-input',
+              value: query,
+              placeholder: t('localGitSearchPlaceholder'),
+              'aria-label': t('localGitSearchPlaceholder'),
+              onChange: function (event) {
+                onQueryChange(event && event.target ? event.target.value : '')
+              }
+            }),
+            h(
+              'select',
+              {
+                className: 'gitbar-github-sort',
+                value: sort,
+                'aria-label': t('localGitSortRecent'),
+                onChange: function (event) {
+                  setSort(toText(event && event.target ? event.target.value : 'recent') === 'name' ? 'name' : 'recent')
+                }
+              },
+              h('option', { value: 'recent' }, t('localGitSortRecent')),
+              h('option', { value: 'name' }, t('localGitSortName'))
+            )
+          ),
+          notice ? h('div', { className: 'gitbar-local-state', key: 'notice', role: 'status' }, notice) : null,
+          h('div', { className: 'gitbar-local-list' }, rows)
+        )
+      )
     }
 
     // main panel: the GitHub account page (full-width, own data fetching).
@@ -5017,6 +5826,45 @@ window.__ModuleLoader__.load({
       '.gitbar-github-head-titles{display:flex;flex-direction:column;gap:2px;min-width:0}',
       '.gitbar-github-subtitle{font-size:11px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-github-avatar-40{width:40px;height:40px;font-size:16px}',
+      '.gitbar-side-menu{display:flex;flex-direction:column;gap:2px;padding:4px;border-radius:10px;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l2);box-shadow:0 8px 24px rgba(0,0,0,.25);animation:gitbar-section-in 120ms cubic-bezier(.2,0,0,1) both}',
+      '.gitbar-side-menu-item{display:flex;align-items:center;gap:6px;padding:4px 8px;border:none;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;text-align:left;cursor:pointer}',
+      '.gitbar-side-menu-item:hover{background:var(--dsw-alias-bg-layer-2)}',
+      '.gitbar-side-menu-item-on{color:var(--dsw-alias-brand-primary)}',
+      '.gitbar-side-menu-check{width:12px;flex:0 0 auto;font-size:11px}',
+      '.gitbar-side-menu-label{flex:1 1 auto}',
+      '.gitbar-local-page{display:flex;flex-direction:column;gap:10px}',
+      '.gitbar-local-card{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}',
+      '.gitbar-local-head{display:flex;align-items:flex-start;gap:8px}',
+      '.gitbar-local-heading{display:flex;flex-direction:column;gap:2px;min-width:0}',
+      '.gitbar-local-title{font-size:14px;font-weight:600}',
+      '.gitbar-local-subtitle{font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-local-roots{display:flex;flex-wrap:wrap;gap:6px;align-items:center}',
+      '.gitbar-local-roots-label{font-size:10px;color:var(--dsw-alias-label-secondary);text-transform:uppercase}',
+      '.gitbar-local-root{display:inline-flex;align-items:center;gap:4px;padding:1px 4px 1px 6px;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;font-size:10.5px;max-width:260px}',
+      '.gitbar-local-root-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-local-root-remove{border:none;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit;line-height:1;padding:0 2px}',
+      '.gitbar-local-root-remove:hover{color:var(--dsw-alias-state-error-primary)}',
+      '.gitbar-local-add{display:inline-flex;gap:4px;align-items:center;flex:1 1 240px;min-width:0}',
+      '.gitbar-local-add .gitbar-github-input{flex:1 1 auto;min-width:80px}',
+      '.gitbar-local-hint{font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-local-toolbar{display:flex;gap:6px;align-items:center}',
+      '.gitbar-local-toolbar .gitbar-github-input{flex:1 1 auto}',
+      '.gitbar-local-list{display:flex;flex-direction:column;gap:6px}',
+      '.gitbar-local-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);cursor:pointer;min-width:0}',
+      '.gitbar-local-row:hover{background:var(--dsw-alias-bg-layer-2)}',
+      '.gitbar-local-row:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
+      '.gitbar-local-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}',
+      '.gitbar-local-name{font-weight:600;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-local-meta{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}',
+      '.gitbar-local-badge{font-size:10px;padding:0 4px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-local-badge-dirty{border-color:color-mix(in srgb, var(--dsw-alias-state-warning-primary) 45%, transparent);color:var(--dsw-alias-state-warning-primary)}',
+      '.gitbar-local-remote{font-size:10px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:320px}',
+      '.gitbar-local-commit{display:flex;gap:6px;align-items:baseline;min-width:0}',
+      '.gitbar-local-commit-subject{font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;min-width:0}',
+      '.gitbar-local-commit-time{font-size:10px;color:var(--dsw-alias-label-secondary);white-space:nowrap}',
+      '.gitbar-local-actions{display:flex;gap:4px;flex:0 0 auto}',
+      '.gitbar-local-state{padding:10px;font-size:11px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-local-error{display:flex;flex-direction:column;gap:6px;align-items:flex-start;color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-side-icon{position:relative;display:inline-flex;align-items:center;justify-content:center;color:inherit}',
       '.gitbar-side-icon-on{color:var(--dsw-alias-brand-primary)}',
       '.gitbar-side-dot{position:absolute;right:-1px;bottom:-1px;width:6px;height:6px;box-sizing:border-box;border-radius:50%;background:var(--dsw-alias-label-secondary)}',
@@ -5130,7 +5978,7 @@ window.__ModuleLoader__.load({
       '.gitbar-gp-login{display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l1)}',
       '@keyframes gitbar-gp-in{from{opacity:0;transform:translateY(-4px) scale(.99)}to{opacity:1;transform:none}}',
       '@keyframes gitbar-github-in{from{opacity:0;transform:translateY(-2px)}to{opacity:1;transform:none}}',
-      '@media (prefers-reduced-motion: reduce){.gitbar-panel-anim,.gitbar-panel-closing,.gitbar-pulse,.gitbar-picker,.gitbar-picker-row,.gitbar-commit-detail,.gitbar-body-back,.gitbar-body-forward,.gitbar-commits-shell,.gitbar-commitpanel,.gitbar-graph-commitbtn,.gitbar-commitpanel-primary,.gitbar-rowactions,.gitbar-rowact,.gitbar-groupstage,.gitbar-commitpanel-undo,.gitbar-graph-result,.gitbar-graph-more,.gitbar-github-panel,.gitbar-github-repo,.gitbar-github-tab,.gitbar-github-caret,.gitbar-clone-fill,.gitbar-clone,.gitbar-gp,.gitbar-gp-repo,.gitbar-hero-clone,.gitbar-github-net-btn,.gitbar-github-pulse,.gitbar-github-skeleton-dot,.gitbar-github-compact,.gitbar-github-account-dot,.gitbar-avatar-panel,.gitbar-github-page-cols > *,.gitbar-github-repo-row,.gitbar-github-activity-row,.gitbar-github-tabpane,.gitbar-spin,.gitbar-github-org-row,.gitbar-github-tabbtn,.gitbar-avatar-panel-closing,.gitbar-contrib-cell,.gitbar-contrib-skeleton,.gitbar-repo-card,.gitbar-repo-card-closing,.gitbar-repo-commits-body,.gitbar-github-step,.gitbar-github-cta-btn,.gitbar-github-disclosure,.gitbar-github-danger,.gitbar-flash,.gitbar-busy,.gitbar-row,.gitbar-branchrow,.gitbar-commit,.gitbar-filelink,.gitbar-pill,.gitbar-btn,.gitbar-branchbtn,.gitbar-commitstoggle,.gitbar-caret,.gitbar-commitschev,.gitbar-graph,.gitbar-graph-row,.gitbar-graph-status,.gitbar-confirm,.gitbar-graph-status-ok,.gitbar-graph-skeleton,.gitbar-graph-chip,.gitbar-graph-escape{animation:none !important;transition:none !important}}'
+      '@media (prefers-reduced-motion: reduce){.gitbar-panel-anim,.gitbar-panel-closing,.gitbar-pulse,.gitbar-picker,.gitbar-picker-row,.gitbar-commit-detail,.gitbar-body-back,.gitbar-body-forward,.gitbar-commits-shell,.gitbar-commitpanel,.gitbar-graph-commitbtn,.gitbar-commitpanel-primary,.gitbar-rowactions,.gitbar-rowact,.gitbar-groupstage,.gitbar-commitpanel-undo,.gitbar-graph-result,.gitbar-graph-more,.gitbar-github-panel,.gitbar-github-repo,.gitbar-github-tab,.gitbar-github-caret,.gitbar-clone-fill,.gitbar-clone,.gitbar-gp,.gitbar-gp-repo,.gitbar-hero-clone,.gitbar-github-net-btn,.gitbar-github-pulse,.gitbar-github-skeleton-dot,.gitbar-github-compact,.gitbar-github-account-dot,.gitbar-avatar-panel,.gitbar-github-page-cols > *,.gitbar-github-repo-row,.gitbar-github-activity-row,.gitbar-github-tabpane,.gitbar-spin,.gitbar-github-org-row,.gitbar-github-tabbtn,.gitbar-avatar-panel-closing,.gitbar-contrib-cell,.gitbar-contrib-skeleton,.gitbar-repo-card,.gitbar-repo-card-closing,.gitbar-repo-commits-body,.gitbar-side-menu,.gitbar-github-step,.gitbar-github-cta-btn,.gitbar-github-disclosure,.gitbar-github-danger,.gitbar-flash,.gitbar-busy,.gitbar-row,.gitbar-branchrow,.gitbar-commit,.gitbar-filelink,.gitbar-pill,.gitbar-btn,.gitbar-branchbtn,.gitbar-commitstoggle,.gitbar-caret,.gitbar-commitschev,.gitbar-graph,.gitbar-graph-row,.gitbar-graph-status,.gitbar-confirm,.gitbar-graph-status-ok,.gitbar-graph-skeleton,.gitbar-graph-chip,.gitbar-graph-escape{animation:none !important;transition:none !important}}'
     ].join('')
 
     // ── components ────────────────────────────────────────────────────────
@@ -12809,6 +13657,15 @@ window.__ModuleLoader__.load({
     // ── plugin registration ───────────────────────────────────────────────
     function apply(ctx) {
       try {
+        requestJson(withQuery(LOCAL_BASE + '/roots', [{ key: 'session', value: lastCapsuleSessionId }]), null, function (result) {
+          if (result && result.ok === true && result.config && (result.config.uiMode === 'local' || result.config.uiMode === 'github')) {
+            gitbarUiModeStore.set({ mode: result.config.uiMode, config: result.config })
+          }
+        })
+      } catch (error) {
+        /* the persisted mode is optional */
+      }
+      try {
         rootCtx = ctx || null
         bindTranslator()
         if (!ctx || !ctx.slots || typeof ctx.slots.inject !== 'function' || typeof ctx.slots.register !== 'function') return
@@ -12931,7 +13788,7 @@ window.__ModuleLoader__.load({
                 }
                 pageProps.t = translate
                 pageProps.sessionId = toText(pageProps.sessionId) || lastCapsuleSessionId
-                return h(GithubAccountPage, pageProps)
+                return h(GitbarMainPanel, pageProps)
               }
             )
           })
@@ -12940,19 +13797,53 @@ window.__ModuleLoader__.load({
         }
 
         try {
+          var sidebarDispose = null
+          function registerSidebarEntry() {
+            try {
+              if (sidebarDispose) sidebarDispose()
+            } catch (error) {
+              /* ignore */
+            }
+            sidebarDispose = null
+            try {
+              sidebarDispose = ctx.slots.register(
+                {
+                  name: 'sidebar.panellist',
+                  id: GITHUB_PANEL_ID,
+                  order: 50,
+                  label: function () {
+                    return gitbarSidebarLabel(translate)
+                  }
+                },
+                GithubPanelIcon
+              )
+            } catch (error) {
+              sidebarDispose = null
+            }
+          }
           ctx.slots.inject('sidebar.panellist', function () {
-            return ctx.slots.register(
-              {
-                name: 'sidebar.panellist',
-                id: GITHUB_PANEL_ID,
-                order: 50,
-                label: function () {
-                  return translate('githubPanelLabel')
-                }
-              },
-              GithubPanelIcon
-            )
+            registerSidebarEntry()
           })
+          var unsubscribeUiMode = gitbarUiModeStore.subscribe(function () {
+            registerSidebarEntry()
+          })
+          if (typeof ctx.effect === 'function') {
+            ctx.effect(function () {
+              return function () {
+                try {
+                  unsubscribeUiMode()
+                } catch (error) {
+                  /* ignore */
+                }
+                try {
+                  if (sidebarDispose) sidebarDispose()
+                } catch (error) {
+                  /* ignore */
+                }
+                sidebarDispose = null
+              }
+            }, 'dsh-git-bar: ui mode switching')
+          }
         } catch (error) {
           /* the sidebar entry is optional */
         }
