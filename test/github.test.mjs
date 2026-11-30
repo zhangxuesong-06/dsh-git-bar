@@ -802,6 +802,52 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
   rmSync(home, { recursive: true, force: true })
 }
 
+// ── 14. local repository scan (the second sidebar panel) ─────────────────
+{
+  const root = mkdtempSync(join(tmpdir(), 'dshgit-local-'))
+  const makeRepo = (name) => {
+    const dir = join(root, name)
+    mkdirSync(dir, { recursive: true })
+    git(dir, ['init', '-q', '-b', 'main'])
+    git(dir, ['config', 'user.email', 'dev@example.invalid'])
+    git(dir, ['config', 'user.name', 'Dev'])
+    writeFileSync(join(dir, 'README.md'), '# ' + name + '\n', 'utf8')
+    git(dir, ['add', '.'])
+    git(dir, ['commit', '-q', '-m', 'feat: ' + name + ' initial'])
+    return dir
+  }
+  const alpha = makeRepo('alpha')
+  const beta = makeRepo('beta')
+  // A checkout inside node_modules must be skipped by the walk.
+  const hidden = join(root, 'node_modules', 'gamma')
+  mkdirSync(hidden, { recursive: true })
+  git(hidden, ['init', '-q', '-b', 'main'])
+  writeFileSync(join(alpha, 'dirty.txt'), 'x', 'utf8')
+
+  const scan = await ask(repo, '/dsh-git-bar/local/scan', 'POST', { roots: [root], depth: 3 })
+  const paths = (scan.repos || []).map((entry) => entry.path)
+  const alphaRow = (scan.repos || []).find((entry) => entry.path === alpha) || {}
+  check(
+    'local scan: finds repositories and skips heavy dirs',
+    scan.ok === true && paths.includes(alpha) && paths.includes(beta) && !paths.some((value) => value.includes('node_modules')) && scan.scanned.roots.includes(root),
+    JSON.stringify({ paths, scanned: scan.scanned }),
+  )
+  check(
+    'local scan: branch, commit and dirty state',
+    alphaRow.branch === 'main' && alphaRow.commit && alphaRow.commit.subject === 'feat: alpha initial' && alphaRow.commit.author === 'Dev' && alphaRow.dirty >= 1,
+    JSON.stringify(alphaRow),
+  )
+  const cached = await ask(repo, '/dsh-git-bar/local/repos')
+  check('local scan: cached listing', cached.ok === true && Array.isArray(cached.repos) && cached.repos.length >= 2, JSON.stringify(cached.scanned))
+  const roots = await ask(repo, '/dsh-git-bar/local/roots')
+  check('local scan: roots endpoint', roots.ok === true && Array.isArray(roots.roots) && roots.roots.length >= 1, JSON.stringify(roots))
+  const saved = await ask(repo, '/dsh-git-bar/github/config', 'POST', { uiMode: 'local', localScanRoots: [root] })
+  check('local scan: config persists ui mode and roots', saved.ok === true && saved.config.uiMode === 'local' && saved.config.localScanRoots[0] === root, JSON.stringify(saved.config))
+  const reset = await ask(repo, '/dsh-git-bar/github/config', 'POST', { uiMode: 'github', localScanRoots: [] })
+  check('local scan: config resets', reset.ok === true && reset.config.uiMode === 'github' && reset.config.localScanRoots.length === 0, JSON.stringify(reset.config))
+  rmSync(root, { recursive: true, force: true })
+}
+
 globalThis.fetch = realFetch
 delete process.env.DSH_GIT_BAR_OAUTH_CLIENT_ID
 process.env.DSH_GIT_BAR_HTTP_PROXY = 'none'

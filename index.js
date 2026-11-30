@@ -1393,7 +1393,15 @@ async function readClientLog() {
 
 /** Settings the browser half may read and patch. */
 function githubDefaultConfig() {
-  return { cloneRoot: join(homedir(), 'dsh-workspaces'), deviceClientId: '', useGithubIdentity: true }
+  return {
+    cloneRoot: join(homedir(), 'dsh-workspaces'),
+    deviceClientId: '',
+    useGithubIdentity: true,
+    /** Which panel the single sidebar entry opens: the GitHub account page or the local scan. */
+    uiMode: 'github',
+    /** Extra roots the local repository scan walks. */
+    localScanRoots: [],
+  }
 }
 
 function normaliseGithubConfig(raw) {
@@ -1402,6 +1410,13 @@ function normaliseGithubConfig(raw) {
   if (typeof raw.cloneRoot === 'string' && raw.cloneRoot.trim() !== '') config.cloneRoot = raw.cloneRoot.trim()
   if (typeof raw.deviceClientId === 'string') config.deviceClientId = raw.deviceClientId.trim()
   if (typeof raw.useGithubIdentity === 'boolean') config.useGithubIdentity = raw.useGithubIdentity
+  if (raw.uiMode === 'local' || raw.uiMode === 'github') config.uiMode = raw.uiMode
+  if (Array.isArray(raw.localScanRoots)) {
+    config.localScanRoots = raw.localScanRoots
+      .filter((value) => typeof value === 'string' && value.trim() !== '')
+      .map((value) => value.trim())
+      .slice(0, 12)
+  }
   return config
 }
 
@@ -2643,6 +2658,130 @@ async function githubRepoDetail(ctx, fullName) {
   }
 }
 
+/** Directories a local repository scan never descends into. */
+const LOCAL_SCAN_SKIP = new Set([
+  'node_modules', '.git', '.hg', '.svn', 'AppData', 'Windows', 'Program Files', 'Program Files (x86)',
+  'ProgramData', '$Recycle.Bin', 'System Volume Information', '.cache', '.vscode', '.idea',
+  'target', 'dist', 'build', '.next', '.venv', 'venv', 'vendor', 'Library', 'Applications',
+])
+/** Roots the scan walks: explicit request, then config, then env, then sensible defaults. */
+function localScanRoots(config, explicit) {
+  const ask = Array.isArray(explicit) ? explicit : []
+  const fromConfig = Array.isArray(config.localScanRoots) ? config.localScanRoots : []
+  const fromEnv = String(process.env.DSH_GIT_BAR_SCAN_ROOTS ?? '')
+    .split(/[;,]/)
+    .map((value) => value.trim())
+    .filter(Boolean)
+  const chosen = ask.length > 0 ? ask : fromConfig.length > 0 ? fromConfig : fromEnv.length > 0 ? fromEnv : [config.cloneRoot, join(homedir(), 'Documents')]
+  const roots = []
+  for (const value of chosen) {
+    if (typeof value !== 'string' || value.trim() === '') continue
+    let resolved = ''
+    try {
+      resolved = resolvePath(value)
+    } catch {
+      continue
+    }
+    if (!roots.includes(resolved)) roots.push(resolved)
+  }
+  return roots
+}
+
+/** One repository's local state, as the local panel shows it. */
+async function describeLocalRepo(repoPath) {
+  const [branch, head, status, remote] = await Promise.all([
+    git(repoPath, ['rev-parse', '--abbrev-ref', 'HEAD'], 8000),
+    git(repoPath, ['log', '-1', '--format=%H%x1f%s%x1f%an%x1f%aI'], 8000),
+    git(repoPath, ['status', '--porcelain'], 12_000),
+    git(repoPath, ['remote', 'get-url', 'origin'], 8000),
+  ])
+  const parts = head.failed ? [] : head.out.trim().split('\x1f')
+  const dirtyLines = status.failed ? [] : status.out.split('\n').filter((line) => line.trim() !== '')
+  const name = repoPath.split(/[\\/]/).filter(Boolean).pop() ?? repoPath
+  return {
+    path: repoPath,
+    name,
+    branch: branch.failed ? '' : branch.out.trim(),
+    remote: remote.failed ? '' : remote.out.trim(),
+    commit: parts.length >= 4 ? { hash: parts[0], subject: parts[1], author: parts[2], date: parts[3] } : null,
+    dirty: dirtyLines.length,
+    exists: true,
+  }
+}
+
+/** Last local scan, served without rescanning until it goes stale. */
+let localScanCache = { at: 0, value: null }
+
+/** Walk the configured roots for git checkouts. Depth- and time-bounded on purpose. */
+async function scanLocalRepositories(ctx, options = {}) {
+  const started = Date.now()
+  const config = await readGithubConfig()
+  const roots = localScanRoots(config, options.roots)
+  const maxDepth = Math.min(8, Math.max(1, Number(options.depth) || 4))
+  const limit = Math.min(300, Math.max(1, Number(options.limit) || 200))
+  const deadline = started + Math.min(25_000, Math.max(2000, Number(options.timeoutMs) || 12_000))
+  const queue = roots.map((root) => ({ path: root, depth: 0 }))
+  const repoPaths = []
+  let visited = 0
+  let truncated = false
+  while (queue.length > 0) {
+    if (repoPaths.length >= limit || visited >= 20_000 || Date.now() > deadline) {
+      truncated = true
+      break
+    }
+    const current = queue.shift()
+    let entries
+    try {
+      entries = await readdir(current.path, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    visited += 1
+    if (entries.some((entry) => entry.name === '.git')) {
+      repoPaths.push(current.path)
+      continue
+    }
+    if (current.depth >= maxDepth) continue
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue
+      if (entry.name.startsWith('.') || LOCAL_SCAN_SKIP.has(entry.name)) continue
+      queue.push({ path: join(current.path, entry.name), depth: current.depth + 1 })
+    }
+  }
+  const repos = []
+  const workers = []
+  const width = 4
+  let cursor = 0
+  async function worker() {
+    while (cursor < repoPaths.length) {
+      const index = cursor
+      cursor += 1
+      try {
+        repos[index] = await describeLocalRepo(repoPaths[index])
+      } catch {
+        repos[index] = { path: repoPaths[index], name: repoPaths[index].split(/[\\/]/).filter(Boolean).pop() ?? repoPaths[index], branch: '', remote: '', commit: null, dirty: 0, exists: false }
+      }
+    }
+  }
+  for (let index = 0; index < Math.min(width, repoPaths.length); index += 1) workers.push(worker())
+  await Promise.all(workers)
+  const value = {
+    ok: true,
+    repos: repos.filter(Boolean),
+    scanned: {
+      roots,
+      dirs: visited,
+      found: repoPaths.length,
+      truncated,
+      ms: Date.now() - started,
+      depth: maxDepth,
+    },
+  }
+  localScanCache.at = Date.now()
+  localScanCache.value = value
+  return value
+}
+
 async function githubRepos(ctx, query, limit) {
   const access = await githubAccessToken(ctx)
   if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
@@ -2986,6 +3125,32 @@ async function handle(ctx, req, res) {
   try {
     if (action === '' || action === 'health') {
       send(200, { ok: true, name: 'dsh-git-bar' })
+      return
+    }
+
+    // Local repository scan for the browser half's second panel: no Session and
+    // no GitHub account needed, it only walks the configured roots.
+    if (action.startsWith('local/')) {
+      const step = action.slice('local/'.length)
+      if (step === 'scan' && req.method !== 'POST') {
+        send(405, { ok: false, reason: 'method-not-allowed' })
+        return
+      }
+      if (step === 'scan') {
+        send(200, await scanLocalRepositories(ctx, await readPayload(req)))
+        return
+      }
+      if (step === 'repos') {
+        const stale = !localScanCache.value || Date.now() - localScanCache.at > 5 * 60_000
+        send(200, stale ? await scanLocalRepositories(ctx, {}) : localScanCache.value)
+        return
+      }
+      if (step === 'roots') {
+        const config = await readGithubConfig()
+        send(200, { ok: true, roots: localScanRoots(config, []), config: { uiMode: config.uiMode, localScanRoots: config.localScanRoots } })
+        return
+      }
+      send(404, { ok: false, reason: 'unknown-action' })
       return
     }
 
