@@ -1545,6 +1545,119 @@ window.__ModuleLoader__.load({
         /* ignore */
       }
     }
+
+    // Clone jobs live at module scope so closing/switching panels never loses the
+    // progress; the row reads this store and the poller keeps running until done.
+    var gitbarRepoCloneStore = (function () {
+      var jobs = typeof Map === 'function' ? new Map() : null
+      var listeners = typeof Set === 'function' ? new Set() : null
+      var timer = null
+      function notify() {
+        if (!listeners) return
+        var snapshot = list()
+        listeners.forEach(function (listener) {
+          try {
+            listener(snapshot)
+          } catch (error) {
+            /* ignore */
+          }
+        })
+      }
+      function list() {
+        if (!jobs) return []
+        var values = []
+        jobs.forEach(function (job) {
+          values.push(job)
+        })
+        return values
+      }
+      function get(repo) {
+        if (!jobs) return null
+        return jobs.get(toText(repo)) || null
+      }
+      function update(job) {
+        if (!jobs || !job || !job.repo) return
+        jobs.set(toText(job.repo), job)
+        notify()
+      }
+      function stopPoll() {
+        if (timer !== null) {
+          clearInterval(timer)
+          timer = null
+        }
+      }
+      function ensurePoll() {
+        if (timer !== null) return
+        timer = setInterval(poll, 800)
+      }
+      function poll() {
+        var active = 0
+        if (!jobs) return
+        jobs.forEach(function (job) {
+          if (!job || job.state === 'finished' || job.state === 'failed') return
+          active += 1
+          requestJson(
+            withQuery(GITHUB_BASE + '/clone/status', [{ key: 'id', value: toText(job.id) }]),
+            null,
+            function (result) {
+              if (!result || result.ok !== true) return
+              var next = Object.assign({}, job, result)
+              next.repo = job.repo
+              jobs.set(job.repo, next)
+              notify()
+              if (next.state === 'finished') finish(next)
+            }
+          )
+        })
+        if (active === 0) stopPoll()
+      }
+      function finish(job) {
+        if (!job || job.finishedHandled === true) return
+        job.finishedHandled = true
+        var services = resolveWorkspaceServices()
+        if (!services) return
+        var target = toText(job.path) || toText(job.root)
+        if (!target) return
+        Promise.resolve()
+          .then(function () {
+            return services.workspaces.create({ path: target })
+          })
+          .then(function (workspace) {
+            var id = workspace && (workspace.id || workspace.workspaceId) ? workspace.id || workspace.workspaceId : ''
+            if (!id) return
+            job.workspaceId = id
+            jobs.set(job.repo, job)
+            notify()
+            // Only jump when the user is looking at the GitHub page right now.
+            if (gitbarUiMode() === 'github') {
+              try {
+                Promise.resolve(services.uiWorkspace.openWorkspace(id)).catch(function () {})
+              } catch (error) {
+                /* ignore */
+              }
+            }
+          })
+          .catch(function () {})
+      }
+      function start(job) {
+        if (!jobs || !job || !job.repo) return
+        jobs.set(toText(job.repo), job)
+        notify()
+        ensurePoll()
+      }
+      function subscribe(listener) {
+        if (!listeners || typeof listener !== 'function') return function () {}
+        listeners.add(listener)
+        return function () {
+          try {
+            listeners.delete(listener)
+          } catch (error) {
+            /* ignore */
+          }
+        }
+      }
+      return { start: start, get: get, list: list, update: update, subscribe: subscribe }
+    })()
     var GIT_BRANCH_ICON_PATH = 'M5 1.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm0 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm7-2.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z'
     var gitbarUiModeStore = (function () {
       var state = { mode: 'github', config: null }
@@ -3105,6 +3218,9 @@ window.__ModuleLoader__.load({
       var cloneJobHook = useState(null)
       var cloneJob = cloneJobHook[0]
       var setCloneJob = cloneJobHook[1]
+      var cloneJobsHook = useState(gitbarRepoCloneStore.list())
+      var cloneJobs = cloneJobsHook[0]
+      var setCloneJobs = cloneJobsHook[1]
       var cloneTimer = useRef(null)
       var cloneDialogRef = useRef(null)
       var contribHook = useState(null)
@@ -3605,17 +3721,19 @@ window.__ModuleLoader__.load({
             function (picked) {
               var root = toText(picked).trim()
               if (!root) return
-              setCloneJob({ repo: fullName, root: root, state: 'starting', percent: 0, stage: 'starting' })
+              var job = { repo: fullName, root: root, state: 'starting', percent: 0, stage: 'starting' }
+              gitbarRepoCloneStore.start(job)
               requestJson(
                 GITHUB_BASE + '/clone',
                 { method: 'POST', body: JSON.stringify({ repo: fullName, root: root, background: true }) },
                 function (result) {
                   if (!result || result.ok !== true) {
-                    setCloneJob({ repo: fullName, root: root, state: 'failed', reason: (result && result.reason) || 'clone-failed', percent: 0 })
+                    gitbarRepoCloneStore.update(Object.assign({}, job, { state: 'failed', reason: (result && result.reason) || 'clone-failed', percent: 0 }))
                     return
                   }
-                  setCloneJob(result)
-                  if (result.id) pollCloneJob(result.id)
+                  var next = Object.assign({}, job, result)
+                  next.repo = fullName
+                  gitbarRepoCloneStore.update(next)
                 }
               )
             },
@@ -3698,6 +3816,11 @@ window.__ModuleLoader__.load({
           if (next.status !== undefined) setStatus(next.status)
           if (next.network !== undefined) setNetwork(next.network)
         })
+        var unsubscribeClone = gitbarRepoCloneStore.subscribe(function (jobs) {
+          if (!alive.current) return
+          setCloneJobs(jobs)
+        })
+        setCloneJobs(gitbarRepoCloneStore.list())
         return function () {
           alive.current = false
           try {
@@ -3844,6 +3967,23 @@ window.__ModuleLoader__.load({
           var pushedAt = toNumber(repo && repo.pushedAt)
           if (pushedAt === null) pushedAt = toNumber(repo && repo.updatedAt)
           var topics = Array.isArray(repo && repo.topics) ? repo.topics.slice(0, 3) : []
+          var rowJob = null
+          try {
+            for (var jobIndex = 0; jobIndex < cloneJobs.length; jobIndex += 1) {
+              if (toText(cloneJobs[jobIndex] && cloneJobs[jobIndex].repo) === fullName) rowJob = cloneJobs[jobIndex]
+            }
+          } catch (error) {
+            rowJob = null
+          }
+          var rowJobPercent = 0
+          var rowJobText = ''
+          if (rowJob) {
+            var rowPct = toNumber(rowJob.percent)
+            rowJobPercent = rowPct === null ? 0 : Math.max(0, Math.min(100, rowPct))
+            if (rowJob.state === 'finished') rowJobText = t('githubCloneProgressDone')
+            else if (rowJob.state === 'failed') rowJobText = toText(t('githubCloneProgressFailed')).replace('{detail}', toText(rowJob.reason) || 'error')
+            else rowJobText = t('githubCloneProgressRunning') + ' · ' + String(rowJobPercent) + '%'
+          }
           rows.push(
             h(
               'div',
@@ -3895,6 +4035,14 @@ window.__ModuleLoader__.load({
                   ? h('div', { className: 'gitbar-github-repo-topics' }, topics.map(function (topic) {
                     return h('span', { className: 'gitbar-github-chip', key: 'topic-' + toText(topic) }, toText(topic))
                   }))
+                  : null,
+                rowJob
+                  ? h(
+                    'div',
+                    { className: 'gitbar-repo-clone', key: 'clone-progress' },
+                    h('div', { className: 'gitbar-repo-clone-bar' }, h('span', { style: { width: rowJobPercent + '%' } })),
+                    h('div', { className: 'gitbar-repo-clone-text' }, rowJobText)
+                  )
                   : null
               ),
               h(
@@ -6667,6 +6815,10 @@ window.__ModuleLoader__.load({
       '.gitbar-avatar-panel-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;padding-top:4px}',
       '.gitbar-github-lang-dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;display:inline-block}',
       '.gitbar-github-repo-lang{flex:0 0 auto;font-size:10px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-repo-clone{display:flex;flex-direction:column;gap:3px;margin-top:4px}',
+      '.gitbar-repo-clone-bar{height:4px;border-radius:2px;background:var(--dsw-alias-bg-layer-2);overflow:hidden}',
+      '.gitbar-repo-clone-bar > span{display:block;height:100%;background:var(--dsw-alias-brand-primary);transition:width 200ms linear}',
+      '.gitbar-repo-clone-text{font-size:9.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-github-repo-topics{display:flex;flex-wrap:wrap;gap:3px}',
       '.gitbar-github-repo-topics .gitbar-github-chip{font-size:9px;line-height:14px;padding:0 4px}',
       '.gitbar-github-repos-filters{display:flex;flex-wrap:wrap;gap:4px}',
