@@ -308,6 +308,10 @@ window.__ModuleLoader__.load({
       localGitCopyBranch: '复制分支名',
       localGitCopyBranchDone: '分支名已复制',
       localGitDefaultRootsHint: '默认扫描 clone 目录与文档目录',
+      localGitRootAdded: '已添加目录，正在扫描…',
+      localGitGraphTitle: 'Git 图谱',
+      localGitRemotesTitle: '远端',
+      localGitGraphEmpty: '没有可显示的提交',
       switchPanelGithub: 'GitHub',
       switchPanelLocal: '本地 Git',
       githubPanelLabel: 'GitHub',
@@ -726,6 +730,10 @@ window.__ModuleLoader__.load({
       localGitCopyBranch: 'Copy branch name',
       localGitCopyBranchDone: 'Branch name copied',
       localGitDefaultRootsHint: 'Scans the clone and documents directories by default',
+      localGitRootAdded: 'Folder added — scanning…',
+      localGitGraphTitle: 'Git graph',
+      localGitRemotesTitle: 'Remotes',
+      localGitGraphEmpty: 'No commits to show',
       switchPanelGithub: 'GitHub',
       switchPanelLocal: 'Local Git',
       githubPanelLabel: 'GitHub',
@@ -1798,6 +1806,9 @@ window.__ModuleLoader__.load({
         }
       }, [menuOpen])
       function openMenu(event) {
+        // The capture listener on document already opened the menu with the row
+        // rectangle; the bubble handler must not override that position.
+        if (menuOpen) return
         try {
           if (event && typeof event.preventDefault === 'function') event.preventDefault()
           if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
@@ -1968,10 +1979,17 @@ window.__ModuleLoader__.load({
       var detailErrorHook = useState('')
       var detailError = detailErrorHook[0]
       var setDetailError = detailErrorHook[1]
+      var graphHook = useState(null)
+      var graph = graphHook[0]
+      var setGraph = graphHook[1]
+      var graphErrorHook = useState('')
+      var graphError = graphErrorHook[0]
+      var setGraphError = graphErrorHook[1]
       var alive = useRef(true)
       var rootsAbort = useRef(null)
       var scanAbort = useRef(null)
       var detailAbort = useRef(null)
+      var graphAbort = useRef(null)
       var searchTimer = useRef(null)
       var noticeTimer = useRef(null)
 
@@ -2083,6 +2101,7 @@ window.__ModuleLoader__.load({
             return
           }
           setAddValue('')
+          showNotice(t('localGitRootAdded'))
           scanRepos()
         })
       }
@@ -2152,12 +2171,43 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function loadRepoGraph(path) {
+        var target = toText(path)
+        if (!target) return
+        try {
+          if (graphAbort.current) graphAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        setGraphError('')
+        graphAbort.current = requestJson(
+          withQuery(LOCAL_BASE + '/graph', [
+            { key: 'path', value: target },
+            { key: 'limit', value: '30' }
+          ]),
+          null,
+          function (result) {
+            if (!alive.current) return
+            graphAbort.current = null
+            if (result && result.ok === true && result.graph && Array.isArray(result.graph.commits)) {
+              setGraph(result.graph)
+            } else {
+              setGraph(null)
+              setGraphError(toText(result && result.reason) || 'network')
+            }
+          }
+        )
+      }
+
       function openRepoDetail(path) {
         var target = toText(path)
         if (!target) return
         setDetailPath(target)
         setDetail(null)
+        setGraph(null)
+        setGraphError('')
         loadRepoDetail(target)
+        loadRepoGraph(target)
       }
 
       function closeRepoDetail() {
@@ -2167,10 +2217,18 @@ window.__ModuleLoader__.load({
           /* ignore */
         }
         detailAbort.current = null
+        try {
+          if (graphAbort.current) graphAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        graphAbort.current = null
         setDetailPath('')
         setDetail(null)
         setDetailError('')
         setDetailPending(false)
+        setGraph(null)
+        setGraphError('')
       }
 
       useEffect(function () {
@@ -2199,6 +2257,12 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
           detailAbort.current = null
+          try {
+            if (graphAbort.current) graphAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          graphAbort.current = null
           try {
             if (searchTimer.current !== null) clearTimeout(searchTimer.current)
           } catch (error) {
@@ -2453,10 +2517,58 @@ window.__ModuleLoader__.load({
               branchRows,
               h('div', { className: 'gitbar-local-panel-title', style: { marginTop: '8px' } }, t('localGitRepoInfo')),
               h('div', { className: 'gitbar-local-hint' }, t('localGitHead') + '：' + (toText(detail.head) || '—').slice(0, 12)),
-              detail.remote ? h('div', { className: 'gitbar-local-hint', title: toText(detail.remote) }, t('localGitRemote') + '：' + toText(detail.remote)) : null,
+              detail.remotes && detail.remotes.length > 0
+                ? h(
+                  'div',
+                  { className: 'gitbar-local-hint', title: detail.remotes.map(function (entry) { return toText(entry && entry.url) }).join('\n') },
+                  t('localGitRemotesTitle') + '：' + detail.remotes.map(function (entry) { return toText(entry && entry.name) + ' ' + toText(entry && entry.url) }).join(' · ')
+                )
+                : detail.remote
+                  ? h('div', { className: 'gitbar-local-hint', title: toText(detail.remote) }, t('localGitRemote') + '：' + toText(detail.remote))
+                  : null,
               h('div', { className: 'gitbar-local-hint', title: toText(detail.path) }, toText(detail.path))
             )
           )
+          var graphNode = null
+          if (graph && Array.isArray(graph.commits) && graph.commits.length > 0) {
+            var laneColors = [
+              'var(--dsw-alias-brand-primary)',
+              'var(--dsw-alias-state-success-primary)',
+              'var(--dsw-alias-state-warning-primary)',
+              'var(--dsw-alias-state-error-primary)',
+              'var(--dsw-alias-label-secondary)'
+            ]
+            var graphRows = graph.commits.map(function (row, rowIndex) {
+              var lane = toNumber(row && row.lane)
+              if (lane === null || lane < 0) lane = 0
+              var refs = Array.isArray(row && row.refs) ? row.refs : []
+              return h(
+                'div',
+                { className: 'gitbar-local-graph-row', key: 'graph-' + rowIndex + '-' + toText(row && row.hash) },
+                h('span', {
+                  className: 'gitbar-local-graph-lane',
+                  style: { marginLeft: String(Math.min(lane, 12) * 10) + 'px', background: laneColors[lane % laneColors.length] }
+                }),
+                h('span', { className: 'gitbar-local-commit-hash' }, toText(row && row.hash)),
+                refs.length > 0
+                  ? h('span', { className: 'gitbar-local-graph-refs' }, refs.slice(0, 3).map(function (ref, refIndex) {
+                    return h('span', { className: 'gitbar-local-graph-ref', key: 'ref-' + refIndex }, toText(ref && ref.name))
+                  }))
+                  : null,
+                h('span', { className: 'gitbar-local-graph-subject', title: toText(row && row.subject) }, toText(row && row.subject)),
+                h('span', { className: 'gitbar-local-commit-time' }, toText(row && row.when))
+              )
+            })
+            graphNode = h(
+              'div',
+              { className: 'gitbar-local-panel gitbar-local-graph', key: 'graph' },
+              h('div', { className: 'gitbar-local-panel-title' }, t('localGitGraphTitle') + ' (' + String(graph.commits.length) + ')'),
+              graphRows
+            )
+            detailBody = h('div', { className: 'gitbar-local-detail-stack' }, detailBody, graphNode)
+          } else if (graphError) {
+            detailBody = h('div', { className: 'gitbar-local-detail-stack' }, detailBody, h('div', { className: 'gitbar-local-hint', key: 'graph-error' }, t('localGitGraphEmpty')))
+          }
         }
         return h(
           'div',
@@ -6191,6 +6303,13 @@ window.__ModuleLoader__.load({
       '.gitbar-local-detail-title{font-size:15px;font-weight:650;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-local-detail-path{font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-local-detail-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(220px,260px);gap:10px;align-items:start}',
+      '.gitbar-local-detail-stack{display:flex;flex-direction:column;gap:10px}',
+      '.gitbar-local-graph{min-width:0}',
+      '.gitbar-local-graph-row{display:flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;padding:2px 0}',
+      '.gitbar-local-graph-lane{flex:0 0 auto;width:8px;height:8px;border-radius:50%;opacity:.9}',
+      '.gitbar-local-graph-refs{display:inline-flex;gap:3px;flex:0 0 auto}',
+      '.gitbar-local-graph-ref{font-size:9.5px;line-height:14px;padding:0 4px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-brand-primary)}',
+      '.gitbar-local-graph-subject{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '@media (max-width: 1200px){.gitbar-local-detail-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}',
       '@media (max-width: 900px){.gitbar-local-detail-grid{grid-template-columns:minmax(0,1fr)}}',
       '.gitbar-local-panel{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);min-width:0}',

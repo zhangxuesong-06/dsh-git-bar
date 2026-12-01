@@ -3,6 +3,23 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.4.48] - 2026-12-01
+
+### 修复
+
+- **右键菜单仍然定位错误**：图标自身的 `onContextMenu` 在文档捕获监听之后又执行了一次，把锚定位置覆盖成了鼠标坐标。
+  现在图标处理器在菜单已打开时直接返回，位置只由捕获监听按「侧栏行矩形」计算。
+- **「打开文件夹」只提示不执行**：Windows 下 fallback `explorer.exe` 带了 `windowsHide: true`，把资源管理器窗口也隐藏了。
+  已移除该选项（Electron `shell.openPath` 仍优先尝试）。
+- **「添加目录」无反馈**：加入目录成功后现在会提示「已添加目录，正在扫描…」并立即进入扫描状态。
+
+### 功能
+
+- **本地仓库详情增加 Git 图谱与远端**：
+  - 详情页下方新增「Git 图谱」：按 `git log --all --topo-order` 渲染泳道色点、短哈希、分支/标签芯片与提交信息；
+  - 侧栏「仓库信息」增加远端列表（所有 remote 的名称与 URL，若有多条）。
+  - 新 Host 路由 `GET /local/graph?path=&limit=`（返回 `collectGraph` 的完整数据）；`/local/state` 增加 `remotes` 数组。
+
 ## [1.4.47] - 2026-12-01
 
 ### 修复

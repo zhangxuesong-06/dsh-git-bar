@@ -859,6 +859,19 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
       Array.isArray(detail.state.files) && detail.state.files.length >= 0,
     JSON.stringify({ path: detail.path, current: detail.current, branches: detail.branches && detail.branches.length }),
   )
+  check('local detail: remotes array', Array.isArray(detail.remotes), JSON.stringify(detail.remotes))
+  const graph = await ask(repo, '/dsh-git-bar/local/graph?path=' + encodeURIComponent(alpha) + '&limit=10')
+  check(
+    'local graph: commits and lanes',
+    graph.ok === true &&
+      graph.graph &&
+      Array.isArray(graph.graph.commits) &&
+      graph.graph.commits.length >= 1 &&
+      typeof graph.graph.commits[0].hash === 'string' &&
+      typeof graph.graph.commits[0].lane === 'number' &&
+      typeof graph.graph.columns === 'number',
+    JSON.stringify({ ok: graph.ok, commits: graph.graph && graph.graph.commits && graph.graph.commits.length }),
+  )
   const notRepoDir = join(root, 'plain-dir')
   mkdirSync(notRepoDir, { recursive: true })
   const notRepo = await ask(repo, '/dsh-git-bar/local/state?path=' + encodeURIComponent(notRepoDir))

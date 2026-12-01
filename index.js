@@ -2735,12 +2735,21 @@ async function localRepoDetail(ctx, rawPath) {
   } catch {
     root = toplevel.out.trim() || target
   }
-  const [state, branchInfo, remote, head] = await Promise.all([
+  const [state, branchInfo, remote, remotesRaw, head] = await Promise.all([
     collectState(root),
     collectBranches(root),
     git(root, ['remote', 'get-url', 'origin'], 8000),
+    git(root, ['remote', '-v'], 8000),
     git(root, ['rev-parse', 'HEAD'], 8000),
   ])
+  const remotes = []
+  if (!remotesRaw.failed) {
+    for (const line of remotesRaw.out.split('\n')) {
+      const match = line.match(/^(\S+)\s+(.+?)\s+\((fetch|push)\)$/)
+      if (!match) continue
+      if (!remotes.some((entry) => entry.name === match[1])) remotes.push({ name: match[1], url: match[2] })
+    }
+  }
   return {
     ok: state.ok === true,
     path: root,
@@ -2749,8 +2758,25 @@ async function localRepoDetail(ctx, rawPath) {
     current: branchInfo && typeof branchInfo.current === 'string' ? branchInfo.current : '',
     detached: Boolean(branchInfo && branchInfo.detached),
     remote: remote.failed ? '' : remote.out.trim(),
+    remotes,
     head: head.failed ? '' : head.out.trim(),
   }
+}
+
+/** Commit graph for one local checkout (lanes, refs, subjects). */
+async function localRepoGraph(rawPath, limit) {
+  const target = resolveLocalPath(rawPath)
+  if (target === '') return { ok: false, reason: 'bad-path' }
+  const toplevel = await git(target, ['rev-parse', '--show-toplevel'], 8000)
+  if (toplevel.failed) return { ok: false, reason: 'not-a-repository' }
+  let root = target
+  try {
+    root = resolvePath(toplevel.out.trim() || target)
+  } catch {
+    root = toplevel.out.trim() || target
+  }
+  const graph = await collectGraph(root, Number(limit) || 30, {})
+  return { ok: graph.ok === true, path: root, graph }
 }
 
 /** Open a local folder in the OS file manager (Electron shell, then platform spawn). */
@@ -2775,8 +2801,10 @@ async function openLocalFolder(rawPath) {
     /* plain Node host */
   }
   try {
+    // `windowsHide` would hide Explorer's own window on Windows, so leave it off
+    // for the GUI file manager; only the console-less parents need it.
     const command = process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open'
-    const child = spawn(command, [target], { detached: true, stdio: 'ignore', windowsHide: true })
+    const child = spawn(command, [target], { detached: true, stdio: 'ignore' })
     if (child && typeof child.unref === 'function') child.unref()
     return { ok: true, opened: 'spawn', path: target }
   } catch (error) {
@@ -3224,6 +3252,10 @@ async function handle(ctx, req, res) {
       }
       if (step === 'state') {
         send(200, await localRepoDetail(ctx, url.searchParams.get('path') ?? ''))
+        return
+      }
+      if (step === 'graph') {
+        send(200, await localRepoGraph(url.searchParams.get('path') ?? '', url.searchParams.get('limit') ?? ''))
         return
       }
       if (step === 'open') {
