@@ -313,6 +313,7 @@ window.__ModuleLoader__.load({
       localGitExplorerHint: '已在文件资源管理器中打开，复制文件夹路径粘贴到输入框后点「添加目录」',
       localGitGraphTitle: 'Git 图谱',
       localGitRemotesTitle: '远端',
+      localGitTagsTitle: '标签',
       localGitGraphEmpty: '没有可显示的提交',
       switchPanelGithub: 'GitHub',
       switchPanelLocal: '本地 Git',
@@ -737,6 +738,7 @@ window.__ModuleLoader__.load({
       localGitExplorerHint: 'Opened the file manager — copy the folder path, paste it here and click Add',
       localGitGraphTitle: 'Git graph',
       localGitRemotesTitle: 'Remotes',
+      localGitTagsTitle: 'Tags',
       localGitGraphEmpty: 'No commits to show',
       switchPanelGithub: 'GitHub',
       switchPanelLocal: 'Local Git',
@@ -1937,21 +1939,46 @@ window.__ModuleLoader__.load({
       var modeHook = useState(gitbarUiMode())
       var mode = modeHook[0]
       var setMode = modeHook[1]
+      var cloneHook = useState(gitbarGithubPanelStore.get() || { open: false })
+      var cloneState = cloneHook[0]
+      var setCloneState = cloneHook[1]
       useEffect(function () {
         var unsubscribe = gitbarUiModeStore.subscribe(function (next) {
           setMode(next && next.mode === 'local' ? 'local' : 'github')
         })
         setMode(gitbarUiMode())
+        var unsubscribeClone = gitbarGithubPanelStore.subscribe(function (next) {
+          setCloneState(next || { open: false })
+        })
         return function () {
           try {
             unsubscribe()
           } catch (error) {
             /* ignore */
           }
+          try {
+            unsubscribeClone()
+          } catch (error) {
+            /* ignore */
+          }
         }
       }, [])
-      if (mode === 'local') return h(LocalGitPage, props)
-      return h(GithubAccountPage, props)
+      var view = mode === 'local' ? h(LocalGitPage, props) : h(GithubAccountPage, props)
+      // The account page's "clone" button lives outside the capsule now, so the
+      // clone panel must be hosted here or the button would appear dead.
+      var clonePanel =
+        cloneState && cloneState.open === true
+          ? h(GithubClonePanel, {
+            key: 'main-clone-panel',
+            t: props.t || translate,
+            sessionId: toText(cloneState.sessionId) || toText(props.sessionId) || lastCapsuleSessionId,
+            prefillRepo: toText(cloneState.repo),
+            onClose: function () {
+              closeGithubClonePanel()
+            }
+          })
+          : null
+      return h('div', { className: 'gitbar-main-host' }, view, clonePanel)
     }
 
     // Local git repositories: scan roots, list repos, open them as workspaces.
@@ -2145,15 +2172,7 @@ window.__ModuleLoader__.load({
         })
       }
 
-      function addRoot() {
-        if (addPending) return
-        var value = toText(addValue).trim()
-        if (value !== '') {
-          addRootValue(value)
-          return
-        }
-        // Empty input: open the system file manager (Explorer/Finder) at a useful
-        // folder so the user can browse and copy the directory they want.
+      function openExplorerFallback() {
         setAddPending(true)
         requestJson(
           LOCAL_BASE + '/open',
@@ -2168,6 +2187,42 @@ window.__ModuleLoader__.load({
             showNotice(t('localGitPickFolderFail'))
           }
         )
+      }
+
+      function addRoot() {
+        if (addPending) return
+        var value = toText(addValue).trim()
+        if (value !== '') {
+          addRootValue(value)
+          return
+        }
+        // Empty input: use the same native directory picker the clone panel uses
+        // ("修改目录"), which opens the system folder-selection UI.
+        var ui = props.services && props.services.uiWorkspace ? props.services.uiWorkspace : resolveUiWorkspace()
+        if (ui && typeof ui.pickDirectory === 'function') {
+          setAddPending(true)
+          Promise.resolve()
+            .then(function () {
+              return ui.pickDirectory()
+            })
+            .then(
+              function (picked) {
+                if (!alive.current) return
+                setAddPending(false)
+                var chosen = toText(picked).trim()
+                if (!chosen) return
+                setAddValue(chosen)
+                addRootValue(chosen)
+              },
+              function () {
+                if (!alive.current) return
+                setAddPending(false)
+                openExplorerFallback()
+              }
+            )
+          return
+        }
+        openExplorerFallback()
       }
 
       function removeRoot(root) {
@@ -2613,6 +2668,7 @@ window.__ModuleLoader__.load({
           var files = Array.isArray(detailState.files) ? detailState.files : []
           var commits = Array.isArray(detailState.commits) ? detailState.commits : []
           var branchList = Array.isArray(detail.branches) ? detail.branches : []
+          var tagList = Array.isArray(detail.tags) ? detail.tags : []
           var fileRows = files.map(function (file, fileIndex) {
             var code = file && file.untracked ? '?' : file && file.conflicted ? '!' : (file && (file.index || file.worktree)) || 'M'
             var tone = code === '?' || code === 'A' ? 'added' : code === 'D' ? 'deleted' : 'modified'
@@ -2689,6 +2745,17 @@ window.__ModuleLoader__.load({
               { className: 'gitbar-local-panel gitbar-local-panel-side', key: 'side' },
               h('div', { className: 'gitbar-local-panel-title' }, t('localGitBranchTitle') + ' (' + String(branchList.length) + ')'),
               branchRows,
+              tagList.length > 0
+                ? h(
+                  'div',
+                  { className: 'gitbar-local-tags', key: 'tags' },
+                  h('div', { className: 'gitbar-local-panel-title', style: { marginTop: '8px' } }, t('localGitTagsTitle') + ' (' + String(tagList.length) + ')'),
+                  h('div', { className: 'gitbar-local-tag-list' }, tagList.slice(0, 40).map(function (tag, tagIndex) {
+                    var tagName = toText(tag && tag.name)
+                    return h('span', { className: 'gitbar-local-tag', key: 'tag-' + tagIndex + '-' + tagName, title: toText(tag && tag.hash) }, tagName)
+                  }))
+                )
+                : null,
               h('div', { className: 'gitbar-local-panel-title', style: { marginTop: '8px' } }, t('localGitRepoInfo')),
               h('div', { className: 'gitbar-local-hint' }, t('localGitHead') + '：' + (toText(detail.head) || '—').slice(0, 12)),
               detail.remotes && detail.remotes.length > 0
@@ -6541,6 +6608,8 @@ window.__ModuleLoader__.load({
       '.gitbar-local-graph-body{max-height:340px;overflow:auto;border-top:1px solid var(--dsw-alias-border-l1)}',
       '@media (max-width: 980px){.gitbar-local-detail-grid{grid-template-columns:minmax(0,1fr)}.gitbar-local-panel-changes,.gitbar-local-panel-commits,.gitbar-local-panel-side{grid-column:1;grid-row:auto}}',
       '.gitbar-btn-copied{color:var(--dsw-alias-state-success-primary);border-color:color-mix(in srgb, var(--dsw-alias-state-success-primary) 40%, transparent)}',
+      '.gitbar-local-tag-list{display:flex;flex-wrap:wrap;gap:4px}',
+      '.gitbar-local-tag{font-size:9.5px;line-height:16px;padding:0 5px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-local-panel{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);min-width:0}',
       '.gitbar-local-panel-title{font-size:11px;font-weight:600;color:var(--dsw-alias-label-secondary);text-transform:uppercase;letter-spacing:.03em}',
       '.gitbar-local-file{display:flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;padding:2px 0}',

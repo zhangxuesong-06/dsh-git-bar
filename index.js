@@ -2761,13 +2761,22 @@ async function localRepoDetail(ctx, rawPath) {
   } catch {
     root = toplevel.out.trim() || target
   }
-  const [state, branchInfo, remote, remotesRaw, head] = await Promise.all([
+  const [state, branchInfo, remote, remotesRaw, tagsRaw, head] = await Promise.all([
     collectState(root),
     collectBranches(root),
     git(root, ['remote', 'get-url', 'origin'], 8000),
     git(root, ['remote', '-v'], 8000),
+    git(root, ['for-each-ref', 'refs/tags', '--sort=-committerdate', '--count', '60', '--format=%(refname:short)\u001f%(objectname:short)'], 8000),
     git(root, ['rev-parse', 'HEAD'], 8000),
   ])
+  const tags = []
+  if (!tagsRaw.failed) {
+    for (const line of tagsRaw.out.split('\n')) {
+      if (!line.trim()) continue
+      const cells = line.split('\u001f')
+      if (cells[0]) tags.push({ name: cells[0], hash: cells[1] ?? '' })
+    }
+  }
   const remotes = []
   if (!remotesRaw.failed) {
     for (const line of remotesRaw.out.split('\n')) {
@@ -2781,6 +2790,7 @@ async function localRepoDetail(ctx, rawPath) {
     path: root,
     state,
     branches: branchInfo && Array.isArray(branchInfo.branches) ? branchInfo.branches : [],
+    tags,
     current: branchInfo && typeof branchInfo.current === 'string' ? branchInfo.current : '',
     detached: Boolean(branchInfo && branchInfo.detached),
     remote: remote.failed ? '' : remote.out.trim(),
