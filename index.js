@@ -2949,18 +2949,18 @@ async function scanLocalRepositories(ctx, options = {}) {
     visited += 1
     if (entries.some((entry) => entry.name === '.git')) {
       // A `.git` entry is only a hint: submodule pointers and stray files are not
-      // repositories. Confirm with git and require this folder to be the top level.
-      const check = await git(current.path, ['rev-parse', '--show-toplevel'], 8000)
-      if (!check.failed) {
-        let top = ''
-        try {
-          top = resolvePath(check.out.trim())
-        } catch {
-          top = check.out.trim()
-        }
-        if (comparablePath(top).toLowerCase() === comparablePath(current.path).toLowerCase()) {
-          repoPaths.push(current.path)
-          continue
+      // repositories. Confirm git really treats this folder as a work tree; compare
+      // by basename because Windows may spell the same path with short names.
+      const inside = await git(current.path, ['rev-parse', '--is-inside-work-tree'], 8000)
+      if (!inside.failed && inside.out.trim() === 'true') {
+        const top = await git(current.path, ['rev-parse', '--show-toplevel'], 8000)
+        if (!top.failed) {
+          const topName = top.out.trim().split(/[\\/]/).filter(Boolean).pop() ?? ''
+          const hereName = current.path.split(/[\\/]/).filter(Boolean).pop() ?? ''
+          if (topName.toLowerCase() === hereName.toLowerCase()) {
+            repoPaths.push(current.path)
+            continue
+          }
         }
       }
     }

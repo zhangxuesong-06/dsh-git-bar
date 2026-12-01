@@ -3,6 +3,14 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.4.54] - 2026-12-01
+
+### 修复
+
+- **Windows CI 本地扫描测试误报（1.4.53 因此未发布）**：Windows 临时目录可能用 8.3 短路径（`RUNNER~1`）而 git 返回长路径
+  （`runneradmin`），严格路径相等判断会拒绝真实仓库。扫描校验改为「`rev-parse --is-inside-work-tree` 为 true 且
+  顶层目录名与候选目录名一致」，既排除伪造 `.git`，又不受 Windows 路径拼写影响。
+
 ## [1.4.53] - 2026-12-01
 
 ### 修复
