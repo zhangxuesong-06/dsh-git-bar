@@ -290,6 +290,23 @@ window.__ModuleLoader__.load({
       localGitError: '扫描失败',
       localGitRetry: '重试',
       localGitTruncated: '扫描达到上限，仅显示部分结果',
+      localGitDetail: '仓库详情',
+      localGitBack: '返回',
+      localGitChanges: '改动文件',
+      localGitClean: '工作区干净',
+      localGitCommitsTitle: '最近提交',
+      localGitBranchTitle: '分支',
+      localGitRepoInfo: '仓库信息',
+      localGitHead: 'HEAD',
+      localGitRemote: '远端',
+      localGitOpenFolder: '打开文件夹',
+      localGitOpenFolderDone: '已打开文件夹',
+      localGitOpenFolderFail: '打开文件夹失败',
+      localGitDetailLoading: '正在读取仓库状态…',
+      localGitDetailError: '读取仓库状态失败',
+      localGitAheadBehind: '↑{ahead} ↓{behind}',
+      localGitCopyBranch: '复制分支名',
+      localGitCopyBranchDone: '分支名已复制',
       localGitDefaultRootsHint: '默认扫描 clone 目录与文档目录',
       switchPanelGithub: 'GitHub',
       switchPanelLocal: '本地 Git',
@@ -691,6 +708,23 @@ window.__ModuleLoader__.load({
       localGitError: 'Scan failed',
       localGitRetry: 'Retry',
       localGitTruncated: 'Scan hit the limit — showing partial results',
+      localGitDetail: 'Repository details',
+      localGitBack: 'Back',
+      localGitChanges: 'Changes',
+      localGitClean: 'Working tree clean',
+      localGitCommitsTitle: 'Recent commits',
+      localGitBranchTitle: 'Branches',
+      localGitRepoInfo: 'Repository',
+      localGitHead: 'HEAD',
+      localGitRemote: 'Remote',
+      localGitOpenFolder: 'Open folder',
+      localGitOpenFolderDone: 'Folder opened',
+      localGitOpenFolderFail: 'Could not open the folder',
+      localGitDetailLoading: 'Reading repository state…',
+      localGitDetailError: 'Could not read the repository state',
+      localGitAheadBehind: '↑{ahead} ↓{behind}',
+      localGitCopyBranch: 'Copy branch name',
+      localGitCopyBranchDone: 'Branch name copied',
       localGitDefaultRootsHint: 'Scans the clone and documents directories by default',
       switchPanelGithub: 'GitHub',
       switchPanelLocal: 'Local Git',
@@ -1504,7 +1538,7 @@ window.__ModuleLoader__.load({
     // label never reach the icon component. A module-level store lets the capture
     // listener in `apply` open the same menu from anywhere inside that row.
     var gitbarSideMenuStore = (function () {
-      var state = { open: false, x: 0, y: 0 }
+      var state = { open: false, x: 0, y: 0, rect: null }
       var listeners = typeof Set === 'function' ? new Set() : null
       function notify() {
         if (!listeners) return
@@ -1517,12 +1551,35 @@ window.__ModuleLoader__.load({
           }
         })
       }
+      function normaliseRect(rect) {
+        if (!rect || typeof rect !== 'object') return null
+        var left = toNumber(rect.left)
+        var top = toNumber(rect.top)
+        var right = toNumber(rect.right)
+        var bottom = toNumber(rect.bottom)
+        if (left === null || top === null) return null
+        return {
+          left: left,
+          top: top,
+          right: right === null ? left : right,
+          bottom: bottom === null ? top : bottom
+        }
+      }
       return {
         get: function () {
           return state
         },
         set: function (next) {
-          state = next && typeof next === 'object' ? { open: next.open === true, x: toNumber(next.x) || 0, y: toNumber(next.y) || 0 } : { open: false, x: 0, y: 0 }
+          if (next && typeof next === 'object') {
+            state = {
+              open: next.open === true,
+              x: toNumber(next.x) || 0,
+              y: toNumber(next.y) || 0,
+              rect: normaliseRect(next.rect)
+            }
+          } else {
+            state = { open: false, x: 0, y: 0, rect: null }
+          }
           notify()
         },
         subscribe: function (listener) {
@@ -1599,6 +1656,25 @@ window.__ModuleLoader__.load({
       return { left: Math.round(left), top: Math.round(top), placementX: placementX, placementY: placementY }
     }
 
+    /**
+     * Place the mode menu directly under the sidebar row it belongs to: the left
+     * edge follows the row, the top sits below it, and it flips up or shifts in
+     * only when the viewport would clip it.
+     */
+    function computeAnchoredMenuPosition(rect, viewportWidth, viewportHeight, menuWidth, menuHeight) {
+      var winW = toNumber(viewportWidth) || 1024
+      var winH = toNumber(viewportHeight) || 768
+      var width = toNumber(menuWidth) || 176
+      var height = toNumber(menuHeight) || 96
+      var left = rect && toNumber(rect.left) !== null ? toNumber(rect.left) : 8
+      var top = rect && toNumber(rect.bottom) !== null ? toNumber(rect.bottom) + 6 : 8
+      if (left + width > winW - 8) left = Math.max(8, winW - width - 8)
+      if (left < 8) left = 8
+      if (top + height > winH - 8) top = Math.max(8, (rect && toNumber(rect.top) !== null ? toNumber(rect.top) : top) - height - 6)
+      if (top < 8) top = 8
+      return { left: Math.round(left), top: Math.round(top) }
+    }
+
     // Sidebar entry icon: ownerProps carry { size, active }; right click opens the mode menu.
     function GithubPanelIcon(props) {
       var source = props && props.ownerProps && typeof props.ownerProps === 'object' ? props.ownerProps : props || {}
@@ -1630,7 +1706,11 @@ window.__ModuleLoader__.load({
         var unsubscribeSideMenu = gitbarSideMenuStore.subscribe(function (next) {
           if (!next || next.open !== true) return
           var viewport = gitbarViewportSize()
-          setMenuPos(computeIconMenuPosition(next.x, next.y, viewport.width, viewport.height, 176, 96))
+          setMenuPos(
+            next.rect
+              ? computeAnchoredMenuPosition(next.rect, viewport.width, viewport.height, 176, 96)
+              : computeIconMenuPosition(next.x, next.y, viewport.width, viewport.height, 176, 96)
+          )
           setMenuOpen(true)
         })
         setDot(githubPanelDotState())
@@ -1876,9 +1956,22 @@ window.__ModuleLoader__.load({
       var openingHook = useState('')
       var openingPath = openingHook[0]
       var setOpeningPath = openingHook[1]
+      var detailPathHook = useState('')
+      var detailPath = detailPathHook[0]
+      var setDetailPath = detailPathHook[1]
+      var detailHook = useState(null)
+      var detail = detailHook[0]
+      var setDetail = detailHook[1]
+      var detailPendingHook = useState(false)
+      var detailPending = detailPendingHook[0]
+      var setDetailPending = detailPendingHook[1]
+      var detailErrorHook = useState('')
+      var detailError = detailErrorHook[0]
+      var setDetailError = detailErrorHook[1]
       var alive = useRef(true)
       var rootsAbort = useRef(null)
       var scanAbort = useRef(null)
+      var detailAbort = useRef(null)
       var searchTimer = useRef(null)
       var noticeTimer = useRef(null)
 
@@ -2011,36 +2104,73 @@ window.__ModuleLoader__.load({
         showNotice(t('localGitCopied'))
       }
 
-      function openRepoWorkspace(path) {
+      function openFolder(path) {
         var target = toText(path)
         if (!target) return
-        var services = props.services && props.services.workspaces && props.services.uiWorkspace ? props.services : resolveWorkspaceServices()
-        if (!services || !services.workspaces || typeof services.workspaces.create !== 'function' || !services.uiWorkspace || typeof services.uiWorkspace.openWorkspace !== 'function') {
-          copyPath(target)
-          return
-        }
         setOpeningPath(target)
-        Promise.resolve()
-          .then(function () {
-            return services.workspaces.create({ path: target })
-          })
-          .then(function (workspace) {
-            var id = workspace && (workspace.id || workspace.workspaceId) ? workspace.id || workspace.workspaceId : ''
-            if (!id) throw new Error('no-workspace-id')
-            return Promise.resolve(services.uiWorkspace.openWorkspace(id))
-          })
-          .then(
-            function () {
-              if (!alive.current) return
-              setOpeningPath('')
-              showNotice(t('githubWorkspaceOpened'))
-            },
-            function () {
-              if (!alive.current) return
-              setOpeningPath('')
-              copyPath(target)
+        requestJson(
+          LOCAL_BASE + '/open',
+          { method: 'POST', body: JSON.stringify({ path: target }) },
+          function (result) {
+            if (!alive.current) return
+            setOpeningPath('')
+            if (result && result.ok === true) {
+              showNotice(t('localGitOpenFolderDone'))
+              return
             }
-          )
+            showNotice(t('localGitOpenFolderFail'))
+          }
+        )
+      }
+
+      function loadRepoDetail(path, done) {
+        var target = toText(path)
+        if (!target) return
+        try {
+          if (detailAbort.current) detailAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        setDetailPending(true)
+        setDetailError('')
+        detailAbort.current = requestJson(
+          withQuery(LOCAL_BASE + '/state', [{ key: 'path', value: target }]),
+          null,
+          function (result) {
+            if (!alive.current) return
+            detailAbort.current = null
+            setDetailPending(false)
+            if (result && result.ok === true) {
+              setDetail(result)
+              setDetailError('')
+            } else {
+              setDetail(null)
+              setDetailError(toText(result && result.reason) || 'network')
+            }
+            if (typeof done === 'function') done(result)
+          }
+        )
+      }
+
+      function openRepoDetail(path) {
+        var target = toText(path)
+        if (!target) return
+        setDetailPath(target)
+        setDetail(null)
+        loadRepoDetail(target)
+      }
+
+      function closeRepoDetail() {
+        try {
+          if (detailAbort.current) detailAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        detailAbort.current = null
+        setDetailPath('')
+        setDetail(null)
+        setDetailError('')
+        setDetailPending(false)
       }
 
       useEffect(function () {
@@ -2063,6 +2193,12 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
           scanAbort.current = null
+          try {
+            if (detailAbort.current) detailAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          detailAbort.current = null
           try {
             if (searchTimer.current !== null) clearTimeout(searchTimer.current)
           } catch (error) {
@@ -2155,7 +2291,7 @@ window.__ModuleLoader__.load({
                 tabIndex: 0,
                 title: path,
                 onClick: function () {
-                  openRepoWorkspace(path)
+                  openRepoDetail(path)
                 },
                 onKeyDown: function (event) {
                   try {
@@ -2165,7 +2301,7 @@ window.__ModuleLoader__.load({
                   } catch (error) {
                     return
                   }
-                  openRepoWorkspace(path)
+                  openRepoDetail(path)
                 }
               },
               h(
@@ -2199,11 +2335,11 @@ window.__ModuleLoader__.load({
                     disabled: openingPath === path,
                     onClick: function (event) {
                       if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
-                      openRepoWorkspace(path)
+                      openFolder(path)
                     }
                   },
                   openingPath === path ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null,
-                  t('localGitOpenWorkspace')
+                  t('localGitOpenFolder')
                 ),
                 h(
                   'button',
@@ -2224,6 +2360,135 @@ window.__ModuleLoader__.load({
       }
       if (scanned && scanned.truncated === true) {
         rows.push(h('div', { className: 'gitbar-local-state', key: 'truncated' }, t('localGitTruncated')))
+      }
+
+      if (detailPath) {
+        var detailName = ''
+        try {
+          detailName = detail && detail.path ? toText(detail.path).split(/[\\/]/).filter(Boolean).pop() : detailPath.split(/[\\/]/).filter(Boolean).pop()
+        } catch (error) {
+          detailName = detailPath
+        }
+        var detailBody = null
+        if (detailPending && !detail) {
+          detailBody = h('div', { className: 'gitbar-local-state', key: 'detail-loading' }, t('localGitDetailLoading'))
+        } else if (detailError) {
+          detailBody = h(
+            'div',
+            { className: 'gitbar-local-state gitbar-local-error', key: 'detail-error', role: 'alert' },
+            h('span', null, t('localGitDetailError')),
+            h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', onClick: function () { loadRepoDetail(detailPath) } }, t('localGitRetry'))
+          )
+        } else if (detail) {
+          var detailState = detail.state && typeof detail.state === 'object' ? detail.state : {}
+          var files = Array.isArray(detailState.files) ? detailState.files : []
+          var commits = Array.isArray(detailState.commits) ? detailState.commits : []
+          var branchList = Array.isArray(detail.branches) ? detail.branches : []
+          var fileRows = files.map(function (file, fileIndex) {
+            var code = file && file.untracked ? '?' : file && file.conflicted ? '!' : (file && (file.index || file.worktree)) || 'M'
+            var tone = code === '?' || code === 'A' ? 'added' : code === 'D' ? 'deleted' : 'modified'
+            return h(
+              'div',
+              { className: 'gitbar-local-file', key: 'file-' + fileIndex + '-' + toText(file && file.path) },
+              h('span', { className: 'gitbar-local-file-status gitbar-local-file-status-' + tone }, code),
+              h('span', { className: 'gitbar-local-file-path', title: toText(file && file.path) }, toText(file && file.path)),
+              file && file.index ? h('span', { className: 'gitbar-local-file-stage' }, 'staged') : null
+            )
+          })
+          var commitRows = commits.slice(0, 30).map(function (commit, commitIndex) {
+            return h(
+              'div',
+              { className: 'gitbar-local-commit-row', key: 'commit-' + commitIndex + '-' + toText(commit && commit.hash) },
+              h('span', { className: 'gitbar-local-commit-hash' }, toText(commit && commit.hash)),
+              h('span', { className: 'gitbar-local-commit-subject', title: toText(commit && commit.subject) }, toText(commit && commit.subject)),
+              h('span', { className: 'gitbar-local-commit-time' }, toText(commit && commit.when))
+            )
+          })
+          var branchRows = branchList.map(function (branch, branchIndex) {
+            var branchName = toText(branch && branch.name)
+            return h(
+              'div',
+              { className: 'gitbar-local-branch-row' + (branch && branch.current ? ' gitbar-local-branch-row-current' : ''), key: 'branch-' + branchIndex + '-' + branchName },
+              h('span', { className: 'gitbar-local-branch-name', title: branchName }, branchName),
+              branch && branch.current ? h('span', { className: 'gitbar-local-badge' }, t('localGitBranchTitle')) : null,
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn',
+                  title: t('localGitCopyBranch'),
+                  onClick: function () {
+                    copyClientText(branchName)
+                    showNotice(t('localGitCopyBranchDone'))
+                  }
+                },
+                '⧉'
+              )
+            )
+          })
+          var ahead = toNumber(detailState.ahead)
+          var behind = toNumber(detailState.behind)
+          var aheadText = toText(t('localGitAheadBehind'))
+            .replace('{ahead}', String(ahead === null ? 0 : ahead))
+            .replace('{behind}', String(behind === null ? 0 : behind))
+          detailBody = h(
+            'div',
+            { className: 'gitbar-local-detail-grid' },
+            h(
+              'div',
+              { className: 'gitbar-local-panel', key: 'changes' },
+              h('div', { className: 'gitbar-local-panel-title' }, t('localGitChanges') + ' (' + String(files.length) + ')'),
+              files.length > 0 ? fileRows : h('div', { className: 'gitbar-local-hint' }, t('localGitClean'))
+            ),
+            h(
+              'div',
+              { className: 'gitbar-local-panel', key: 'commits' },
+              h('div', { className: 'gitbar-local-panel-title' }, t('localGitCommitsTitle')),
+              commits.length > 0 ? commitRows : h('div', { className: 'gitbar-local-hint' }, t('localGitClean'))
+            ),
+            h(
+              'div',
+              { className: 'gitbar-local-panel', key: 'side' },
+              h('div', { className: 'gitbar-local-panel-title' }, t('localGitBranchTitle') + ' (' + String(branchList.length) + ')'),
+              branchRows,
+              h('div', { className: 'gitbar-local-panel-title', style: { marginTop: '8px' } }, t('localGitRepoInfo')),
+              h('div', { className: 'gitbar-local-hint' }, t('localGitHead') + '：' + (toText(detail.head) || '—').slice(0, 12)),
+              detail.remote ? h('div', { className: 'gitbar-local-hint', title: toText(detail.remote) }, t('localGitRemote') + '：' + toText(detail.remote)) : null,
+              h('div', { className: 'gitbar-local-hint', title: toText(detail.path) }, toText(detail.path))
+            )
+          )
+        }
+        return h(
+          'div',
+          { className: 'gitbar-local-page' },
+          h('style', { key: 'gitbar-local-style' }, CSS),
+          h(
+            'div',
+            { className: 'gitbar-local-detail' },
+            h(
+              'div',
+              { className: 'gitbar-local-detail-head' },
+              h('button', { type: 'button', className: 'gitbar-btn', onClick: closeRepoDetail }, '← ' + t('localGitBack')),
+              h('span', { className: 'gitbar-local-detail-title' }, detailName || t('localGitDetail')),
+              h('span', { className: 'gitbar-local-detail-path', title: detailPath }, detailPath),
+              h('span', { className: 'gitbar-spacer' }),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn gitbar-github-btn',
+                  disabled: detailPending,
+                  onClick: function () {
+                    if (!detailPending) loadRepoDetail(detailPath)
+                  }
+                },
+                detailPending ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null,
+                detailPending ? t('localGitRefreshPending') : t('localGitRefresh')
+              )
+            ),
+            detailBody
+          )
+        )
       }
 
       return h(
@@ -5920,7 +6185,28 @@ window.__ModuleLoader__.load({
       '.gitbar-side-menu-item-on{color:var(--dsw-alias-brand-primary)}',
       '.gitbar-side-menu-check{width:12px;flex:0 0 auto;font-size:11px}',
       '.gitbar-side-menu-label{flex:1 1 auto}',
-      '.gitbar-local-page{display:flex;flex-direction:column;gap:10px}',
+      '.gitbar-local-page{display:flex;flex-direction:column;gap:10px;height:100%;max-height:100%;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;padding:18px clamp(16px,2.5vw,40px) 40px;overscroll-behavior:contain}',
+      '.gitbar-local-detail{display:flex;flex-direction:column;gap:10px}',
+      '.gitbar-local-detail-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+      '.gitbar-local-detail-title{font-size:15px;font-weight:650;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-local-detail-path{font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-local-detail-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(220px,260px);gap:10px;align-items:start}',
+      '@media (max-width: 1200px){.gitbar-local-detail-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}',
+      '@media (max-width: 900px){.gitbar-local-detail-grid{grid-template-columns:minmax(0,1fr)}}',
+      '.gitbar-local-panel{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);min-width:0}',
+      '.gitbar-local-panel-title{font-size:11px;font-weight:600;color:var(--dsw-alias-label-secondary);text-transform:uppercase;letter-spacing:.03em}',
+      '.gitbar-local-file{display:flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;padding:2px 0}',
+      '.gitbar-local-file-status{flex:0 0 auto;width:18px;height:16px;border-radius:4px;font-size:9.5px;line-height:16px;text-align:center;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-local-file-status-modified{color:var(--dsw-alias-state-warning-primary)}',
+      '.gitbar-local-file-status-added{color:var(--dsw-alias-state-success-primary)}',
+      '.gitbar-local-file-status-deleted{color:var(--dsw-alias-state-error-primary)}',
+      '.gitbar-local-file-path{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto}',
+      '.gitbar-local-file-stage{flex:0 0 auto;font-size:9.5px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-local-commit-row{display:flex;align-items:baseline;gap:6px;min-width:0;font-size:11.5px;padding:2px 0}',
+      '.gitbar-local-commit-hash{flex:0 0 auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-local-branch-row{display:flex;align-items:center;gap:6px;font-size:11.5px;padding:2px 0;min-width:0}',
+      '.gitbar-local-branch-row-current{font-weight:600;color:var(--dsw-alias-brand-primary)}',
+      '.gitbar-local-branch-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-local-card{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}',
       '.gitbar-local-head{display:flex;align-items:flex-start;gap:8px}',
       '.gitbar-local-heading{display:flex;flex-direction:column;gap:2px;min-width:0}',
@@ -13758,7 +14044,13 @@ window.__ModuleLoader__.load({
               if (!button.querySelector('.gitbar-side-icon')) return
               if (typeof event.preventDefault === 'function') event.preventDefault()
               if (typeof event.stopPropagation === 'function') event.stopPropagation()
-              gitbarSideMenuStore.set({ open: true, x: toNumber(event.clientX) || 0, y: toNumber(event.clientY) || 0 })
+              var rect = null
+              try {
+                if (typeof button.getBoundingClientRect === 'function') rect = button.getBoundingClientRect()
+              } catch (error) {
+                rect = null
+              }
+              gitbarSideMenuStore.set({ open: true, x: toNumber(event.clientX) || 0, y: toNumber(event.clientY) || 0, rect: rect })
             } catch (error) {
               /* a broken click must not break the rail */
             }
