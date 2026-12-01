@@ -1630,8 +1630,8 @@ window.__ModuleLoader__.load({
             job.workspaceId = id
             jobs.set(job.repo, job)
             notify()
-            // Only jump when the user is looking at the GitHub page right now.
-            if (gitbarUiMode() === 'github') {
+            // Only jump when the user is actually looking at the GitHub page.
+            if (gitbarGithubPanelVisible()) {
               try {
                 Promise.resolve(services.uiWorkspace.openWorkspace(id)).catch(function () {})
               } catch (error) {
@@ -1766,6 +1766,24 @@ window.__ModuleLoader__.load({
     function gitbarUiMode() {
       var state = gitbarUiModeStore.get()
       return state && state.mode === 'local' ? 'local' : 'github'
+    }
+
+    /**
+     * True only while the GitHub account page is the panel the user is actually
+     * looking at. `gitbarUiMode()` alone is not enough: the user may be in
+     * settings, a conversation, or another panel while the sidebar mode is still
+     * "github", and clone completion must not steal focus in those cases.
+     */
+    function gitbarGithubPanelVisible() {
+      if (gitbarUiMode() !== 'github') return false
+      try {
+        var layout = rootCtx && typeof rootCtx.get === 'function' ? rootCtx.get('layout') : null
+        if (!layout || !layout.panelInfo || typeof layout.panelInfo.getSnapshot !== 'function') return false
+        var info = layout.panelInfo.getSnapshot()
+        return Boolean(info && info.activePanelId === GITHUB_PANEL_ID)
+      } catch (error) {
+        return false
+      }
     }
 
     function gitbarSidebarLabel(t) {
