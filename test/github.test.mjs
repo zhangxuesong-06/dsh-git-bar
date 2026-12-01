@@ -845,6 +845,28 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
   check('local scan: roots endpoint', roots.ok === true && Array.isArray(roots.roots) && roots.roots.length >= 1, JSON.stringify(roots))
   const saved = await ask(repo, '/dsh-git-bar/github/config', 'POST', { uiMode: 'local', localScanRoots: [root] })
   check('local scan: config persists ui mode and roots', saved.ok === true && saved.config.uiMode === 'local' && saved.config.localScanRoots[0] === root, JSON.stringify(saved.config))
+  const detail = await ask(repo, '/dsh-git-bar/local/state?path=' + encodeURIComponent(alpha))
+  check(
+    'local detail: git state, branches and head',
+    detail.ok === true &&
+      detail.path === alpha &&
+      detail.current === 'main' &&
+      detail.head.length >= 7 &&
+      Array.isArray(detail.branches) &&
+      detail.branches.some((branch) => branch.name === 'main' && branch.current === true) &&
+      detail.state &&
+      detail.state.branch === 'main' &&
+      Array.isArray(detail.state.files) && detail.state.files.length >= 0,
+    JSON.stringify({ path: detail.path, current: detail.current, branches: detail.branches && detail.branches.length }),
+  )
+  const notRepoDir = join(root, 'plain-dir')
+  mkdirSync(notRepoDir, { recursive: true })
+  const notRepo = await ask(repo, '/dsh-git-bar/local/state?path=' + encodeURIComponent(notRepoDir))
+  check('local detail: rejects a non-repository', notRepo.ok === false && notRepo.reason === 'not-a-repository', JSON.stringify(notRepo))
+  const badOpen = await ask(repo, '/dsh-git-bar/local/open', 'POST', { path: 'relative/folder' })
+  check('local open: rejects a relative path', badOpen.ok === false && badOpen.reason === 'bad-path', JSON.stringify(badOpen))
+  const missingOpen = await ask(repo, '/dsh-git-bar/local/open', 'POST', { path: join(root, 'missing-folder') })
+  check('local open: reports a missing folder', missingOpen.ok === false && missingOpen.reason === 'missing', JSON.stringify(missingOpen))
   const reset = await ask(repo, '/dsh-git-bar/github/config', 'POST', { uiMode: 'github', localScanRoots: [] })
   check('local scan: config resets', reset.ok === true && reset.config.uiMode === 'github' && reset.config.localScanRoots.length === 0, JSON.stringify(reset.config))
   rmSync(root, { recursive: true, force: true })

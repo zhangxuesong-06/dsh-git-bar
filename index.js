@@ -10,7 +10,7 @@
  */
 import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readFile, mkdtemp, writeFile, rm as rmPath, chmod, mkdir, readdir } from 'node:fs/promises'
+import { readFile, mkdtemp, writeFile, rm as rmPath, chmod, mkdir, readdir, stat } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { tmpdir, homedir } from 'node:os'
 import { isAbsolute, join, resolve as resolvePath } from 'node:path'
@@ -2712,6 +2712,78 @@ async function describeLocalRepo(repoPath) {
 /** Last local scan, served without rescanning until it goes stale. */
 let localScanCache = { at: 0, value: null }
 
+/** Normalise a user-supplied absolute directory path; empty when unusable. */
+function resolveLocalPath(raw) {
+  const text = typeof raw === 'string' ? raw.trim() : ''
+  if (text === '' || !isAbsolute(text)) return ''
+  try {
+    return resolvePath(text)
+  } catch {
+    return ''
+  }
+}
+
+/** One local checkout's git facts, for the local panel's detail view. */
+async function localRepoDetail(ctx, rawPath) {
+  const target = resolveLocalPath(rawPath)
+  if (target === '') return { ok: false, reason: 'bad-path' }
+  const toplevel = await git(target, ['rev-parse', '--show-toplevel'], 8000)
+  if (toplevel.failed) return { ok: false, reason: 'not-a-repository' }
+  let root = target
+  try {
+    root = resolvePath(toplevel.out.trim() || target)
+  } catch {
+    root = toplevel.out.trim() || target
+  }
+  const [state, branchInfo, remote, head] = await Promise.all([
+    collectState(root),
+    collectBranches(root),
+    git(root, ['remote', 'get-url', 'origin'], 8000),
+    git(root, ['rev-parse', 'HEAD'], 8000),
+  ])
+  return {
+    ok: state.ok === true,
+    path: root,
+    state,
+    branches: branchInfo && Array.isArray(branchInfo.branches) ? branchInfo.branches : [],
+    current: branchInfo && typeof branchInfo.current === 'string' ? branchInfo.current : '',
+    detached: Boolean(branchInfo && branchInfo.detached),
+    remote: remote.failed ? '' : remote.out.trim(),
+    head: head.failed ? '' : head.out.trim(),
+  }
+}
+
+/** Open a local folder in the OS file manager (Electron shell, then platform spawn). */
+async function openLocalFolder(rawPath) {
+  const target = resolveLocalPath(rawPath)
+  if (target === '') return { ok: false, reason: 'bad-path' }
+  try {
+    const info = await stat(target)
+    if (!info.isDirectory()) return { ok: false, reason: 'not-a-directory' }
+  } catch {
+    return { ok: false, reason: 'missing' }
+  }
+  try {
+    const mod = await import('electron')
+    const shell = (mod && mod.shell) || (mod && mod.default && mod.default.shell)
+    if (shell && typeof shell.openPath === 'function') {
+      const failure = await shell.openPath(target)
+      if (!failure) return { ok: true, opened: 'electron', path: target }
+      return { ok: false, reason: 'open-failed', detail: clipText(failure) }
+    }
+  } catch {
+    /* plain Node host */
+  }
+  try {
+    const command = process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open'
+    const child = spawn(command, [target], { detached: true, stdio: 'ignore', windowsHide: true })
+    if (child && typeof child.unref === 'function') child.unref()
+    return { ok: true, opened: 'spawn', path: target }
+  } catch (error) {
+    return { ok: false, reason: 'open-failed', detail: clipText(error && error.message ? error.message : error) }
+  }
+}
+
 /** Walk the configured roots for git checkouts. Depth- and time-bounded on purpose. */
 async function scanLocalRepositories(ctx, options = {}) {
   const started = Date.now()
@@ -3148,6 +3220,19 @@ async function handle(ctx, req, res) {
       if (step === 'roots') {
         const config = await readGithubConfig()
         send(200, { ok: true, roots: localScanRoots(config, []), config: { uiMode: config.uiMode, localScanRoots: config.localScanRoots } })
+        return
+      }
+      if (step === 'state') {
+        send(200, await localRepoDetail(ctx, url.searchParams.get('path') ?? ''))
+        return
+      }
+      if (step === 'open') {
+        if (req.method !== 'POST') {
+          send(405, { ok: false, reason: 'method-not-allowed' })
+          return
+        }
+        const payload = await readPayload(req)
+        send(200, await openLocalFolder(payload && typeof payload.path === 'string' ? payload.path : ''))
         return
       }
       send(404, { ok: false, reason: 'unknown-action' })
