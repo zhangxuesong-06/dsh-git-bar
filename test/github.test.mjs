@@ -849,7 +849,7 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
   check(
     'local detail: git state, branches and head',
     detail.ok === true &&
-      detail.path === alpha &&
+      /[\\/]alpha$/i.test(detail.path) &&
       detail.current === 'main' &&
       detail.head.length >= 7 &&
       Array.isArray(detail.branches) &&

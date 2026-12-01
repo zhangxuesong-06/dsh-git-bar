@@ -3,6 +3,14 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.4.47] - 2026-12-01
+
+### 修复
+
+- **Windows CI 上本地详情测试误报**：`git rev-parse --show-toplevel` 在 Windows 上返回长路径（`runneradmin`），
+  而测试临时目录是 8.3 短路径（`RUNNER~1`），字符串比较失败。测试改为只比较尾部目录名（大小写不敏感），
+  功能本身不变（Host 已统一 `resolvePath` 归一化）。
+
 ## [1.4.46] - 2026-12-01
 
 ### 界面
