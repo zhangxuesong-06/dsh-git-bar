@@ -3,6 +3,19 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.4.53] - 2026-12-01
+
+### 修复
+
+- **较长的 Git 图谱显示不全**：详情图谱改为请求最近 100 条提交，取消容器 340px 限高裁剪，随面板整体滚动。
+- **本地 Git 面板滚动丢失**：`GitbarMainPanel` 新增 `gitbar-main-host` 宿主样式（`height:100%; min-height:0; overflow:hidden`），
+  页面恢复整页滚动。
+- **GitHub 克隆按钮一直「读取中」**：改为点击克隆后先调用 `uiWorkspace.pickDirectory()` 选择目标文件夹，
+  再以 `background:true` 发起克隆，并弹出**克隆进度面板**（仓库名、目标路径、进度条、百分比/阶段，完成后可直接打开工作区）；
+  不再依赖此前卡住的克隆面板状态读取。
+- **本地扫描把非 git 目录（如 ROBOTAC）当成仓库**：扫描命中 `.git` 条目后现在会执行 `git rev-parse --show-toplevel`
+  校验，并且要求该目录就是仓库顶层；子模块指针或伪造的 `.git` 文件不会再被收录。
+
 ## [1.4.52] - 2026-12-01
 
 ### 修复

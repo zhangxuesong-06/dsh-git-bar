@@ -821,6 +821,11 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
   const alpha = makeRepo('alpha')
   const beta = makeRepo('beta')
   // A checkout inside node_modules must be skipped by the walk.
+  // A folder that merely contains a .git file is not a repository.
+  const fakeRepo = join(root, 'fake-repo')
+  mkdirSync(fakeRepo, { recursive: true })
+  writeFileSync(join(fakeRepo, '.git'), 'gitdir: nowhere', 'utf8')
+  git(alpha, ['tag', 'v-test-tag'])
   const hidden = join(root, 'node_modules', 'gamma')
   mkdirSync(hidden, { recursive: true })
   git(hidden, ['init', '-q', '-b', 'main'])
@@ -858,6 +863,12 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
       detail.state.branch === 'main' &&
       Array.isArray(detail.state.files) && detail.state.files.length >= 0,
     JSON.stringify({ path: detail.path, current: detail.current, branches: detail.branches && detail.branches.length }),
+  )
+  check('local scan: fake .git folder excluded', !paths.includes(fakeRepo), JSON.stringify(paths))
+  check(
+    'local detail: tags listed',
+    Array.isArray(detail.tags) && detail.tags.some((tag) => tag.name === 'v-test-tag'),
+    JSON.stringify(detail.tags),
   )
   check('local detail: remotes array', Array.isArray(detail.remotes), JSON.stringify(detail.remotes))
   const graph = await ask(repo, '/dsh-git-bar/local/graph?path=' + encodeURIComponent(alpha) + '&limit=10')

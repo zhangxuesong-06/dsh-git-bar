@@ -2948,8 +2948,21 @@ async function scanLocalRepositories(ctx, options = {}) {
     }
     visited += 1
     if (entries.some((entry) => entry.name === '.git')) {
-      repoPaths.push(current.path)
-      continue
+      // A `.git` entry is only a hint: submodule pointers and stray files are not
+      // repositories. Confirm with git and require this folder to be the top level.
+      const check = await git(current.path, ['rev-parse', '--show-toplevel'], 8000)
+      if (!check.failed) {
+        let top = ''
+        try {
+          top = resolvePath(check.out.trim())
+        } catch {
+          top = check.out.trim()
+        }
+        if (comparablePath(top).toLowerCase() === comparablePath(current.path).toLowerCase()) {
+          repoPaths.push(current.path)
+          continue
+        }
+      }
     }
     if (current.depth >= maxDepth) continue
     for (const entry of entries) {

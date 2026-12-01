@@ -376,6 +376,11 @@ window.__ModuleLoader__.load({
       githubNetworkRetest: '重测',
       githubNetworkRow: '网络：{text}（点击重测）',
       githubClonePanelTitle: '从 GitHub 克隆工作区',
+      githubCloneProgressTitle: '克隆 {repo}',
+      githubCloneProgressDone: '克隆完成',
+      githubCloneProgressFailed: '克隆失败：{detail}',
+      githubCloneProgressRunning: '正在克隆…',
+      githubCloneProgressOpen: '打开工作区',
       githubCloneEntry: '从 GitHub 克隆',
       githubAddressLabel: '仓库地址',
       githubAddressPlaceholder: 'owner/repo 或任意 git 地址',
@@ -801,6 +806,11 @@ window.__ModuleLoader__.load({
       githubNetworkRetest: 'Re-test',
       githubNetworkRow: 'Network: {text} (click to re-test)',
       githubClonePanelTitle: 'Clone a workspace from GitHub',
+      githubCloneProgressTitle: 'Cloning {repo}',
+      githubCloneProgressDone: 'Clone complete',
+      githubCloneProgressFailed: 'Clone failed: {detail}',
+      githubCloneProgressRunning: 'Cloning…',
+      githubCloneProgressOpen: 'Open workspace',
       githubCloneEntry: 'Clone from GitHub',
       githubAddressLabel: 'Repository address',
       githubAddressPlaceholder: 'owner/repo or any git URL',
@@ -2303,7 +2313,7 @@ window.__ModuleLoader__.load({
         graphAbort.current = requestJson(
           withQuery(LOCAL_BASE + '/graph', [
             { key: 'path', value: target },
-            { key: 'limit', value: '30' }
+            { key: 'limit', value: '100' }
           ]),
           null,
           function (result) {
@@ -2354,7 +2364,7 @@ window.__ModuleLoader__.load({
         requestJson(
           withQuery(LOCAL_BASE + '/graph', [
             { key: 'path', value: target },
-            { key: 'limit', value: '30' }
+            { key: 'limit', value: '100' }
           ]),
           null,
           function (result) {
@@ -3092,6 +3102,11 @@ window.__ModuleLoader__.load({
       var noticeHook = useState('')
       var notice = noticeHook[0]
       var setNotice = noticeHook[1]
+      var cloneJobHook = useState(null)
+      var cloneJob = cloneJobHook[0]
+      var setCloneJob = cloneJobHook[1]
+      var cloneTimer = useRef(null)
+      var cloneDialogRef = useRef(null)
       var contribHook = useState(null)
       var contributions = contribHook[0]
       var setContributions = contribHook[1]
@@ -3506,12 +3521,108 @@ window.__ModuleLoader__.load({
         }
       }
 
-      function cloneRepo(repo) {
+      function stopClonePoll() {
         try {
-          openGithubClonePanel(sessionId, toText(repo && repo.fullName))
+          if (cloneTimer.current !== null) clearTimeout(cloneTimer.current)
         } catch (error) {
           /* ignore */
         }
+        cloneTimer.current = null
+      }
+
+      function closeCloneJob() {
+        stopClonePoll()
+        setCloneJob(null)
+      }
+
+      function attachCloneDialog(node) {
+        cloneDialogRef.current = node
+        if (!node || typeof node.show !== 'function' || node.open === true) return
+        try {
+          node.show()
+        } catch (error) {
+          /* ignore */
+        }
+      }
+
+      function pollCloneJob(id) {
+        stopClonePoll()
+        if (!id) return
+        requestJson(
+          withQuery(GITHUB_BASE + '/clone/status', [{ key: 'id', value: id }]),
+          null,
+          function (job) {
+            if (!job || job.ok !== true) {
+              setCloneJob(function (previous) {
+                return Object.assign({}, previous || {}, { state: 'failed', reason: (job && job.reason) || 'clone-failed' })
+              })
+              return
+            }
+            setCloneJob(job)
+            if (job.state !== 'finished' && job.state !== 'failed') {
+              cloneTimer.current = setTimeout(function () {
+                cloneTimer.current = null
+                pollCloneJob(id)
+              }, 600)
+            }
+          }
+        )
+      }
+
+      function openClonedWorkspace(path) {
+        var target = toText(path)
+        if (!target) return
+        var services = props.services && props.services.workspaces && props.services.uiWorkspace ? props.services : resolveWorkspaceServices()
+        if (!services || typeof services.workspaces.create !== 'function' || !services.uiWorkspace || typeof services.uiWorkspace.openWorkspace !== 'function') return
+        Promise.resolve()
+          .then(function () {
+            return services.workspaces.create({ path: target })
+          })
+          .then(function (workspace) {
+            var id = workspace && (workspace.id || workspace.workspaceId) ? workspace.id || workspace.workspaceId : ''
+            if (id) return services.uiWorkspace.openWorkspace(id)
+          })
+          .catch(function () {})
+      }
+
+      function cloneRepo(repo) {
+        var fullName = toText(repo && repo.fullName)
+        if (!fullName) return
+        var ui = props.services && props.services.uiWorkspace ? props.services.uiWorkspace : resolveUiWorkspace()
+        if (!ui || typeof ui.pickDirectory !== 'function') {
+          try {
+            openGithubClonePanel(sessionId, fullName)
+          } catch (error) {
+            /* ignore */
+          }
+          return
+        }
+        Promise.resolve()
+          .then(function () {
+            return ui.pickDirectory()
+          })
+          .then(
+            function (picked) {
+              var root = toText(picked).trim()
+              if (!root) return
+              setCloneJob({ repo: fullName, root: root, state: 'starting', percent: 0, stage: 'starting' })
+              requestJson(
+                GITHUB_BASE + '/clone',
+                { method: 'POST', body: JSON.stringify({ repo: fullName, root: root, background: true }) },
+                function (result) {
+                  if (!result || result.ok !== true) {
+                    setCloneJob({ repo: fullName, root: root, state: 'failed', reason: (result && result.reason) || 'clone-failed', percent: 0 })
+                    return
+                  }
+                  setCloneJob(result)
+                  if (result.id) pollCloneJob(result.id)
+                }
+              )
+            },
+            function () {
+              /* cancelled */
+            }
+          )
       }
 
       function onQueryChange(value) {
@@ -3643,6 +3754,11 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
           refreshSafety.current = null
+          try {
+            stopClonePoll()
+          } catch (error) {
+            /* ignore */
+          }
           try {
             unsubscribe()
           } catch (error) {
@@ -4111,6 +4227,18 @@ window.__ModuleLoader__.load({
         )
       }
 
+      var clonePercent = 0
+      var cloneStateText = ''
+      var cloneTarget = ''
+      if (cloneJob) {
+        var clonePct = toNumber(cloneJob.percent)
+        clonePercent = clonePct === null ? 0 : Math.max(0, Math.min(100, clonePct))
+        cloneTarget = toText(cloneJob.root) + (toText(cloneJob.folder) ? '\\' + toText(cloneJob.folder) : '')
+        if (cloneJob.state === 'finished') cloneStateText = t('githubCloneProgressDone')
+        else if (cloneJob.state === 'failed') cloneStateText = toText(t('githubCloneProgressFailed')).replace('{detail}', toText(cloneJob.reason) || 'error')
+        else cloneStateText = toText(cloneJob.stage) || t('githubCloneProgressRunning')
+      }
+
       return h(
         'div',
         { className: 'gitbar-github-page' },
@@ -4227,6 +4355,66 @@ window.__ModuleLoader__.load({
             h('div', { className: 'gitbar-github-repos-list', key: 'repos-list' }, rows)
           )
         ),
+        cloneJob
+          ? h(
+            'dialog',
+            {
+              ref: attachCloneDialog,
+              className: 'gitbar-gp-dialog gitbar-clone-progress-dialog',
+              style: {
+                position: 'fixed',
+                left: '50%',
+                top: '50%',
+                transform: 'translate(-50%,-50%)',
+                margin: 0,
+                padding: 0,
+                border: 0,
+                background: 'transparent',
+                maxWidth: 'none',
+                maxHeight: 'none',
+                width: 'min(460px, calc(100vw - 32px))',
+                zIndex: 2147483647
+              },
+              'aria-label': t('githubCloneProgressTitle').replace('{repo}', toText(cloneJob.repo)),
+              onCancel: function (event) {
+                try {
+                  if (event && typeof event.preventDefault === 'function') event.preventDefault()
+                } catch (error) {
+                  /* ignore */
+                }
+                closeCloneJob()
+              }
+            },
+            h('style', { key: 'gitbar-clone-progress-style' }, CSS),
+            h(
+              'div',
+              { className: 'gitbar-panel gitbar-clone-progress' },
+              h('div', { className: 'gitbar-clone-progress-title' }, t('githubCloneProgressTitle').replace('{repo}', toText(cloneJob.repo))),
+              h('div', { className: 'gitbar-clone-progress-path', title: cloneTarget }, cloneTarget),
+              h('div', { className: 'gitbar-clone-progress-bar' }, h('span', { style: { width: clonePercent + '%' } })),
+              h('div', { className: 'gitbar-clone-progress-meta' }, cloneStateText + ' · ' + String(clonePercent) + '%'),
+              h(
+                'div',
+                { className: 'gitbar-clone-progress-actions' },
+                cloneJob.state === 'finished'
+                  ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'gitbar-btn gitbar-github-btn',
+                      onClick: function () {
+                        openClonedWorkspace(cloneJob.path || cloneTarget)
+                        closeCloneJob()
+                      }
+                    },
+                    t('githubCloneProgressOpen')
+                  )
+                  : null,
+                h('button', { type: 'button', className: 'gitbar-btn', onClick: closeCloneJob }, t('close'))
+              )
+            )
+          )
+          : null,
         detailOpen
           ? h(
             'dialog',
@@ -6592,6 +6780,8 @@ window.__ModuleLoader__.load({
       '.gitbar-side-menu-item-on{color:var(--dsw-alias-brand-primary)}',
       '.gitbar-side-menu-check{width:12px;flex:0 0 auto;font-size:11px}',
       '.gitbar-side-menu-label{flex:1 1 auto}',
+      '.gitbar-main-host{display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden}',
+      '.gitbar-main-host > *{flex:1 1 auto;min-height:0}',
       '.gitbar-local-page{display:flex;flex-direction:column;gap:10px;height:100%;max-height:100%;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;padding:18px clamp(16px,2.5vw,40px) 40px;overscroll-behavior:contain}',
       '.gitbar-local-detail{display:flex;flex-direction:column;gap:10px}',
       '.gitbar-local-detail-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
@@ -6605,8 +6795,15 @@ window.__ModuleLoader__.load({
       '.gitbar-local-detail-stack{display:flex;flex-direction:column;gap:10px}',
       '.gitbar-local-graph{min-width:0}',
       '.gitbar-local-graph .gitbar-graph{display:flex;flex-direction:column;min-height:0}',
-      '.gitbar-local-graph-body{max-height:340px;overflow:auto;border-top:1px solid var(--dsw-alias-border-l1)}',
+      '.gitbar-local-graph-body{max-height:none;overflow:visible;border-top:1px solid var(--dsw-alias-border-l1)}',
       '@media (max-width: 980px){.gitbar-local-detail-grid{grid-template-columns:minmax(0,1fr)}.gitbar-local-panel-changes,.gitbar-local-panel-commits,.gitbar-local-panel-side{grid-column:1;grid-row:auto}}',
+      '.gitbar-clone-progress{display:flex;flex-direction:column;gap:8px;padding:16px}',
+      '.gitbar-clone-progress-title{font-size:13px;font-weight:600}',
+      '.gitbar-clone-progress-path{font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-clone-progress-bar{height:6px;border-radius:3px;background:var(--dsw-alias-bg-layer-2);overflow:hidden}',
+      '.gitbar-clone-progress-bar > span{display:block;height:100%;background:var(--dsw-alias-brand-primary);transition:width 200ms linear}',
+      '.gitbar-clone-progress-meta{font-size:11px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-clone-progress-actions{display:flex;justify-content:flex-end;gap:6px;padding-top:4px}',
       '.gitbar-btn-copied{color:var(--dsw-alias-state-success-primary);border-color:color-mix(in srgb, var(--dsw-alias-state-success-primary) 40%, transparent)}',
       '.gitbar-local-tag-list{display:flex;flex-wrap:wrap;gap:4px}',
       '.gitbar-local-tag{font-size:9.5px;line-height:16px;padding:0 5px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
