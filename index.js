@@ -2723,10 +2723,36 @@ function resolveLocalPath(raw) {
   }
 }
 
+/** Short-lived caches so re-opening a local repo feels instant. */
+const localDetailCache = new Map()
+const localGraphCache = new Map()
+const LOCAL_VIEW_TTL_MS = 15_000
+
+function cachedLocalView(cache, key) {
+  const entry = cache.get(key)
+  if (!entry) return null
+  if (Date.now() - entry.at > LOCAL_VIEW_TTL_MS) {
+    cache.delete(key)
+    return null
+  }
+  return entry.value
+}
+
+function rememberLocalView(cache, key, value) {
+  cache.set(key, { at: Date.now(), value })
+  if (cache.size > 200) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) cache.delete(oldest)
+  }
+}
+
 /** One local checkout's git facts, for the local panel's detail view. */
 async function localRepoDetail(ctx, rawPath) {
   const target = resolveLocalPath(rawPath)
   if (target === '') return { ok: false, reason: 'bad-path' }
+  const cacheKey = process.platform === 'win32' ? target.toLowerCase() : target
+  const cached = cachedLocalView(localDetailCache, cacheKey)
+  if (cached) return cached
   const toplevel = await git(target, ['rev-parse', '--show-toplevel'], 8000)
   if (toplevel.failed) return { ok: false, reason: 'not-a-repository' }
   let root = target
@@ -2750,7 +2776,7 @@ async function localRepoDetail(ctx, rawPath) {
       if (!remotes.some((entry) => entry.name === match[1])) remotes.push({ name: match[1], url: match[2] })
     }
   }
-  return {
+  const value = {
     ok: state.ok === true,
     path: root,
     state,
@@ -2761,12 +2787,18 @@ async function localRepoDetail(ctx, rawPath) {
     remotes,
     head: head.failed ? '' : head.out.trim(),
   }
+  rememberLocalView(localDetailCache, cacheKey, value)
+  return value
 }
 
 /** Commit graph for one local checkout (lanes, refs, subjects). */
 async function localRepoGraph(rawPath, limit) {
   const target = resolveLocalPath(rawPath)
   if (target === '') return { ok: false, reason: 'bad-path' }
+  const size = Number(limit) || 30
+  const cacheKey = `${process.platform === 'win32' ? target.toLowerCase() : target}#${size}`
+  const cached = cachedLocalView(localGraphCache, cacheKey)
+  if (cached) return cached
   const toplevel = await git(target, ['rev-parse', '--show-toplevel'], 8000)
   if (toplevel.failed) return { ok: false, reason: 'not-a-repository' }
   let root = target
@@ -2775,8 +2807,68 @@ async function localRepoGraph(rawPath, limit) {
   } catch {
     root = toplevel.out.trim() || target
   }
-  const graph = await collectGraph(root, Number(limit) || 30, {})
-  return { ok: graph.ok === true, path: root, graph }
+  const graph = await collectGraph(root, size, {})
+  const value = { ok: graph.ok === true, path: root, graph }
+  rememberLocalView(localGraphCache, cacheKey, value)
+  return value
+}
+
+/** Ask the OS for a folder: Windows folder picker, macOS choose, Linux zenity. */
+function pickLocalFolder(timeoutMs = 180_000) {
+  return new Promise((done) => {
+    let settled = false
+    let child = null
+    const finish = (value) => {
+      if (settled) return
+      settled = true
+      try {
+        if (child && typeof child.kill === 'function') child.kill()
+      } catch {
+        /* ignore */
+      }
+      done(value)
+    }
+    try {
+      if (process.platform === 'win32') {
+        const script = [
+          'Add-Type -AssemblyName System.Windows.Forms | Out-Null',
+          '$dialog = New-Object System.Windows.Forms.FolderBrowserDialog',
+          "$dialog.Description = '选择要扫描的 Git 目录'",
+          '$dialog.ShowNewFolderButton = $false',
+          'if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.SelectedPath) } else { exit 3 }',
+        ].join('; ')
+        child = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', script], { windowsHide: true })
+      } else if (process.platform === 'darwin') {
+        const script = 'POSIX path of (choose folder with prompt "选择要扫描的 Git 目录")'
+        child = spawn('osascript', ['-e', script], { windowsHide: true })
+      } else {
+        child = spawn('zenity', ['--file-selection', '--directory', '--title=选择要扫描的 Git 目录'], { windowsHide: true })
+      }
+    } catch (error) {
+      finish({ ok: false, reason: 'unavailable', detail: clipText(error && error.message ? error.message : error) })
+      return
+    }
+    let stdout = ''
+    let stderr = ''
+    try {
+      child.stdout.on('data', (chunk) => {
+        stdout += String(chunk)
+      })
+      child.stderr.on('data', (chunk) => {
+        stderr += String(chunk)
+      })
+      child.on('error', () => finish({ ok: false, reason: 'unavailable' }))
+      child.on('close', (code) => {
+        const selected = stdout.trim()
+        if (code === 0 && selected !== '') finish({ ok: true, path: selected })
+        else if (code === 3) finish({ ok: false, reason: 'cancelled' })
+        else finish({ ok: false, reason: 'cancelled', detail: clipText(stderr) })
+      })
+      setTimeout(() => finish({ ok: false, reason: 'timeout' }), Math.max(5000, Number(timeoutMs) || 180_000))
+    } catch {
+      finish({ ok: false, reason: 'unavailable' })
+    }
+  })
 }
 
 /** Open a local folder in the OS file manager (Electron shell, then platform spawn). */
@@ -3256,6 +3348,15 @@ async function handle(ctx, req, res) {
       }
       if (step === 'graph') {
         send(200, await localRepoGraph(url.searchParams.get('path') ?? '', url.searchParams.get('limit') ?? ''))
+        return
+      }
+      if (step === 'pick-folder') {
+        if (req.method !== 'POST') {
+          send(405, { ok: false, reason: 'method-not-allowed' })
+          return
+        }
+        await readPayload(req)
+        send(200, await pickLocalFolder())
         return
       }
       if (step === 'open') {

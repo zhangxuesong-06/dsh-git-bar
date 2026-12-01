@@ -309,6 +309,7 @@ window.__ModuleLoader__.load({
       localGitCopyBranchDone: '分支名已复制',
       localGitDefaultRootsHint: '默认扫描 clone 目录与文档目录',
       localGitRootAdded: '已添加目录，正在扫描…',
+      localGitPickFolderFail: '无法打开文件夹选择器',
       localGitGraphTitle: 'Git 图谱',
       localGitRemotesTitle: '远端',
       localGitGraphEmpty: '没有可显示的提交',
@@ -731,6 +732,7 @@ window.__ModuleLoader__.load({
       localGitCopyBranchDone: 'Branch name copied',
       localGitDefaultRootsHint: 'Scans the clone and documents directories by default',
       localGitRootAdded: 'Folder added — scanning…',
+      localGitPickFolderFail: 'Could not open the folder picker',
       localGitGraphTitle: 'Git graph',
       localGitRemotesTitle: 'Remotes',
       localGitGraphEmpty: 'No commits to show',
@@ -1506,6 +1508,29 @@ window.__ModuleLoader__.load({
 
     // UI mode: 'github' (account page) or 'local' (local git scan page).
     var LOCAL_BASE = '/dsh-git-bar/local'
+    // Client-side caches: the scan result and per-repository detail/graph views.
+    // They let re-entering the local page or re-opening a repo render instantly.
+    var gitbarLocalViewCache = { scan: null, scanAt: 0, details: new Map(), graphs: new Map() }
+    function cachedLocalView(map, key, ttlMs) {
+      try {
+        var entry = map.get(key)
+        if (!entry) return null
+        if (Date.now() - entry.at > (toNumber(ttlMs) || 20_000)) {
+          map.delete(key)
+          return null
+        }
+        return entry.value
+      } catch (error) {
+        return null
+      }
+    }
+    function rememberLocalView(map, key, value) {
+      try {
+        map.set(key, { at: Date.now(), value: value })
+      } catch (error) {
+        /* ignore */
+      }
+    }
     var GIT_BRANCH_ICON_PATH = 'M5 1.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm0 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm7-2.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z'
     var gitbarUiModeStore = (function () {
       var state = { mode: 'github', config: null }
@@ -1892,7 +1917,7 @@ window.__ModuleLoader__.load({
                   }
                   setMenuOpen(false)
                 },
-                style: { position: 'fixed', left: posHook[0].left + 'px', top: posHook[0].top + 'px', width: '176px', margin: 0, inset: 'auto', zIndex: 2147483647 }
+                style: { position: 'fixed', left: posHook[0].left + 'px', top: posHook[0].top + 'px', width: '176px', margin: 0, right: 'auto', bottom: 'auto', zIndex: 2147483647 }
               },
               h('style', { key: 'gitbar-side-menu-style' }, CSS),
               menuItem('github', translate('switchPanelGithub')),
@@ -1985,6 +2010,10 @@ window.__ModuleLoader__.load({
       var graphErrorHook = useState('')
       var graphError = graphErrorHook[0]
       var setGraphError = graphErrorHook[1]
+      var detailAnchorHook = useState(null)
+      var detailAnchor = detailAnchorHook[0]
+      var setDetailAnchor = detailAnchorHook[1]
+      var detailDialogRef = useRef(null)
       var alive = useRef(true)
       var rootsAbort = useRef(null)
       var scanAbort = useRef(null)
@@ -2035,6 +2064,8 @@ window.__ModuleLoader__.load({
             if (result && result.ok === true && Array.isArray(result.repos)) {
               setRepos(result.repos)
               if (result.scanned && typeof result.scanned === 'object') setScanned(result.scanned)
+              gitbarLocalViewCache.scan = { repos: result.repos, scanned: result.scanned || null }
+              gitbarLocalViewCache.scanAt = Date.now()
             }
             if (typeof done === 'function') done()
           }
@@ -2060,6 +2091,8 @@ window.__ModuleLoader__.load({
               setRepos(result.repos)
               setScanned(result.scanned && typeof result.scanned === 'object' ? result.scanned : null)
               setError('')
+              gitbarLocalViewCache.scan = { repos: result.repos, scanned: result.scanned || null }
+              gitbarLocalViewCache.scanAt = Date.now()
             } else {
               setError(toText(result && result.reason) || 'network')
             }
@@ -2087,11 +2120,11 @@ window.__ModuleLoader__.load({
         )
       }
 
-      function addRoot() {
-        var value = toText(addValue).trim()
-        if (!value || addPending) return
+      function addRootValue(value) {
+        var text = toText(value).trim()
+        if (!text) return
         var nextRoots = roots.slice()
-        if (nextRoots.indexOf(value) < 0) nextRoots.push(value)
+        if (nextRoots.indexOf(text) < 0) nextRoots.push(text)
         setAddPending(true)
         saveRoots(nextRoots, function (ok) {
           if (!alive.current) return
@@ -2104,6 +2137,33 @@ window.__ModuleLoader__.load({
           showNotice(t('localGitRootAdded'))
           scanRepos()
         })
+      }
+
+      function addRoot() {
+        if (addPending) return
+        var value = toText(addValue).trim()
+        if (value !== '') {
+          addRootValue(value)
+          return
+        }
+        // Empty input: let the OS folder picker choose the directory.
+        setAddPending(true)
+        requestJson(
+          LOCAL_BASE + '/pick-folder',
+          { method: 'POST', body: '{}' },
+          function (result) {
+            if (!alive.current) return
+            setAddPending(false)
+            if (result && result.ok === true && toText(result.path) !== '') {
+              var picked = toText(result.path)
+              setAddValue(picked)
+              addRootValue(picked)
+              return
+            }
+            if (result && result.reason === 'cancelled') return
+            showNotice(t('localGitPickFolderFail'))
+          }
+        )
       }
 
       function removeRoot(root) {
@@ -2162,6 +2222,7 @@ window.__ModuleLoader__.load({
             if (result && result.ok === true) {
               setDetail(result)
               setDetailError('')
+              rememberLocalView(gitbarLocalViewCache.details, target, result)
             } else {
               setDetail(null)
               setDetailError(toText(result && result.reason) || 'network')
@@ -2191,6 +2252,7 @@ window.__ModuleLoader__.load({
             graphAbort.current = null
             if (result && result.ok === true && result.graph && Array.isArray(result.graph.commits)) {
               setGraph(result.graph)
+              rememberLocalView(gitbarLocalViewCache.graphs, target, result.graph)
             } else {
               setGraph(null)
               setGraphError(toText(result && result.reason) || 'network')
@@ -2199,15 +2261,47 @@ window.__ModuleLoader__.load({
         )
       }
 
-      function openRepoDetail(path) {
+      function openRepoDetail(path, event) {
         var target = toText(path)
         if (!target) return
+        var rect = null
+        try {
+          var node = event && event.currentTarget ? event.currentTarget : null
+          if (node && typeof node.getBoundingClientRect === 'function') rect = node.getBoundingClientRect()
+        } catch (error) {
+          rect = null
+        }
+        setDetailAnchor(rect ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } : null)
         setDetailPath(target)
-        setDetail(null)
-        setGraph(null)
+        var cachedDetail = cachedLocalView(gitbarLocalViewCache.details, target, 20_000)
+        var cachedGraph = cachedLocalView(gitbarLocalViewCache.graphs, target, 20_000)
+        setDetail(cachedDetail)
+        setGraph(cachedGraph)
         setGraphError('')
         loadRepoDetail(target)
         loadRepoGraph(target)
+      }
+
+      function prefetchRepoDetail(path) {
+        var target = toText(path)
+        if (!target || cachedLocalView(gitbarLocalViewCache.details, target, 20_000)) return
+        requestJson(
+          withQuery(LOCAL_BASE + '/state', [{ key: 'path', value: target }]),
+          null,
+          function (result) {
+            if (result && result.ok === true) rememberLocalView(gitbarLocalViewCache.details, target, result)
+          }
+        )
+        requestJson(
+          withQuery(LOCAL_BASE + '/graph', [
+            { key: 'path', value: target },
+            { key: 'limit', value: '30' }
+          ]),
+          null,
+          function (result) {
+            if (result && result.ok === true && result.graph) rememberLocalView(gitbarLocalViewCache.graphs, target, result.graph)
+          }
+        )
       }
 
       function closeRepoDetail() {
@@ -2224,6 +2318,7 @@ window.__ModuleLoader__.load({
         }
         graphAbort.current = null
         setDetailPath('')
+        setDetailAnchor(null)
         setDetail(null)
         setDetailError('')
         setDetailPending(false)
@@ -2233,6 +2328,17 @@ window.__ModuleLoader__.load({
 
       useEffect(function () {
         alive.current = true
+        // Warm render from the client cache; the network refresh runs behind it.
+        try {
+          var warm = gitbarLocalViewCache.scan && Date.now() - gitbarLocalViewCache.scanAt < 20_000 ? gitbarLocalViewCache.scan : null
+          if (warm) {
+            setRepos(warm.repos)
+            if (warm.scanned) setScanned(warm.scanned)
+            setPending(false)
+          }
+        } catch (error) {
+          /* ignore */
+        }
         loadRoots()
         loadCachedRepos(function () {
           if (alive.current) scanRepos()
@@ -2277,6 +2383,48 @@ window.__ModuleLoader__.load({
           noticeTimer.current = null
         }
       }, [sessionId])
+
+      // Show the repository detail as a floating dialog panel; close it when the
+      // selection clears or the component unmounts.
+      useEffect(function () {
+        if (!detailPath) return undefined
+        var element = detailDialogRef.current
+        try {
+          if (element && typeof element.show === 'function' && element.open !== true) element.show()
+        } catch (error) {
+          /* an already-open dialog is fine */
+        }
+        function onPointerDown(event) {
+          try {
+            if (!element || !event || !event.target) return
+            if (typeof element.contains === 'function' && element.contains(event.target)) return
+          } catch (error) {
+            return
+          }
+          closeRepoDetail()
+        }
+        try {
+          if (typeof document !== 'undefined' && document && typeof document.addEventListener === 'function') {
+            document.addEventListener('pointerdown', onPointerDown, true)
+          }
+        } catch (error) {
+          /* ignore */
+        }
+        return function () {
+          try {
+            if (typeof document !== 'undefined' && document && typeof document.removeEventListener === 'function') {
+              document.removeEventListener('pointerdown', onPointerDown, true)
+            }
+          } catch (error) {
+            /* ignore */
+          }
+          try {
+            if (element && typeof element.close === 'function' && element.open === true) element.close()
+          } catch (error) {
+            /* ignore */
+          }
+        }
+      }, [detailPath])
 
       function onQueryChange(value) {
         var next = toText(value)
@@ -2354,8 +2502,14 @@ window.__ModuleLoader__.load({
                 role: 'button',
                 tabIndex: 0,
                 title: path,
-                onClick: function () {
-                  openRepoDetail(path)
+                onMouseEnter: function () {
+                  prefetchRepoDetail(path)
+                },
+                onFocus: function () {
+                  prefetchRepoDetail(path)
+                },
+                onClick: function (event) {
+                  openRepoDetail(path, event)
                 },
                 onKeyDown: function (event) {
                   try {
@@ -2365,7 +2519,7 @@ window.__ModuleLoader__.load({
                   } catch (error) {
                     return
                   }
-                  openRepoDetail(path)
+                  openRepoDetail(path, event)
                 }
               },
               h(
@@ -2426,6 +2580,7 @@ window.__ModuleLoader__.load({
         rows.push(h('div', { className: 'gitbar-local-state', key: 'truncated' }, t('localGitTruncated')))
       }
 
+      var detailDialog = null
       if (detailPath) {
         var detailName = ''
         try {
@@ -2570,9 +2725,41 @@ window.__ModuleLoader__.load({
             detailBody = h('div', { className: 'gitbar-local-detail-stack' }, detailBody, h('div', { className: 'gitbar-local-hint', key: 'graph-error' }, t('localGitGraphEmpty')))
           }
         }
-        return h(
-          'div',
-          { className: 'gitbar-local-page' },
+        var detailViewport = gitbarViewportSize()
+        var dialogWidth = Math.min(1040, Math.max(520, (detailViewport.width || 1024) - 32))
+        var dialogLeft = Math.max(12, Math.round(((detailViewport.width || 1024) - dialogWidth) / 2))
+        var dialogTop = 60
+        if (detailAnchor) {
+          dialogLeft = Math.max(12, Math.min(detailAnchor.left, (detailViewport.width || 1024) - dialogWidth - 12))
+          dialogTop = Math.max(12, Math.min(detailAnchor.bottom + 8, (detailViewport.height || 768) - 260))
+        }
+        detailDialog = h(
+          'dialog',
+          {
+            ref: detailDialogRef,
+            className: 'gitbar-panel gitbar-local-detail-dialog',
+            'aria-label': t('localGitDetail'),
+            onCancel: function (event) {
+              try {
+                if (event && typeof event.preventDefault === 'function') event.preventDefault()
+              } catch (error) {
+                /* ignore */
+              }
+              closeRepoDetail()
+            },
+            style: {
+              position: 'fixed',
+              left: dialogLeft + 'px',
+              top: dialogTop + 'px',
+              width: dialogWidth + 'px',
+              maxHeight: '82vh',
+              overflow: 'auto',
+              margin: 0,
+              right: 'auto',
+              bottom: 'auto',
+              zIndex: 2147483647
+            }
+          },
           h('style', { key: 'gitbar-local-style' }, CSS),
           h(
             'div',
@@ -2688,7 +2875,7 @@ window.__ModuleLoader__.load({
               }),
               h(
                 'button',
-                { type: 'button', className: 'gitbar-btn gitbar-github-btn', disabled: addPending || !toText(addValue).trim(), onClick: addRoot },
+                { type: 'button', className: 'gitbar-btn gitbar-github-btn', disabled: addPending, onClick: addRoot },
                 addPending ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null,
                 t('localGitAddRoot')
               )
@@ -2723,7 +2910,8 @@ window.__ModuleLoader__.load({
           ),
           notice ? h('div', { className: 'gitbar-local-state', key: 'notice', role: 'status' }, notice) : null,
           h('div', { className: 'gitbar-local-list' }, rows)
-        )
+        ),
+        detailDialog
       )
     }
 
@@ -14198,6 +14386,28 @@ window.__ModuleLoader__.load({
         })
       } catch (error) {
         /* the persisted mode is optional */
+      }
+      // Warm the local scan cache in the background so the panel is instant the
+      // first time the user switches to it.
+      try {
+        var warmLocal = function () {
+          requestJson(LOCAL_BASE + '/repos', null, function (result) {
+            if (result && result.ok === true && Array.isArray(result.repos)) {
+              gitbarLocalViewCache.scan = { repos: result.repos, scanned: result.scanned || null }
+              gitbarLocalViewCache.scanAt = Date.now()
+            }
+          })
+        }
+        var warmTimer = setTimeout(warmLocal, 900)
+        if (ctx && typeof ctx.effect === 'function') {
+          ctx.effect(function () {
+            return function () {
+              clearTimeout(warmTimer)
+            }
+          })
+        }
+      } catch (error) {
+        /* preloading is optional */
       }
       try {
         rootCtx = ctx || null
