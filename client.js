@@ -380,6 +380,7 @@ window.__ModuleLoader__.load({
       githubCloneProgressDone: '克隆完成',
       githubCloneProgressFailed: '克隆失败：{detail}',
       githubCloneProgressRunning: '正在克隆…',
+      githubCloneProgressPreparing: '准备中…',
       githubCloneProgressOpen: '打开工作区',
       githubCloneEntry: '从 GitHub 克隆',
       githubAddressLabel: '仓库地址',
@@ -810,6 +811,7 @@ window.__ModuleLoader__.load({
       githubCloneProgressDone: 'Clone complete',
       githubCloneProgressFailed: 'Clone failed: {detail}',
       githubCloneProgressRunning: 'Cloning…',
+      githubCloneProgressPreparing: 'Preparing…',
       githubCloneProgressOpen: 'Open workspace',
       githubCloneEntry: 'Clone from GitHub',
       githubAddressLabel: 'Repository address',
@@ -1594,7 +1596,7 @@ window.__ModuleLoader__.load({
         var active = 0
         if (!jobs) return
         jobs.forEach(function (job) {
-          if (!job || job.state === 'finished' || job.state === 'failed') return
+          if (!job || job.state === 'finished' || job.state === 'done' || job.state === 'failed') return
           active += 1
           requestJson(
             withQuery(GITHUB_BASE + '/clone/status', [{ key: 'id', value: toText(job.id) }]),
@@ -1605,7 +1607,7 @@ window.__ModuleLoader__.load({
               next.repo = job.repo
               jobs.set(job.repo, next)
               notify()
-              if (next.state === 'finished') finish(next)
+              if (next.state === 'finished' || next.state === 'done') finish(next)
             }
           )
         })
@@ -1639,6 +1641,11 @@ window.__ModuleLoader__.load({
           })
           .catch(function () {})
       }
+      function remove(repo) {
+        if (!jobs) return
+        jobs.delete(toText(repo))
+        notify()
+      }
       function start(job) {
         if (!jobs || !job || !job.repo) return
         jobs.set(toText(job.repo), job)
@@ -1656,7 +1663,7 @@ window.__ModuleLoader__.load({
           }
         }
       }
-      return { start: start, get: get, list: list, update: update, subscribe: subscribe }
+      return { start: start, get: get, list: list, update: update, remove: remove, subscribe: subscribe }
     })()
     var GIT_BRANCH_ICON_PATH = 'M5 1.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm0 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm7-2.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z'
     var gitbarUiModeStore = (function () {
@@ -2982,8 +2989,9 @@ window.__ModuleLoader__.load({
               top: '50%',
               transform: 'translate(-50%, -50%)',
               width: dialogWidth + 'px',
-              maxHeight: '86vh',
-              overflow: 'auto',
+              height: '82vh',
+              maxHeight: '82vh',
+              overflow: 'hidden',
               margin: 0,
               right: 'auto',
               bottom: 'auto',
@@ -3704,8 +3712,10 @@ window.__ModuleLoader__.load({
       function cloneRepo(repo) {
         var fullName = toText(repo && repo.fullName)
         if (!fullName) return
+        gitbarRepoCloneStore.start({ repo: fullName, state: 'preparing', percent: 0, stage: 'preparing' })
         var ui = props.services && props.services.uiWorkspace ? props.services.uiWorkspace : resolveUiWorkspace()
         if (!ui || typeof ui.pickDirectory !== 'function') {
+          gitbarRepoCloneStore.remove(fullName)
           try {
             openGithubClonePanel(sessionId, fullName)
           } catch (error) {
@@ -3720,7 +3730,10 @@ window.__ModuleLoader__.load({
           .then(
             function (picked) {
               var root = toText(picked).trim()
-              if (!root) return
+              if (!root) {
+                gitbarRepoCloneStore.remove(fullName)
+                return
+              }
               var job = { repo: fullName, root: root, state: 'starting', percent: 0, stage: 'starting' }
               gitbarRepoCloneStore.start(job)
               requestJson(
@@ -3738,7 +3751,7 @@ window.__ModuleLoader__.load({
               )
             },
             function () {
-              /* cancelled */
+              gitbarRepoCloneStore.remove(fullName)
             }
           )
       }
@@ -3980,9 +3993,9 @@ window.__ModuleLoader__.load({
           if (rowJob) {
             var rowPct = toNumber(rowJob.percent)
             rowJobPercent = rowPct === null ? 0 : Math.max(0, Math.min(100, rowPct))
-            if (rowJob.state === 'finished') rowJobText = t('githubCloneProgressDone')
+            if (rowJob.state === 'finished' || rowJob.state === 'done') rowJobText = t('githubCloneProgressDone')
             else if (rowJob.state === 'failed') rowJobText = toText(t('githubCloneProgressFailed')).replace('{detail}', toText(rowJob.reason) || 'error')
-            else rowJobText = t('githubCloneProgressRunning') + ' · ' + String(rowJobPercent) + '%'
+            else rowJobText = (rowJob.state === 'preparing' ? t('githubCloneProgressPreparing') : t('githubCloneProgressRunning')) + ' · ' + String(rowJobPercent) + '%'
           }
           rows.push(
             h(
@@ -6935,20 +6948,20 @@ window.__ModuleLoader__.load({
       '.gitbar-main-host{display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden}',
       '.gitbar-main-host > *{flex:1 1 auto;min-height:0}',
       '.gitbar-local-page{display:flex;flex-direction:column;gap:10px;height:100%;max-height:100%;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;padding:18px clamp(16px,2.5vw,40px) 40px;overscroll-behavior:contain}',
-      '.gitbar-local-detail{display:flex;flex-direction:column;gap:10px}',
-      '.gitbar-local-detail-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
+      '.gitbar-local-detail{display:flex;flex-direction:column;gap:10px;height:100%;min-height:0;overflow:hidden}',
+      '.gitbar-local-detail-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--dsw-alias-border-l1);flex:0 0 auto}',
       '.gitbar-local-detail-dialog{padding:14px 16px 18px}',
       '.gitbar-local-detail-title{font-size:15px;font-weight:650;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-local-detail-path{font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.gitbar-local-detail-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);gap:10px;align-items:start}',
-      '.gitbar-local-panel-changes{grid-column:2;grid-row:1;max-height:220px;overflow:auto}',
-      '.gitbar-local-panel-commits{grid-column:1;grid-row:1 / span 2;max-height:520px;overflow:auto}',
-      '.gitbar-local-panel-side{grid-column:2;grid-row:2;max-height:300px;overflow:auto}',
-      '.gitbar-local-detail-stack{display:flex;flex-direction:column;gap:10px}',
-      '.gitbar-local-graph{min-width:0}',
-      '.gitbar-local-graph .gitbar-graph{display:flex;flex-direction:column;min-height:0}',
-      '.gitbar-local-graph-body{max-height:none;overflow:visible;border-top:1px solid var(--dsw-alias-border-l1)}',
-      '@media (max-width: 980px){.gitbar-local-detail-grid{grid-template-columns:minmax(0,1fr)}.gitbar-local-panel-changes,.gitbar-local-panel-commits,.gitbar-local-panel-side{grid-column:1;grid-row:auto}}',
+      '.gitbar-local-detail-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:stretch;flex:1 1 58%;min-height:0;overflow:hidden}',
+      '.gitbar-local-panel-changes{grid-column:2;grid-row:1;max-height:none;height:100%;overflow:auto}',
+      '.gitbar-local-panel-commits{grid-column:1;grid-row:1 / span 2;max-height:none;height:100%;overflow:auto}',
+      '.gitbar-local-panel-side{grid-column:2;grid-row:2;max-height:none;height:100%;overflow:auto}',
+      '.gitbar-local-detail-stack{display:flex;flex-direction:column;gap:10px;flex:1 1 auto;min-height:0;overflow:hidden}',
+      '.gitbar-local-graph{min-width:0;flex:1 1 42%;min-height:0;display:flex;flex-direction:column;overflow:hidden}',
+      '.gitbar-local-graph .gitbar-graph{display:flex;flex-direction:column;min-height:0;height:100%}',
+      '.gitbar-local-graph-body{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;border-top:1px solid var(--dsw-alias-border-l1)}',
+      '@media (max-width: 980px){.gitbar-local-detail-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;overflow:auto}.gitbar-local-panel-changes,.gitbar-local-panel-commits,.gitbar-local-panel-side{grid-column:1;grid-row:auto;height:auto;max-height:none}}',
       '.gitbar-clone-progress{display:flex;flex-direction:column;gap:8px;padding:16px}',
       '.gitbar-clone-progress-title{font-size:13px;font-weight:600}',
       '.gitbar-clone-progress-path{font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
