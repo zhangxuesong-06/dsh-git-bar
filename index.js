@@ -2879,7 +2879,9 @@ function pickLocalFolder(timeoutMs = 180_000) {
 
 /** Open a local folder in the OS file manager (Electron shell, then platform spawn). */
 async function openLocalFolder(rawPath) {
-  const target = resolveLocalPath(rawPath)
+  // No path means "just open the file manager": start at the user's home folder.
+  const requested = asText(rawPath).trim()
+  const target = requested === '' ? homedir() : resolveLocalPath(requested)
   if (target === '') return { ok: false, reason: 'bad-path' }
   try {
     const info = await stat(target)

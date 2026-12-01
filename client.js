@@ -309,7 +309,8 @@ window.__ModuleLoader__.load({
       localGitCopyBranchDone: '分支名已复制',
       localGitDefaultRootsHint: '默认扫描 clone 目录与文档目录',
       localGitRootAdded: '已添加目录，正在扫描…',
-      localGitPickFolderFail: '无法打开文件夹选择器',
+      localGitPickFolderFail: '无法打开文件资源管理器',
+      localGitExplorerHint: '已在文件资源管理器中打开，复制文件夹路径粘贴到输入框后点「添加目录」',
       localGitGraphTitle: 'Git 图谱',
       localGitRemotesTitle: '远端',
       localGitGraphEmpty: '没有可显示的提交',
@@ -732,7 +733,8 @@ window.__ModuleLoader__.load({
       localGitCopyBranchDone: 'Branch name copied',
       localGitDefaultRootsHint: 'Scans the clone and documents directories by default',
       localGitRootAdded: 'Folder added — scanning…',
-      localGitPickFolderFail: 'Could not open the folder picker',
+      localGitPickFolderFail: 'Could not open the file manager',
+      localGitExplorerHint: 'Opened the file manager — copy the folder path, paste it here and click Add',
       localGitGraphTitle: 'Git graph',
       localGitRemotesTitle: 'Remotes',
       localGitGraphEmpty: 'No commits to show',
@@ -2014,6 +2016,10 @@ window.__ModuleLoader__.load({
       var detailAnchor = detailAnchorHook[0]
       var setDetailAnchor = detailAnchorHook[1]
       var detailDialogRef = useRef(null)
+      var copiedBranchHook = useState('')
+      var copiedBranch = copiedBranchHook[0]
+      var setCopiedBranch = copiedBranchHook[1]
+      var copyTimer = useRef(null)
       var alive = useRef(true)
       var rootsAbort = useRef(null)
       var scanAbort = useRef(null)
@@ -2146,21 +2152,19 @@ window.__ModuleLoader__.load({
           addRootValue(value)
           return
         }
-        // Empty input: let the OS folder picker choose the directory.
+        // Empty input: open the system file manager (Explorer/Finder) at a useful
+        // folder so the user can browse and copy the directory they want.
         setAddPending(true)
         requestJson(
-          LOCAL_BASE + '/pick-folder',
-          { method: 'POST', body: '{}' },
+          LOCAL_BASE + '/open',
+          { method: 'POST', body: JSON.stringify({ path: roots.length > 0 ? toText(roots[0]) : '' }) },
           function (result) {
             if (!alive.current) return
             setAddPending(false)
-            if (result && result.ok === true && toText(result.path) !== '') {
-              var picked = toText(result.path)
-              setAddValue(picked)
-              addRootValue(picked)
+            if (result && result.ok === true) {
+              showNotice(t('localGitExplorerHint'))
               return
             }
-            if (result && result.reason === 'cancelled') return
             showNotice(t('localGitPickFolderFail'))
           }
         )
@@ -2381,6 +2385,12 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
           noticeTimer.current = null
+          try {
+            if (copyTimer.current !== null) clearTimeout(copyTimer.current)
+          } catch (error) {
+            /* ignore */
+          }
+          copyTimer.current = null
         }
       }, [sessionId])
 
@@ -2634,14 +2644,23 @@ window.__ModuleLoader__.load({
                 'button',
                 {
                   type: 'button',
-                  className: 'gitbar-btn',
-                  title: t('localGitCopyBranch'),
+                  className: 'gitbar-btn' + (copiedBranch === branchName ? ' gitbar-btn-copied' : ''),
+                  title: copiedBranch === branchName ? t('localGitCopyBranchDone') : t('localGitCopyBranch'),
                   onClick: function () {
                     copyClientText(branchName)
-                    showNotice(t('localGitCopyBranchDone'))
+                    setCopiedBranch(branchName)
+                    try {
+                      if (copyTimer.current !== null) clearTimeout(copyTimer.current)
+                    } catch (error) {
+                      /* ignore */
+                    }
+                    copyTimer.current = setTimeout(function () {
+                      copyTimer.current = null
+                      if (alive.current) setCopiedBranch('')
+                    }, 1200)
                   }
                 },
-                '⧉'
+                copiedBranch === branchName ? '✓' : '⧉'
               )
             )
           })
@@ -6512,15 +6531,16 @@ window.__ModuleLoader__.load({
       '.gitbar-local-detail-dialog{padding:14px 16px 18px}',
       '.gitbar-local-detail-title{font-size:15px;font-weight:650;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-local-detail-path{font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.gitbar-local-detail-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,360px);gap:10px;align-items:start}',
-      '.gitbar-local-panel-changes{grid-column:1;grid-row:1}',
-      '.gitbar-local-panel-commits{grid-column:1;grid-row:2}',
-      '.gitbar-local-panel-side{grid-column:2;grid-row:1 / span 2}',
+      '.gitbar-local-detail-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,340px);gap:10px;align-items:start}',
+      '.gitbar-local-panel-changes{grid-column:2;grid-row:1;max-height:220px;overflow:auto}',
+      '.gitbar-local-panel-commits{grid-column:1;grid-row:1 / span 2;max-height:520px;overflow:auto}',
+      '.gitbar-local-panel-side{grid-column:2;grid-row:2;max-height:300px;overflow:auto}',
       '.gitbar-local-detail-stack{display:flex;flex-direction:column;gap:10px}',
       '.gitbar-local-graph{min-width:0}',
       '.gitbar-local-graph .gitbar-graph{display:flex;flex-direction:column;min-height:0}',
       '.gitbar-local-graph-body{max-height:340px;overflow:auto;border-top:1px solid var(--dsw-alias-border-l1)}',
       '@media (max-width: 980px){.gitbar-local-detail-grid{grid-template-columns:minmax(0,1fr)}.gitbar-local-panel-changes,.gitbar-local-panel-commits,.gitbar-local-panel-side{grid-column:1;grid-row:auto}}',
+      '.gitbar-btn-copied{color:var(--dsw-alias-state-success-primary);border-color:color-mix(in srgb, var(--dsw-alias-state-success-primary) 40%, transparent)}',
       '.gitbar-local-panel{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);min-width:0}',
       '.gitbar-local-panel-title{font-size:11px;font-weight:600;color:var(--dsw-alias-label-secondary);text-transform:uppercase;letter-spacing:.03em}',
       '.gitbar-local-file{display:flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;padding:2px 0}',
