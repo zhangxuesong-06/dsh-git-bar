@@ -2830,12 +2830,18 @@ function pickLocalFolder(timeoutMs = 180_000) {
     }
     try {
       if (process.platform === 'win32') {
+        // OpenFileDialog is the Explorer-style shell dialog; in "pick a folder"
+        // mode the user navigates like a file manager and confirms, and we take
+        // the containing directory of the placeholder name.
         const script = [
           'Add-Type -AssemblyName System.Windows.Forms | Out-Null',
-          '$dialog = New-Object System.Windows.Forms.FolderBrowserDialog',
-          "$dialog.Description = '选择要扫描的 Git 目录'",
-          '$dialog.ShowNewFolderButton = $false',
-          'if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($dialog.SelectedPath) } else { exit 3 }',
+          '$dialog = New-Object System.Windows.Forms.OpenFileDialog',
+          "$dialog.Title = '选择要扫描的 Git 目录（进入目标文件夹后点击“打开”）'",
+          "$dialog.FileName = '选择此文件夹'",
+          '$dialog.CheckFileExists = $false',
+          '$dialog.CheckPathExists = $true',
+          '$dialog.ValidateNames = $false',
+          'if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write([System.IO.Path]::GetDirectoryName($dialog.FileName)) } else { exit 3 }',
         ].join('; ')
         child = spawn('powershell.exe', ['-NoProfile', '-STA', '-Command', script], { windowsHide: true })
       } else if (process.platform === 'darwin') {

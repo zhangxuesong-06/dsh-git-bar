@@ -2655,19 +2655,19 @@ window.__ModuleLoader__.load({
             { className: 'gitbar-local-detail-grid' },
             h(
               'div',
-              { className: 'gitbar-local-panel', key: 'changes' },
+              { className: 'gitbar-local-panel gitbar-local-panel-changes', key: 'changes' },
               h('div', { className: 'gitbar-local-panel-title' }, t('localGitChanges') + ' (' + String(files.length) + ')'),
               files.length > 0 ? fileRows : h('div', { className: 'gitbar-local-hint' }, t('localGitClean'))
             ),
             h(
               'div',
-              { className: 'gitbar-local-panel', key: 'commits' },
+              { className: 'gitbar-local-panel gitbar-local-panel-commits', key: 'commits' },
               h('div', { className: 'gitbar-local-panel-title' }, t('localGitCommitsTitle')),
               commits.length > 0 ? commitRows : h('div', { className: 'gitbar-local-hint' }, t('localGitClean'))
             ),
             h(
               'div',
-              { className: 'gitbar-local-panel', key: 'side' },
+              { className: 'gitbar-local-panel gitbar-local-panel-side', key: 'side' },
               h('div', { className: 'gitbar-local-panel-title' }, t('localGitBranchTitle') + ' (' + String(branchList.length) + ')'),
               branchRows,
               h('div', { className: 'gitbar-local-panel-title', style: { marginTop: '8px' } }, t('localGitRepoInfo')),
@@ -2686,39 +2686,65 @@ window.__ModuleLoader__.load({
           )
           var graphNode = null
           if (graph && Array.isArray(graph.commits) && graph.commits.length > 0) {
-            var laneColors = [
-              'var(--dsw-alias-brand-primary)',
-              'var(--dsw-alias-state-success-primary)',
-              'var(--dsw-alias-state-warning-primary)',
-              'var(--dsw-alias-state-error-primary)',
-              'var(--dsw-alias-label-secondary)'
-            ]
-            var graphRows = graph.commits.map(function (row, rowIndex) {
-              var lane = toNumber(row && row.lane)
-              if (lane === null || lane < 0) lane = 0
-              var refs = Array.isArray(row && row.refs) ? row.refs : []
+            var graphColumns = Math.max(1, Math.min(LANE_COUNT, toNumber(graph.columns) || 1))
+            var graphLaneWidth = graphColumns * GRAPH_LANE_WIDTH + GRAPH_LANE_INSET
+            var graphGeometryValue = null
+            try {
+              graphGeometryValue = graphGeometry(graph.commits)
+            } catch (error) {
+              graphGeometryValue = null
+            }
+            var graphRowNodes = graph.commits.map(function (commit, commitIndex) {
+              var refs = Array.isArray(commit && commit.refs) ? commit.refs : []
+              var chips = refs.slice(0, 4).map(function (ref, refIndex) {
+                var kind = toText(ref && ref.kind)
+                var tone = kind === 'head'
+                  ? 'gitbar-graph-chip-head'
+                  : kind === 'branch'
+                    ? (ref && ref.current === true ? 'gitbar-graph-chip-current' : 'gitbar-graph-chip-branch')
+                    : kind === 'tag'
+                      ? 'gitbar-graph-chip-tag'
+                      : 'gitbar-graph-chip-remote'
+                return h('span', { className: 'gitbar-graph-chip ' + tone, key: 'chip-' + refIndex }, kind === 'tag' ? 'tag ' + toText(ref && ref.name) : toText(ref && ref.name))
+              })
+              var isHead = commit && commit.isHead === true
               return h(
                 'div',
-                { className: 'gitbar-local-graph-row', key: 'graph-' + rowIndex + '-' + toText(row && row.hash) },
-                h('span', {
-                  className: 'gitbar-local-graph-lane',
-                  style: { marginLeft: String(Math.min(lane, 12) * 10) + 'px', background: laneColors[lane % laneColors.length] }
-                }),
-                h('span', { className: 'gitbar-local-commit-hash' }, toText(row && row.hash)),
-                refs.length > 0
-                  ? h('span', { className: 'gitbar-local-graph-refs' }, refs.slice(0, 3).map(function (ref, refIndex) {
-                    return h('span', { className: 'gitbar-local-graph-ref', key: 'ref-' + refIndex }, toText(ref && ref.name))
-                  }))
-                  : null,
-                h('span', { className: 'gitbar-local-graph-subject', title: toText(row && row.subject) }, toText(row && row.subject)),
-                h('span', { className: 'gitbar-local-commit-time' }, toText(row && row.when))
+                { className: 'gitbar-graph-item', key: 'graph-' + commitIndex + '-' + toText(commit && commit.hash) },
+                h(
+                  'div',
+                  {
+                    className: 'gitbar-graph-row' + (isHead ? ' gitbar-graph-row-current' : ''),
+                    title: toText(commit && commit.subject),
+                    role: 'button',
+                    tabIndex: 0
+                  },
+                  h('span', { className: 'gitbar-graph-lane', 'aria-hidden': 'true' }),
+                  h(
+                    'span',
+                    { className: 'gitbar-graph-desc' },
+                    chips,
+                    isHead ? h('span', { className: 'gitbar-graph-now' }, t('current')) : null,
+                    h('span', { className: 'gitbar-graph-subject' }, toText(commit && commit.subject))
+                  ),
+                  h('span', { className: 'gitbar-graph-date' }, formatWhen(commit && commit.iso, commit && commit.when)),
+                  h('span', { className: 'gitbar-graph-author' }, toText(commit && commit.author)),
+                  h('span', { className: 'gitbar-graph-hash' }, toText(commit && commit.hash))
+                )
               )
             })
             graphNode = h(
               'div',
               { className: 'gitbar-local-panel gitbar-local-graph', key: 'graph' },
               h('div', { className: 'gitbar-local-panel-title' }, t('localGitGraphTitle') + ' (' + String(graph.commits.length) + ')'),
-              graphRows
+              h(
+                'div',
+                { className: 'gitbar-graph gitbar-local-graph-body', style: { '--gitbar-lane-w': graphLaneWidth + 'px' } },
+                graphGeometryValue
+                  ? h(GraphCanvas, { key: 'local-graph-canvas', commits: graph.commits, columns: graphColumns, geometry: graphGeometryValue })
+                  : null,
+                h('div', { className: 'gitbar-graph-rows' }, graphRowNodes)
+              )
             )
             detailBody = h('div', { className: 'gitbar-local-detail-stack' }, detailBody, graphNode)
           } else if (graphError) {
@@ -2726,13 +2752,7 @@ window.__ModuleLoader__.load({
           }
         }
         var detailViewport = gitbarViewportSize()
-        var dialogWidth = Math.min(1040, Math.max(520, (detailViewport.width || 1024) - 32))
-        var dialogLeft = Math.max(12, Math.round(((detailViewport.width || 1024) - dialogWidth) / 2))
-        var dialogTop = 60
-        if (detailAnchor) {
-          dialogLeft = Math.max(12, Math.min(detailAnchor.left, (detailViewport.width || 1024) - dialogWidth - 12))
-          dialogTop = Math.max(12, Math.min(detailAnchor.bottom + 8, (detailViewport.height || 768) - 260))
-        }
+        var dialogWidth = Math.min(1100, Math.max(560, (detailViewport.width || 1024) - 64))
         detailDialog = h(
           'dialog',
           {
@@ -2749,10 +2769,11 @@ window.__ModuleLoader__.load({
             },
             style: {
               position: 'fixed',
-              left: dialogLeft + 'px',
-              top: dialogTop + 'px',
+              left: '50%',
+              top: '50%',
+              transform: 'translate(-50%, -50%)',
               width: dialogWidth + 'px',
-              maxHeight: '82vh',
+              maxHeight: '86vh',
               overflow: 'auto',
               margin: 0,
               right: 'auto',
@@ -6487,19 +6508,19 @@ window.__ModuleLoader__.load({
       '.gitbar-side-menu-label{flex:1 1 auto}',
       '.gitbar-local-page{display:flex;flex-direction:column;gap:10px;height:100%;max-height:100%;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;padding:18px clamp(16px,2.5vw,40px) 40px;overscroll-behavior:contain}',
       '.gitbar-local-detail{display:flex;flex-direction:column;gap:10px}',
-      '.gitbar-local-detail-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+      '.gitbar-local-detail-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
+      '.gitbar-local-detail-dialog{padding:14px 16px 18px}',
       '.gitbar-local-detail-title{font-size:15px;font-weight:650;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-local-detail-path{font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.gitbar-local-detail-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(220px,260px);gap:10px;align-items:start}',
+      '.gitbar-local-detail-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,360px);gap:10px;align-items:start}',
+      '.gitbar-local-panel-changes{grid-column:1;grid-row:1}',
+      '.gitbar-local-panel-commits{grid-column:1;grid-row:2}',
+      '.gitbar-local-panel-side{grid-column:2;grid-row:1 / span 2}',
       '.gitbar-local-detail-stack{display:flex;flex-direction:column;gap:10px}',
       '.gitbar-local-graph{min-width:0}',
-      '.gitbar-local-graph-row{display:flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;padding:2px 0}',
-      '.gitbar-local-graph-lane{flex:0 0 auto;width:8px;height:8px;border-radius:50%;opacity:.9}',
-      '.gitbar-local-graph-refs{display:inline-flex;gap:3px;flex:0 0 auto}',
-      '.gitbar-local-graph-ref{font-size:9.5px;line-height:14px;padding:0 4px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-brand-primary)}',
-      '.gitbar-local-graph-subject{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '@media (max-width: 1200px){.gitbar-local-detail-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}',
-      '@media (max-width: 900px){.gitbar-local-detail-grid{grid-template-columns:minmax(0,1fr)}}',
+      '.gitbar-local-graph .gitbar-graph{display:flex;flex-direction:column;min-height:0}',
+      '.gitbar-local-graph-body{max-height:340px;overflow:auto;border-top:1px solid var(--dsw-alias-border-l1)}',
+      '@media (max-width: 980px){.gitbar-local-detail-grid{grid-template-columns:minmax(0,1fr)}.gitbar-local-panel-changes,.gitbar-local-panel-commits,.gitbar-local-panel-side{grid-column:1;grid-row:auto}}',
       '.gitbar-local-panel{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);min-width:0}',
       '.gitbar-local-panel-title{font-size:11px;font-weight:600;color:var(--dsw-alias-label-secondary);text-transform:uppercase;letter-spacing:.03em}',
       '.gitbar-local-file{display:flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;padding:2px 0}',
