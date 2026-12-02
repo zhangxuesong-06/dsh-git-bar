@@ -3678,41 +3678,46 @@ window.__ModuleLoader__.load({
                   h('div', { className: 'gitbar-local-tag-list' }, tagList.slice(0, 40).map(function (tag, tagIndex) {
                     var tagName = toText(tag && tag.name)
                     return h(
-                      'button',
-                      {
-                        type: 'button',
-                        className: 'gitbar-local-tag gitbar-local-tag-button',
-                        key: 'tag-' + tagIndex + '-' + tagName,
-                        title: (toText(tag && tag.hash) ? toText(tag.hash) + ' · ' : '') + t('localGitCheckoutTagHint'),
-                        disabled: checkoutPending === tagName,
-                        onClick: function () {
-                          if (checkoutPending !== tagName) setTagConfirm(tagName)
-                        }
-                      },
-                      checkoutPending === tagName ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : tagName
-                    )
-                  })),
-                  tagConfirm
-                    ? h(
                       'div',
-                      { className: 'gitbar-local-tag-confirm', key: 'tag-confirm' },
-                      h('span', { className: 'gitbar-local-tag-confirm-text' }, toText(t('localGitCheckoutTagConfirm')).replace('{tag}', tagConfirm)),
+                      { className: 'gitbar-local-tag-item', key: 'tag-' + tagIndex + '-' + tagName },
                       h(
                         'button',
                         {
                           type: 'button',
-                          className: 'gitbar-btn gitbar-github-btn',
+                          className: 'gitbar-local-tag gitbar-local-tag-button',
+                          title: (toText(tag && tag.hash) ? toText(tag.hash) + ' · ' : '') + t('localGitCheckoutTagHint'),
+                          disabled: checkoutPending === tagName,
                           onClick: function () {
-                            var name = tagConfirm
-                            setTagConfirm('')
-                            checkoutBranch(name)
+                            if (checkoutPending !== tagName) setTagConfirm(tagConfirm === tagName ? '' : tagName)
                           }
                         },
-                        t('localGitConfirm')
+                        checkoutPending === tagName ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : tagName
                       ),
-                      h('button', { type: 'button', className: 'gitbar-btn', onClick: function () { setTagConfirm('') } }, t('localGitCancel'))
+                      tagConfirm === tagName
+                        ? h(
+                          'div',
+                          { className: 'gitbar-local-tag-confirm' },
+                          h(
+                            'button',
+                            {
+                              type: 'button',
+                              className: 'gitbar-btn gitbar-github-btn gitbar-local-tag-confirm-btn',
+                              onClick: function () {
+                                setTagConfirm('')
+                                checkoutBranch(tagName)
+                              }
+                            },
+                            t('localGitConfirm')
+                          ),
+                          h(
+                            'button',
+                            { type: 'button', className: 'gitbar-btn gitbar-local-tag-confirm-btn', onClick: function () { setTagConfirm('') } },
+                            t('localGitCancel')
+                          )
+                        )
+                        : null
                     )
-                    : null
+                  }))
                 )
                 : null,
               h('div', { className: 'gitbar-local-panel-title', style: { marginTop: '8px' } }, t('localGitRepoInfo')),
@@ -3821,6 +3826,7 @@ window.__ModuleLoader__.load({
               height: '82vh',
               maxHeight: '82vh',
               overflow: 'hidden',
+              display: fileBrowser ? 'none' : 'flex',
               margin: 0,
               right: 'auto',
               bottom: 'auto',
@@ -5499,7 +5505,7 @@ window.__ModuleLoader__.load({
                 height: 'auto',
                 overflow: 'visible',
                 boxSizing: 'border-box',
-                display: 'flex',
+                display: fileBrowser ? 'none' : 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 zIndex: 2147483647
@@ -7906,7 +7912,10 @@ window.__ModuleLoader__.load({
       '.gitbar-btn-copied{color:var(--dsw-alias-state-success-primary);border-color:color-mix(in srgb, var(--dsw-alias-state-success-primary) 40%, transparent)}',
       '.gitbar-local-tag-list{display:flex;flex-wrap:wrap;gap:4px}',
       '.gitbar-local-tag-button{cursor:pointer;background:transparent}',
-      '.gitbar-local-tag-confirm{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;padding:5px 6px;border-radius:6px;background:var(--dsw-alias-bg-layer-2);font-size:10px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-local-tag-item{display:flex;flex-direction:column;align-items:flex-start;gap:3px}',
+      '.gitbar-local-tag-confirm{display:flex;gap:4px;margin:0 0 3px;padding:0;background:transparent}',
+      '.gitbar-local-tag-confirm-btn{padding:1px 6px;font-size:9.5px;line-height:16px}',
+      '.gitbar-local-tag-confirm-text{display:none}',
       '.gitbar-local-tag-confirm-text{flex:1 1 auto;min-width:0}',
       '.gitbar-local-tag-button:hover{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary)}',
       '.gitbar-local-tag{font-size:9.5px;line-height:16px;padding:0 5px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
@@ -7990,12 +7999,14 @@ window.__ModuleLoader__.load({
       '.gitbar-code-line{display:flex;gap:8px;padding:0 12px;white-space:pre}',
       '.gitbar-code-line:hover{background:var(--dsw-alias-bg-layer-2)}',
       '.gitbar-code-no{flex:0 0 auto;width:34px;text-align:right;color:var(--dsw-alias-label-tertiary);user-select:none}',
-      '.gitbar-code-text{flex:1 1 auto;min-width:0;white-space:pre}',
-      '.gitbar-code-keyword{color:var(--dsw-alias-state-warning-primary);font-weight:600}',
-      '.gitbar-code-string{color:var(--dsw-alias-state-success-primary)}',
-      '.gitbar-code-comment{color:var(--dsw-alias-label-tertiary);font-style:italic}',
-      '.gitbar-code-number{color:var(--dsw-alias-brand-primary)}',
+      '.gitbar-code-text{flex:1 1 auto;min-width:0;white-space:pre;color:rgb(212,212,212)}',
+      '.gitbar-code-keyword{color:rgb(86,156,214);font-weight:600}',
+      '.gitbar-code-string{color:rgb(206,145,120)}',
+      '.gitbar-code-comment{color:rgb(106,153,85);font-style:italic}',
+      '.gitbar-code-number{color:rgb(181,206,168)}',
       '.gitbar-filebrowser-dialog{background:var(--dsw-alias-bg-layer-1)}',
+      '.gitbar-repo-card{background:var(--dsw-alias-bg-layer-1)}',
+      '.gitbar-local-detail-dialog{background:var(--dsw-alias-bg-layer-1)}',
       '.gitbar-filebrowser-preview-body{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}',
       '.gitbar-filebrowser-code{background:var(--dsw-alias-bg-layer-1)}',
       '.gitbar-filebrowser-markdown{flex:1 1 auto;min-height:0;overflow:auto;padding:16px 22px;font-size:12.5px;line-height:1.7;color:var(--dsw-alias-label-primary)}',

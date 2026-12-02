@@ -3085,7 +3085,8 @@ async function openLocalTerminal(rawPath) {
     if (process.platform === 'win32') {
       // `start` needs an explicit empty title (`""`), otherwise the first token
       // is treated as the program name and Windows reports "cannot find dsh-git-bar".
-      const child = spawn('cmd.exe', ['/c', 'start', '""', 'cmd.exe', '/k', `cd /d ${target}`], {
+      // Give the console a stable title instead of a stray backslash.
+      const child = spawn('cmd.exe', ['/c', 'start', '""', 'cmd.exe', '/k', `title dsh-git-bar && cd /d ${target}`], {
         detached: true,
         stdio: 'ignore',
         windowsHide: false,
