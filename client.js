@@ -344,6 +344,12 @@ window.__ModuleLoader__.load({
       tagsLabel: '标签',
       switchFailed: '切换失败',
       switchRef: '切换分支或标签',
+      fileStatusModified: '已修改',
+      fileStatusAdded: '新增',
+      fileStatusDeleted: '删除',
+      fileStatusRenamed: '重命名',
+      fileStatusUntracked: '未跟踪',
+      fileStatusConflict: '冲突',
       githubPanelLabel: 'GitHub',
       githubPanelSubtitle: '登录状态与权限',
       githubPanelSignedOutHint: '用浏览器登录后可提交与推送',
@@ -802,6 +808,12 @@ window.__ModuleLoader__.load({
       tagsLabel: 'Tag',
       switchFailed: 'Switch failed',
       switchRef: 'Switch branch or tag',
+      fileStatusModified: 'Modified',
+      fileStatusAdded: 'Added',
+      fileStatusDeleted: 'Deleted',
+      fileStatusRenamed: 'Renamed',
+      fileStatusUntracked: 'Untracked',
+      fileStatusConflict: 'Conflict',
       githubPanelLabel: 'GitHub',
       githubPanelSubtitle: 'sign-in and scopes',
       githubPanelSignedOutHint: 'Sign in to commit and push',
@@ -2230,6 +2242,17 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function fileStatusLabel(status, t) {
+      var code = toText(status)
+      if (code === 'M') return t('fileStatusModified')
+      if (code === 'A') return t('fileStatusAdded')
+      if (code === 'D') return t('fileStatusDeleted')
+      if (code === 'R') return t('fileStatusRenamed')
+      if (code === 'U') return t('fileStatusUntracked')
+      if (code === '!') return t('fileStatusConflict')
+      return code
+    }
+
     function RepoFileBrowser(props) {
       var t = props.t || translate
       var kind = toText(props.kind) === 'local' ? 'local' : 'github'
@@ -2505,7 +2528,7 @@ window.__ModuleLoader__.load({
               },
               h('span', { className: 'gitbar-filebrowser-icon', 'aria-hidden': 'true' }, isDir ? '📁' : '📄'),
               h('span', { className: 'gitbar-filebrowser-name' }, toText(entry && entry.name) || entryPath),
-              statusText ? h('span', { className: 'gitbar-filebrowser-status gitbar-filebrowser-status-' + (statusText === '!' ? 'conflict' : statusText.toLowerCase()), title: statusText }, statusText) : null,
+              statusText ? h('span', { className: 'gitbar-filebrowser-status gitbar-filebrowser-status-' + (statusText === '!' ? 'conflict' : statusText.toLowerCase()), title: fileStatusLabel(statusText, t) }, statusText) : null,
               sizeText ? h('span', { className: 'gitbar-filebrowser-size' }, sizeText) : null
             )
           })
@@ -7431,6 +7454,8 @@ window.__ModuleLoader__.load({
       '@keyframes gitbar-panel-out{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(-4px) scale(.98)}}',
       '.gitbar-panelhead{display:flex;align-items:center;gap:6px;flex:0 0 auto;padding:7px 8px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
       '.gitbar-headglyph{display:inline-flex;flex:0 0 auto;align-items:center;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-headglyph.gitbar-graph-open{border:none;background:transparent;padding:0;cursor:pointer}',
+      '.gitbar-headglyph.gitbar-graph-open:hover{color:var(--dsw-alias-brand-primary)}',
       '.gitbar-branchbtn{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%;padding:1px 4px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-weight:600;font-size:12.5px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease}',
       '.gitbar-branchbtn:hover{background:var(--dsw-alias-bg-layer-2)}',
       '.gitbar-branchbtn:active{transform:scale(.99)}',
@@ -7945,7 +7970,7 @@ window.__ModuleLoader__.load({
       '.gitbar-local-tag-confirm-text{display:none}',
       '.gitbar-local-tag-confirm-text{flex:1 1 auto;min-width:0}',
       '.gitbar-local-tag-button:hover{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary)}',
-      '.gitbar-local-tag{font-size:9.5px;line-height:16px;padding:0 5px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-local-tag{font-size:9.5px;line-height:20px;padding:0 7px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-local-panel{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);min-width:0}',
       '.gitbar-local-panel-title{font-size:11px;font-weight:600;color:var(--dsw-alias-label-secondary);text-transform:uppercase;letter-spacing:.03em}',
       '.gitbar-local-file{display:flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;padding:2px 0}',
@@ -8055,20 +8080,20 @@ window.__ModuleLoader__.load({
       '.gitbar-graph-open{flex:0 0 auto;padding:0 3px}',
       '.gitbar-refctl{position:relative;display:inline-flex;min-width:0;max-width:180px}',
       '.gitbar-refmenu{position:absolute;top:calc(100% + 6px);left:0;z-index:2147483600;display:flex;gap:10px;padding:8px;min-width:300px;max-width:min(460px,calc(100vw - 48px));max-height:300px;overflow:hidden;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l2);border-radius:10px;box-shadow:0 10px 24px color-mix(in srgb, var(--dsw-alias-label-primary) 18%, transparent)}',
-      '.gitbar-refmenu-col{display:flex;flex-direction:column;gap:2px;min-width:130px;max-height:284px;overflow:auto;flex:1 1 0}',
+      '.gitbar-refmenu-col{display:flex;flex-direction:column;gap:3px;min-width:130px;max-height:284px;overflow:auto;flex:1 1 0}',
       '.gitbar-refmenu-title{font-size:10px;font-weight:600;color:var(--dsw-alias-label-secondary);padding:2px 6px 4px}',
-      '.gitbar-refmenu-item{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;padding:3px 6px;border:none;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-refmenu-item{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;padding:6px 8px;min-height:26px;border:none;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;line-height:1.5;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-refmenu-item:hover{background:var(--dsw-alias-bg-layer-2)}',
       '.gitbar-refmenu-item-current{color:var(--dsw-alias-brand-primary);font-weight:600}',
       '.gitbar-refmenu-now{margin-left:auto;font-size:9.5px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-refmenu-empty{padding:4px 6px;font-size:11px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-filebrowser-status{flex:0 0 auto;width:14px;text-align:center;font-size:9.5px;font-weight:700;border-radius:3px}',
-      '.gitbar-filebrowser-status-m{color:var(--dsw-alias-state-warning-primary)}',
-      '.gitbar-filebrowser-status-a{color:var(--dsw-alias-state-success-primary)}',
-      '.gitbar-filebrowser-status-d{color:var(--dsw-alias-state-error-primary)}',
-      '.gitbar-filebrowser-status-r{color:var(--dsw-alias-brand-primary)}',
-      '.gitbar-filebrowser-status-u{color:var(--dsw-alias-state-success-primary);opacity:.85}',
-      '.gitbar-filebrowser-status-conflict{color:var(--dsw-alias-state-error-primary)}',
+      '.gitbar-filebrowser-status-m{color:rgb(229,192,123)}',
+      '.gitbar-filebrowser-status-a{color:rgb(137,209,133)}',
+      '.gitbar-filebrowser-status-d{color:rgb(240,113,120)}',
+      '.gitbar-filebrowser-status-r{color:rgb(86,156,214)}',
+      '.gitbar-filebrowser-status-u{color:rgb(137,209,133);opacity:.9}',
+      '.gitbar-filebrowser-status-conflict{color:rgb(240,113,120)}',
       '.gitbar-filebrowser-preview-dir{color:var(--dsw-alias-label-tertiary)}',
       '.gitbar-filebrowser-preview-name{color:var(--dsw-alias-label-primary);font-weight:600}',
       '.gitbar-filebrowser-hint{flex:0 0 auto;padding:6px 12px;border-top:1px solid var(--dsw-alias-border-l1);font-size:10px;color:var(--dsw-alias-label-secondary)}',
@@ -14558,14 +14583,8 @@ window.__ModuleLoader__.load({
       var branches = refs && Array.isArray(refs.branches) ? refs.branches : []
       var tags = refs && Array.isArray(refs.tags) ? refs.tags : []
       var currentName = refs && typeof refs.current === 'string' && refs.current !== '' ? refs.current : toText(props.label)
-      if (refs && refs.detached === true && tags.length > 0) {
-        var head = toText(props.head).slice(0, 12)
-        for (var tagIndex = 0; tagIndex < tags.length; tagIndex += 1) {
-          if (head && toText(tags[tagIndex].hash).indexOf(head) === 0) {
-            currentName = toText(tags[tagIndex].name)
-            break
-          }
-        }
+      if (refs && refs.detached === true && typeof refs.tag === 'string' && refs.tag !== '') {
+        currentName = refs.tag
       }
       var branchItems = branches.map(function (branch) {
         var name = toText(branch && branch.name)
@@ -14726,23 +14745,6 @@ window.__ModuleLoader__.load({
           headBits.push(h('span', { className: 'gitbar-upstream', key: 'upstream', title: toText(state.upstream) }, toText(state.upstream)))
         }
 
-        var graphButton = h(
-          'button',
-          {
-            type: 'button',
-            className: 'gitbar-btn gitbar-graph-open',
-            title: mode === 'graph' ? t('backToList') : t('openGraph'),
-            'aria-label': mode === 'graph' ? t('backToList') : t('openGraph'),
-            onClick: function () {
-              try {
-                if (typeof props.onOpenGraph === 'function') props.onOpenGraph()
-              } catch (error) {
-                /* ignore */
-              }
-            }
-          },
-          graphGlyph(13)
-        )
         var branchControl = h(RefSwitcher, {
           key: 'ref-switcher',
           t: t,
@@ -14757,8 +14759,23 @@ window.__ModuleLoader__.load({
         var headRow = h(
           'div',
           { className: 'gitbar-panelhead', key: 'head' },
-          h('span', { className: 'gitbar-headglyph', 'aria-hidden': 'true' }, branchGlyph(13)),
-          graphButton,
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-headglyph gitbar-graph-open',
+              title: mode === 'graph' ? t('backToList') : t('openGraph'),
+              'aria-label': mode === 'graph' ? t('backToList') : t('openGraph'),
+              onClick: function () {
+                try {
+                  if (typeof props.onOpenGraph === 'function') props.onOpenGraph()
+                } catch (error) {
+                  /* ignore */
+                }
+              }
+            },
+            graphGlyph(13)
+          ),
           branchControl,
           headBits.length > 0 ? h('span', { className: 'gitbar-headmeta' }, headBits) : null,
           h('span', { className: 'gitbar-spacer' }),

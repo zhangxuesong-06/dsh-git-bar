@@ -3839,11 +3839,13 @@ async function handle(ctx, req, res) {
         return
       }
       const [branchInfo, tags] = await Promise.all([collectBranches(root), collectTags(root)])
+      const exactTag = await git(root, ['describe', '--tags', '--exact-match', 'HEAD'], 8000)
       send(200, {
         ok: true,
         root,
         current: branchInfo.current,
         detached: branchInfo.detached,
+        tag: exactTag.failed ? '' : exactTag.out.trim(),
         branches: branchInfo.branches,
         tags,
       })
