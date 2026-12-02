@@ -330,6 +330,9 @@ window.__ModuleLoader__.load({
       localGitTerminalOpened: '已打开终端',
       localGitCheckout: '切换',
       localGitCheckoutTagHint: '点击切换到该标签（游离 HEAD）',
+      localGitCheckoutTagConfirm: '切换到标签「{tag}」？会进入游离 HEAD 状态。',
+      localGitConfirm: '确认切换',
+      localGitCancel: '取消',
       localGitCheckoutDone: '已切换分支',
       localGitActionFailed: '操作失败：{detail}',
       localGitFavorites: '收藏',
@@ -784,6 +787,9 @@ window.__ModuleLoader__.load({
       localGitTerminalOpened: 'Terminal opened',
       localGitCheckout: 'Checkout',
       localGitCheckoutTagHint: 'Checkout this tag (detached HEAD)',
+      localGitCheckoutTagConfirm: 'Switch to tag "{tag}"? This enters detached HEAD.',
+      localGitConfirm: 'Switch',
+      localGitCancel: 'Cancel',
       localGitCheckoutDone: 'Branch switched',
       localGitActionFailed: 'Action failed: {detail}',
       localGitFavorites: 'Favorites',
@@ -2177,29 +2183,31 @@ window.__ModuleLoader__.load({
 
     // Read-only repository file tree + text preview. Works for both a GitHub
     // repository (contents API through the Host) and a local checkout.
-    /** Markdown files render as Markdown; code gets line numbers + light syntax color. */
+    /** Markdown renders as Markdown; code gets line numbers and a VS Code-like token palette. */
     function renderFilePreviewBody(value, filePath) {
       var source = toText(value)
       var lower = toText(filePath).toLowerCase()
-      var isMarkdown = /\.(md|markdown|mdx)$/.test(lower)
-      if (isMarkdown) {
+      if (/\.(md|markdown|mdx)$/.test(lower)) {
         return h('div', { className: 'gitbar-filebrowser-markdown gitbar-md' }, renderMarkdownBlocks(source))
       }
-      var keyword = /\b(?:const|let|var|function|return|if|else|for|while|do|switch|case|break|continue|class|extends|new|this|import|from|export|default|async|await|try|catch|finally|throw|typeof|instanceof|true|false|null|undefined|def|self|None|True|False|and|or|not|in|is|with|as|pass|raise|lambda|public|private|protected|static|final|void|int|long|float|double|string|boolean|interface|type|enum|struct|impl|fn|pub|use|mod|match|mut|package|func|defer|go|select|chan|map|range|var)\b/g
-      function lineNodes(line) {
+      var keywords = {}
+      ;('const let var function return if else for while do switch case break continue class extends new this import from export default async await try catch finally throw typeof instanceof true false null undefined def self None True False and or not in is with as pass raise lambda public private protected static final void int long float double string boolean interface type enum struct impl fn pub use mod match mut package func defer go select chan map range').split(' ').forEach(function (word) {
+        keywords[word] = true
+      })
+      function tokenizeLine(line) {
         var nodes = []
-        var pattern = /(\/\/.*$|#(?![0-9a-fA-F]{3,8}\b).*$|\/\*.*?\*\/|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\x60(?:[^\x60\\]|\\.)*\x60|\b(?:const|let|var|function|return|if|else|for|while|do|switch|case|break|continue|class|extends|new|this|import|from|export|default|async|await|try|catch|finally|throw|typeof|instanceof|true|false|null|undefined|def|self|None|True|False|and|or|not|in|is|with|as|pass|raise|lambda|public|private|protected|static|final|void|int|long|float|double|string|boolean|interface|type|enum|struct|impl|fn|pub|use|mod|match|mut|package|func|defer|go|select|chan|map|range)\b)/g
+        var pattern = /(\/\/[^\n]*|#[^\n]*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\x60(?:[^\x60\\]|\\.)*\x60|\b\d+(?:\.\d+)?\b|\b[A-Za-z_$][A-Za-z0-9_$]*\b)/g
         var last = 0
         var match
         while ((match = pattern.exec(line)) !== null) {
           if (match.index > last) nodes.push(line.slice(last, match.index))
           var token = match[0]
-          var className = 'gitbar-code-token'
-          if (token.indexOf('//') === 0 || (token.charAt(0) === '#' && token.length > 1)) className += ' gitbar-code-comment'
-          else if (token.indexOf('/*') === 0) className += ' gitbar-code-comment'
-          else if (token.charAt(0) === '"' || token.charAt(0) === "'" || token.charAt(0) === '\x60') className += ' gitbar-code-string'
-          else className += ' gitbar-code-keyword'
-          nodes.push(h('span', { className: className, key: 'tk-' + match.index }, token))
+          var kind = ''
+          if (token.indexOf('//') === 0 || token.charAt(0) === '#') kind = ' gitbar-code-comment'
+          else if (token.charAt(0) === '"' || token.charAt(0) === "'" || token.charAt(0) === '\x60') kind = ' gitbar-code-string'
+          else if (/^\d/.test(token)) kind = ' gitbar-code-number'
+          else if (keywords[token] === true) kind = ' gitbar-code-keyword'
+          nodes.push(h('span', { className: 'gitbar-code-token' + kind, key: 'tk-' + match.index }, token))
           last = match.index + token.length
         }
         if (last < line.length) nodes.push(line.slice(last))
@@ -2214,7 +2222,7 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'gitbar-code-line', key: 'line-' + index },
             h('span', { className: 'gitbar-code-no', 'aria-hidden': 'true' }, String(index + 1)),
-            h('span', { className: 'gitbar-code-text' }, lineNodes(line))
+            h('span', { className: 'gitbar-code-text' }, tokenizeLine(line))
           )
         })
       )
@@ -2627,6 +2635,9 @@ window.__ModuleLoader__.load({
       var detailNoticeHook = useState('')
       var detailNotice = detailNoticeHook[0]
       var setDetailNotice = detailNoticeHook[1]
+      var tagConfirmHook = useState('')
+      var tagConfirm = tagConfirmHook[0]
+      var setTagConfirm = tagConfirmHook[1]
       var detailNoticeTimer = useRef(null)
       var openingHook = useState('')
       var openingPath = openingHook[0]
@@ -3142,6 +3153,7 @@ window.__ModuleLoader__.load({
       }
 
       function closeRepoDetail() {
+        setTagConfirm('')
         try {
           if (detailAbort.current) detailAbort.current()
         } catch (error) {
@@ -3674,12 +3686,33 @@ window.__ModuleLoader__.load({
                         title: (toText(tag && tag.hash) ? toText(tag.hash) + ' · ' : '') + t('localGitCheckoutTagHint'),
                         disabled: checkoutPending === tagName,
                         onClick: function () {
-                          if (checkoutPending !== tagName) checkoutBranch(tagName)
+                          if (checkoutPending !== tagName) setTagConfirm(tagName)
                         }
                       },
                       checkoutPending === tagName ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : tagName
                     )
-                  }))
+                  })),
+                  tagConfirm
+                    ? h(
+                      'div',
+                      { className: 'gitbar-local-tag-confirm', key: 'tag-confirm' },
+                      h('span', { className: 'gitbar-local-tag-confirm-text' }, toText(t('localGitCheckoutTagConfirm')).replace('{tag}', tagConfirm)),
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          className: 'gitbar-btn gitbar-github-btn',
+                          onClick: function () {
+                            var name = tagConfirm
+                            setTagConfirm('')
+                            checkoutBranch(name)
+                          }
+                        },
+                        t('localGitConfirm')
+                      ),
+                      h('button', { type: 'button', className: 'gitbar-btn', onClick: function () { setTagConfirm('') } }, t('localGitCancel'))
+                    )
+                    : null
                 )
                 : null,
               h('div', { className: 'gitbar-local-panel-title', style: { marginTop: '8px' } }, t('localGitRepoInfo')),
@@ -7873,6 +7906,8 @@ window.__ModuleLoader__.load({
       '.gitbar-btn-copied{color:var(--dsw-alias-state-success-primary);border-color:color-mix(in srgb, var(--dsw-alias-state-success-primary) 40%, transparent)}',
       '.gitbar-local-tag-list{display:flex;flex-wrap:wrap;gap:4px}',
       '.gitbar-local-tag-button{cursor:pointer;background:transparent}',
+      '.gitbar-local-tag-confirm{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;padding:5px 6px;border-radius:6px;background:var(--dsw-alias-bg-layer-2);font-size:10px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-local-tag-confirm-text{flex:1 1 auto;min-width:0}',
       '.gitbar-local-tag-button:hover{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary)}',
       '.gitbar-local-tag{font-size:9.5px;line-height:16px;padding:0 5px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-local-panel{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);min-width:0}',
@@ -7956,10 +7991,28 @@ window.__ModuleLoader__.load({
       '.gitbar-code-line:hover{background:var(--dsw-alias-bg-layer-2)}',
       '.gitbar-code-no{flex:0 0 auto;width:34px;text-align:right;color:var(--dsw-alias-label-tertiary);user-select:none}',
       '.gitbar-code-text{flex:1 1 auto;min-width:0;white-space:pre}',
-      '.gitbar-code-keyword{color:var(--dsw-alias-brand-primary)}',
-      '.gitbar-code-string{color:var(--dsw-alias-state-warning-primary)}',
+      '.gitbar-code-keyword{color:var(--dsw-alias-state-warning-primary);font-weight:600}',
+      '.gitbar-code-string{color:var(--dsw-alias-state-success-primary)}',
       '.gitbar-code-comment{color:var(--dsw-alias-label-tertiary);font-style:italic}',
-      '.gitbar-filebrowser-markdown{flex:1 1 auto;min-height:0;overflow:auto;padding:10px 16px}',
+      '.gitbar-code-number{color:var(--dsw-alias-brand-primary)}',
+      '.gitbar-filebrowser-dialog{background:var(--dsw-alias-bg-layer-1)}',
+      '.gitbar-filebrowser-preview-body{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}',
+      '.gitbar-filebrowser-code{background:var(--dsw-alias-bg-layer-1)}',
+      '.gitbar-filebrowser-markdown{flex:1 1 auto;min-height:0;overflow:auto;padding:16px 22px;font-size:12.5px;line-height:1.7;color:var(--dsw-alias-label-primary)}',
+      '.gitbar-filebrowser-markdown h1,.gitbar-filebrowser-markdown h2,.gitbar-filebrowser-markdown h3{margin:0.7em 0 0.35em;line-height:1.3}',
+      '.gitbar-filebrowser-markdown h1{font-size:20px;border-bottom:1px solid var(--dsw-alias-border-l1);padding-bottom:6px}',
+      '.gitbar-filebrowser-markdown h2{font-size:16px;border-bottom:1px solid var(--dsw-alias-border-l1);padding-bottom:4px}',
+      '.gitbar-filebrowser-markdown h3{font-size:14px}',
+      '.gitbar-filebrowser-markdown p{margin:0.5em 0}',
+      '.gitbar-filebrowser-markdown ul,.gitbar-filebrowser-markdown ol{padding-left:1.5em;margin:0.5em 0}',
+      '.gitbar-filebrowser-markdown li{margin:0.2em 0}',
+      '.gitbar-filebrowser-markdown code{padding:1px 4px;border-radius:3px;background:var(--dsw-alias-bg-layer-1);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}',
+      '.gitbar-filebrowser-markdown pre{padding:10px 12px;border-radius:8px;background:var(--dsw-alias-bg-layer-1);overflow:auto}',
+      '.gitbar-filebrowser-markdown pre code{padding:0;background:transparent}',
+      '.gitbar-filebrowser-markdown blockquote{margin:0.6em 0;padding:2px 10px;border-left:3px solid var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-filebrowser-markdown a{color:var(--dsw-alias-brand-primary)}',
+      '.gitbar-filebrowser-markdown table{border-collapse:collapse;margin:0.6em 0;font-size:11.5px}',
+      '.gitbar-filebrowser-markdown th,.gitbar-filebrowser-markdown td{border:1px solid var(--dsw-alias-border-l1);padding:3px 8px}',
 
       '.gitbar-filebrowser-hint{flex:0 0 auto;padding:6px 12px;border-top:1px solid var(--dsw-alias-border-l1);font-size:10px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-filebrowser-state{padding:12px;font-size:11.5px;color:var(--dsw-alias-label-secondary);display:flex;flex-direction:column;gap:8px;align-items:flex-start}',

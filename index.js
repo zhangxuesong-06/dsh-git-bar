@@ -3083,9 +3083,9 @@ async function openLocalTerminal(rawPath) {
   }
   try {
     if (process.platform === 'win32') {
-      // `start` opens a real console window; `windowsHide` must stay false or the
-      // child console is created hidden and the user sees nothing.
-      const child = spawn('cmd.exe', ['/c', 'start', 'dsh-git-bar', 'cmd.exe', '/k', `cd /d ${target}`], {
+      // `start` needs an explicit empty title (`""`), otherwise the first token
+      // is treated as the program name and Windows reports "cannot find dsh-git-bar".
+      const child = spawn('cmd.exe', ['/c', 'start', '""', 'cmd.exe', '/k', `cd /d ${target}`], {
         detached: true,
         stdio: 'ignore',
         windowsHide: false,
