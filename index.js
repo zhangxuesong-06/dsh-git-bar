@@ -1401,6 +1401,8 @@ function githubDefaultConfig() {
     uiMode: 'github',
     /** Extra roots the local repository scan walks. */
     localScanRoots: [],
+    /** Local repositories pinned to the top of the local panel (absolute paths). */
+    localFavorites: [],
   }
 }
 
@@ -1416,6 +1418,12 @@ function normaliseGithubConfig(raw) {
       .filter((value) => typeof value === 'string' && value.trim() !== '')
       .map((value) => value.trim())
       .slice(0, 12)
+  }
+  if (Array.isArray(raw.localFavorites)) {
+    config.localFavorites = raw.localFavorites
+      .filter((value) => typeof value === 'string' && value.trim() !== '')
+      .map((value) => value.trim())
+      .slice(0, 200)
   }
   return config
 }
@@ -2747,12 +2755,14 @@ function rememberLocalView(cache, key, value) {
 }
 
 /** One local checkout's git facts, for the local panel's detail view. */
-async function localRepoDetail(ctx, rawPath) {
+async function localRepoDetail(ctx, rawPath, options = {}) {
   const target = resolveLocalPath(rawPath)
   if (target === '') return { ok: false, reason: 'bad-path' }
   const cacheKey = process.platform === 'win32' ? target.toLowerCase() : target
-  const cached = cachedLocalView(localDetailCache, cacheKey)
-  if (cached) return cached
+  if (options.fresh !== true) {
+    const cached = cachedLocalView(localDetailCache, cacheKey)
+    if (cached) return cached
+  }
   const toplevel = await git(target, ['rev-parse', '--show-toplevel'], 8000)
   if (toplevel.failed) return { ok: false, reason: 'not-a-repository' }
   let root = target
@@ -2887,6 +2897,182 @@ function pickLocalFolder(timeoutMs = 180_000) {
   })
 }
 
+/** Resolve the top level of a local checkout, or an error reason. */
+async function localRepoRoot(rawPath) {
+  const target = resolveLocalPath(rawPath)
+  if (target === '') return { ok: false, reason: 'bad-path' }
+  const toplevel = await git(target, ['rev-parse', '--show-toplevel'], 8000)
+  if (toplevel.failed) return { ok: false, reason: 'not-a-repository' }
+  let root = target
+  try {
+    root = resolvePath(toplevel.out.trim() || target)
+  } catch {
+    root = toplevel.out.trim() || target
+  }
+  return { ok: true, root }
+}
+
+/** One directory of a GitHub repository, for the file browser. */
+async function githubTree(ctx, fullName, dir, ref) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = String(fullName ?? '').trim()
+  if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(name)) return { ok: false, reason: 'bad-repo' }
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const segments = String(dir ?? '').split('/').filter(Boolean)
+  const suffix = segments.length > 0 ? `/${segments.map((part) => encodeURIComponent(part)).join('/')}` : ''
+  const query = ref ? `?ref=${encodeURIComponent(ref)}` : ''
+  const result = await githubRequest(`/repos/${encoded}/contents${suffix}${query}`, { token: access.token })
+  if (!result.ok) return { ok: false, reason: result.reason ?? 'http-error', detail: result.detail ?? '' }
+  const list = Array.isArray(result.data) ? result.data : [result.data]
+  const entries = list
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => ({
+      name: asText(item.name),
+      path: asText(item.path),
+      type: item.type === 'dir' ? 'dir' : 'file',
+      size: Number(item.size) || 0,
+    }))
+    .filter((item) => item.name !== '')
+    .sort((left, right) => (left.type === right.type ? left.name.localeCompare(right.name) : left.type === 'dir' ? -1 : 1))
+  return { ok: true, repo: name, path: segments.join('/'), entries }
+}
+
+/** One text file of a GitHub repository (README/代码预览). */
+async function githubFile(ctx, fullName, filePath, ref) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = String(fullName ?? '').trim()
+  if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(name)) return { ok: false, reason: 'bad-repo' }
+  const relative = String(filePath ?? '').split('/').filter(Boolean)
+  if (relative.length === 0) return { ok: false, reason: 'bad-path' }
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const query = ref ? `?ref=${encodeURIComponent(ref)}` : ''
+  const result = await githubRequest(`/repos/${encoded}/contents/${relative.map((part) => encodeURIComponent(part)).join('/')}${query}`, { token: access.token })
+  if (!result.ok) return { ok: false, reason: result.reason ?? 'http-error', detail: result.detail ?? '' }
+  const data = result.data && typeof result.data === 'object' ? result.data : {}
+  if (data.type !== 'file') return { ok: false, reason: 'not-a-file' }
+  let text = ''
+  try {
+    if (data.encoding === 'base64' && typeof data.content === 'string') {
+      text = Buffer.from(data.content.replace(/\n/g, ''), 'base64').toString('utf8')
+    } else if (typeof data.content === 'string') {
+      text = data.content
+    }
+  } catch {
+    text = ''
+  }
+  const binary = text.includes('\u0000')
+  return {
+    ok: true,
+    path: asText(data.path),
+    name: asText(data.name),
+    size: Number(data.size) || 0,
+    binary,
+    text: binary ? '' : text.slice(0, 300_000),
+    truncated: !binary && text.length > 300_000,
+  }
+}
+
+/** One directory of a local checkout. */
+async function localTree(rawPath, dir) {
+  const info = await localRepoRoot(rawPath)
+  if (!info.ok) return info
+  const root = info.root
+  const relative = String(dir ?? '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
+  let target = root
+  if (relative !== '') {
+    const safe = relativePath(relative, root)
+    if (safe === null) return { ok: false, reason: 'bad-path' }
+    target = join(root, safe)
+  }
+  let entriesRaw
+  try {
+    entriesRaw = await readdir(target, { withFileTypes: true })
+  } catch {
+    return { ok: false, reason: 'missing' }
+  }
+  const entries = entriesRaw
+    .filter((entry) => entry.name !== '.git')
+    .map((entry) => ({ name: entry.name, path: relative === '' ? entry.name : `${relative}/${entry.name}`, type: entry.isDirectory() ? 'dir' : 'file', size: 0 }))
+    .sort((left, right) => (left.type === right.type ? left.name.localeCompare(right.name) : left.type === 'dir' ? -1 : 1))
+  return { ok: true, path: relative, entries }
+}
+
+/** One text file of a local checkout. */
+async function localFile(rawPath, filePath) {
+  const info = await localRepoRoot(rawPath)
+  if (!info.ok) return info
+  const root = info.root
+  const relative = String(filePath ?? '').replace(/\\/g, '/')
+  const safe = relativePath(relative, root)
+  if (safe === null) return { ok: false, reason: 'bad-path' }
+  let buffer
+  try {
+    buffer = await readFile(join(root, safe))
+  } catch {
+    return { ok: false, reason: 'missing' }
+  }
+  if (buffer.length > 600_000) return { ok: false, reason: 'too-large', size: buffer.length }
+  const binary = buffer.includes(0)
+  const text = binary ? '' : buffer.toString('utf8')
+  return { ok: true, path: relative, binary, size: buffer.length, text: text.slice(0, 300_000), truncated: text.length > 300_000 }
+}
+
+/** Pull / fetch / checkout inside a local repository. */
+async function localGitAction(rawPath, action, branch) {
+  const info = await localRepoRoot(rawPath)
+  if (!info.ok) return info
+  const root = info.root
+  const kind = String(action ?? '').trim()
+  if (kind !== 'fetch' && kind !== 'pull' && kind !== 'checkout') return { ok: false, reason: 'unknown-action' }
+  let result
+  if (kind === 'fetch') result = await git(root, ['fetch', '--all', '--prune'], 120_000)
+  else if (kind === 'pull') result = await git(root, ['pull', '--ff-only'], 120_000)
+  else {
+    const name = String(branch ?? '').trim()
+    if (!/^[A-Za-z0-9._\/-]{1,100}$/.test(name) || name.startsWith('-')) return { ok: false, reason: 'bad-branch' }
+    const exists = await git(root, ['show-ref', '--verify', '--quiet', `refs/heads/${name}`], 8000)
+    if (exists.failed) return { ok: false, reason: 'no-branch' }
+    result = await git(root, ['checkout', name], 60_000)
+  }
+  return {
+    ok: !result.failed,
+    action: kind,
+    out: clipText(result.out.trim()),
+    err: clipText(result.err.trim()),
+    detail: result.failed ? clipText(result.err.trim() || result.out.trim()) : '',
+  }
+}
+
+/** Open a terminal window rooted at a local repository. */
+async function openLocalTerminal(rawPath) {
+  const target = resolveLocalPath(rawPath)
+  if (target === '') return { ok: false, reason: 'bad-path' }
+  try {
+    const info = await stat(target)
+    if (!info.isDirectory()) return { ok: false, reason: 'not-a-directory' }
+  } catch {
+    return { ok: false, reason: 'missing' }
+  }
+  try {
+    if (process.platform === 'win32') {
+      const quoted = target.replace(/'/g, "''")
+      const child = spawn('powershell.exe', ['-NoExit', '-Command', `Set-Location -LiteralPath '${quoted}'`], { detached: true, stdio: 'ignore' })
+      if (child && typeof child.unref === 'function') child.unref()
+    } else if (process.platform === 'darwin') {
+      const child = spawn('open', ['-a', 'Terminal', target], { detached: true, stdio: 'ignore' })
+      if (child && typeof child.unref === 'function') child.unref()
+    } else {
+      const child = spawn('x-terminal-emulator', [], { cwd: target, detached: true, stdio: 'ignore' })
+      if (child && typeof child.unref === 'function') child.unref()
+    }
+    return { ok: true, opened: 'terminal', path: target }
+  } catch (error) {
+    return { ok: false, reason: 'open-failed', detail: clipText(error && error.message ? error.message : error) }
+  }
+}
+
 /** Open a local folder in the OS file manager (Electron shell, then platform spawn). */
 async function openLocalFolder(rawPath) {
   // No path means "just open the file manager": start at the user's home folder.
@@ -2930,7 +3116,7 @@ async function scanLocalRepositories(ctx, options = {}) {
   const maxDepth = Math.min(8, Math.max(1, Number(options.depth) || 4))
   const limit = Math.min(300, Math.max(1, Number(options.limit) || 200))
   const deadline = started + Math.min(25_000, Math.max(2000, Number(options.timeoutMs) || 12_000))
-  const queue = roots.map((root) => ({ path: root, depth: 0 }))
+  const queue = roots.map((root) => ({ path: root, depth: 0, root }))
   const repoPaths = []
   let visited = 0
   let truncated = false
@@ -2958,7 +3144,7 @@ async function scanLocalRepositories(ctx, options = {}) {
           const topName = top.out.trim().split(/[\\/]/).filter(Boolean).pop() ?? ''
           const hereName = current.path.split(/[\\/]/).filter(Boolean).pop() ?? ''
           if (topName.toLowerCase() === hereName.toLowerCase()) {
-            repoPaths.push(current.path)
+            repoPaths.push({ path: current.path, root: current.root })
             continue
           }
         }
@@ -2968,7 +3154,7 @@ async function scanLocalRepositories(ctx, options = {}) {
     for (const entry of entries) {
       if (!entry.isDirectory()) continue
       if (entry.name.startsWith('.') || LOCAL_SCAN_SKIP.has(entry.name)) continue
-      queue.push({ path: join(current.path, entry.name), depth: current.depth + 1 })
+      queue.push({ path: join(current.path, entry.name), depth: current.depth + 1, root: current.root })
     }
   }
   const repos = []
@@ -2980,9 +3166,11 @@ async function scanLocalRepositories(ctx, options = {}) {
       const index = cursor
       cursor += 1
       try {
-        repos[index] = await describeLocalRepo(repoPaths[index])
+        const record = await describeLocalRepo(repoPaths[index].path)
+        record.root = repoPaths[index].root
+        repos[index] = record
       } catch {
-        repos[index] = { path: repoPaths[index], name: repoPaths[index].split(/[\\/]/).filter(Boolean).pop() ?? repoPaths[index], branch: '', remote: '', commit: null, dirty: 0, exists: false }
+        repos[index] = { path: repoPaths[index].path, root: repoPaths[index].root, name: repoPaths[index].path.split(/[\\/]/).filter(Boolean).pop() ?? repoPaths[index].path, branch: '', remote: '', commit: null, dirty: 0, exists: false }
       }
     }
   }
@@ -3370,11 +3558,41 @@ async function handle(ctx, req, res) {
       }
       if (step === 'roots') {
         const config = await readGithubConfig()
-        send(200, { ok: true, roots: localScanRoots(config, []), config: { uiMode: config.uiMode, localScanRoots: config.localScanRoots } })
+        send(200, {
+          ok: true,
+          roots: localScanRoots(config, []),
+          config: { uiMode: config.uiMode, localScanRoots: config.localScanRoots, localFavorites: config.localFavorites },
+        })
+        return
+      }
+      if (step === 'tree') {
+        send(200, await localTree(url.searchParams.get('path') ?? '', url.searchParams.get('dir') ?? ''))
+        return
+      }
+      if (step === 'file') {
+        send(200, await localFile(url.searchParams.get('path') ?? '', url.searchParams.get('file') ?? ''))
+        return
+      }
+      if (step === 'git') {
+        if (req.method !== 'POST') {
+          send(405, { ok: false, reason: 'method-not-allowed' })
+          return
+        }
+        const payload = await readPayload(req)
+        send(200, await localGitAction(payload && payload.path, payload && payload.action, payload && payload.branch))
+        return
+      }
+      if (step === 'terminal') {
+        if (req.method !== 'POST') {
+          send(405, { ok: false, reason: 'method-not-allowed' })
+          return
+        }
+        const payload = await readPayload(req)
+        send(200, await openLocalTerminal(payload && typeof payload.path === 'string' ? payload.path : ''))
         return
       }
       if (step === 'state') {
-        send(200, await localRepoDetail(ctx, url.searchParams.get('path') ?? ''))
+        send(200, await localRepoDetail(ctx, url.searchParams.get('path') ?? '', { fresh: url.searchParams.get('fresh') === '1' }))
         return
       }
       if (step === 'graph') {
@@ -3411,7 +3629,7 @@ async function handle(ctx, req, res) {
         send(200, await githubStatus(ctx))
         return
       }
-      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log') {
+      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log') {
         send(405, { ok: false, reason: 'method-not-allowed' })
         return
       }
@@ -3489,6 +3707,14 @@ async function handle(ctx, req, res) {
       }
       if (step === 'repo') {
         send(200, await githubRepoDetail(ctx, url.searchParams.get('name') ?? ''))
+        return
+      }
+      if (step === 'tree') {
+        send(200, await githubTree(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('path') ?? '', url.searchParams.get('ref') ?? ''))
+        return
+      }
+      if (step === 'file') {
+        send(200, await githubFile(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('file') ?? '', url.searchParams.get('ref') ?? ''))
         return
       }
       if (step === 'clone/preview') {

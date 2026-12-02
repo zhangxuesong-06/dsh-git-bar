@@ -315,6 +315,25 @@ window.__ModuleLoader__.load({
       localGitRemotesTitle: '远端',
       localGitTagsTitle: '标签',
       localGitGraphEmpty: '没有可显示的提交',
+      githubBrowseFiles: '浏览文件',
+      fileBrowserTitle: '文件浏览',
+      fileBrowserEmpty: '没有可预览的文件',
+      fileBrowserBinary: '二进制文件，无法预览',
+      fileBrowserTruncated: '文件已截断，仅显示部分内容',
+      fileBrowserLoading: '正在加载…',
+      fileBrowserError: '读取文件失败',
+      localGitPull: '拉取',
+      localGitFetch: '抓取',
+      localGitTerminal: '终端',
+      localGitPulled: '已拉取',
+      localGitFetched: '已抓取',
+      localGitTerminalOpened: '已打开终端',
+      localGitCheckout: '切换',
+      localGitCheckoutDone: '已切换分支',
+      localGitActionFailed: '操作失败：{detail}',
+      localGitFavorites: '收藏',
+      localGitFavoriteAdd: '添加收藏',
+      localGitFavoriteRemove: '取消收藏',
       switchPanelGithub: 'GitHub',
       switchPanelLocal: '本地 Git',
       githubPanelLabel: 'GitHub',
@@ -746,6 +765,25 @@ window.__ModuleLoader__.load({
       localGitRemotesTitle: 'Remotes',
       localGitTagsTitle: 'Tags',
       localGitGraphEmpty: 'No commits to show',
+      githubBrowseFiles: 'Browse files',
+      fileBrowserTitle: 'Files',
+      fileBrowserEmpty: 'No files to preview',
+      fileBrowserBinary: 'Binary file — cannot preview',
+      fileBrowserTruncated: 'File truncated — showing partial content',
+      fileBrowserLoading: 'Loading…',
+      fileBrowserError: 'Could not read the file',
+      localGitPull: 'Pull',
+      localGitFetch: 'Fetch',
+      localGitTerminal: 'Terminal',
+      localGitPulled: 'Pulled',
+      localGitFetched: 'Fetched',
+      localGitTerminalOpened: 'Terminal opened',
+      localGitCheckout: 'Checkout',
+      localGitCheckoutDone: 'Branch switched',
+      localGitActionFailed: 'Action failed: {detail}',
+      localGitFavorites: 'Favorites',
+      localGitFavoriteAdd: 'Add to favorites',
+      localGitFavoriteRemove: 'Remove from favorites',
       switchPanelGithub: 'GitHub',
       switchPanelLocal: 'Local Git',
       githubPanelLabel: 'GitHub',
@@ -2129,6 +2167,375 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'gitbar-main-host' }, view, clonePanel)
     }
 
+    // Read-only repository file tree + text preview. Works for both a GitHub
+    // repository (contents API through the Host) and a local checkout.
+    function RepoFileBrowser(props) {
+      var t = props.t || translate
+      var kind = toText(props.kind) === 'local' ? 'local' : 'github'
+      var repo = toText(props.repo)
+      var refName = toText(props.refName)
+      var dialogRef = useRef(null)
+      var alive = useRef(true)
+      var treeAbort = useRef(null)
+      var fileAbort = useRef(null)
+      var dirHook = useState('')
+      var dir = dirHook[0]
+      var setDir = dirHook[1]
+      var entriesHook = useState([])
+      var entries = entriesHook[0]
+      var setEntries = entriesHook[1]
+      var treePendingHook = useState(false)
+      var treePending = treePendingHook[0]
+      var setTreePending = treePendingHook[1]
+      var treeErrorHook = useState('')
+      var treeError = treeErrorHook[0]
+      var setTreeError = treeErrorHook[1]
+      var selectedHook = useState('')
+      var selectedFile = selectedHook[0]
+      var setSelectedFile = selectedHook[1]
+      var filePendingHook = useState(false)
+      var filePending = filePendingHook[0]
+      var setFilePending = filePendingHook[1]
+      var fileErrorHook = useState('')
+      var fileError = fileErrorHook[0]
+      var setFileError = fileErrorHook[1]
+      var fileDataHook = useState(null)
+      var fileData = fileDataHook[0]
+      var setFileData = fileDataHook[1]
+
+      var repoLabel = repo
+      try {
+        if (kind === 'local') {
+          var repoParts = repo.replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean)
+          repoLabel = repoParts.length > 0 ? repoParts[repoParts.length - 1] : repo
+        }
+      } catch (error) {
+        repoLabel = repo
+      }
+
+      function abortTree() {
+        try {
+          if (treeAbort.current) treeAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        treeAbort.current = null
+      }
+
+      function abortFile() {
+        try {
+          if (fileAbort.current) fileAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        fileAbort.current = null
+      }
+
+      function loadTree(nextDir, done) {
+        var target = toText(nextDir)
+        abortTree()
+        setTreePending(true)
+        setTreeError('')
+        var url = kind === 'local'
+          ? withQuery(LOCAL_BASE + '/tree', [
+            { key: 'path', value: repo },
+            { key: 'dir', value: target }
+          ])
+          : withQuery(GITHUB_BASE + '/tree', [
+            { key: 'name', value: repo },
+            { key: 'path', value: target },
+            { key: 'ref', value: refName }
+          ])
+        treeAbort.current = requestJson(url, null, function (result) {
+          if (!alive.current) return
+          treeAbort.current = null
+          setTreePending(false)
+          if (result && result.ok === true && Array.isArray(result.entries)) {
+            setEntries(result.entries.slice())
+            setTreeError('')
+          } else {
+            setEntries([])
+            setTreeError(toText(result && result.reason) || 'network')
+          }
+          if (typeof done === 'function') done(result)
+        })
+      }
+
+      function openDir(nextDir) {
+        var target = toText(nextDir)
+        setDir(target)
+        setSelectedFile('')
+        setFileData(null)
+        setFileError('')
+        setFilePending(false)
+        abortFile()
+        loadTree(target)
+      }
+
+      function openFile(entry) {
+        var filePath = toText(entry && entry.path)
+        if (!filePath) return
+        abortFile()
+        setSelectedFile(filePath)
+        setFileData(null)
+        setFileError('')
+        setFilePending(true)
+        var url = kind === 'local'
+          ? withQuery(LOCAL_BASE + '/file', [
+            { key: 'path', value: repo },
+            { key: 'file', value: filePath }
+          ])
+          : withQuery(GITHUB_BASE + '/file', [
+            { key: 'name', value: repo },
+            { key: 'file', value: filePath },
+            { key: 'ref', value: refName }
+          ])
+        fileAbort.current = requestJson(url, null, function (result) {
+          if (!alive.current) return
+          fileAbort.current = null
+          setFilePending(false)
+          if (result && result.ok === true) {
+            setFileData(result)
+            setFileError('')
+          } else {
+            setFileData(null)
+            setFileError(toText(result && result.reason) || 'network')
+          }
+        })
+      }
+
+      function requestClose() {
+        try {
+          if (typeof props.onClose === 'function') props.onClose()
+        } catch (error) {
+          /* ignore */
+        }
+      }
+
+      useEffect(function () {
+        alive.current = true
+        var element = dialogRef.current
+        try {
+          if (element && typeof element.show === 'function' && element.open !== true) element.show()
+        } catch (error) {
+          /* an already-open dialog is fine */
+        }
+        loadTree('')
+        function onPointerDown(event) {
+          try {
+            if (!event || !event.target) return
+            if (element && typeof element.contains === 'function' && element.contains(event.target)) return
+          } catch (error) {
+            return
+          }
+          requestClose()
+        }
+        function onKeyDown(event) {
+          try {
+            if (!event || (event.key !== 'Escape' && event.key !== 'Esc')) return
+            if (typeof event.preventDefault === 'function') event.preventDefault()
+          } catch (error) {
+            return
+          }
+          requestClose()
+        }
+        try {
+          if (typeof document !== 'undefined' && document && typeof document.addEventListener === 'function') {
+            document.addEventListener('pointerdown', onPointerDown, true)
+            document.addEventListener('keydown', onKeyDown, true)
+          }
+        } catch (error) {
+          /* ignore */
+        }
+        return function () {
+          alive.current = false
+          abortTree()
+          abortFile()
+          try {
+            if (typeof document !== 'undefined' && document && typeof document.removeEventListener === 'function') {
+              document.removeEventListener('pointerdown', onPointerDown, true)
+              document.removeEventListener('keydown', onKeyDown, true)
+            }
+          } catch (error) {
+            /* ignore */
+          }
+          try {
+            if (element && typeof element.close === 'function' && element.open === true) element.close()
+          } catch (error) {
+            /* ignore */
+          }
+        }
+      }, [])
+
+      function formatFileSize(value) {
+        var bytes = toNumber(value)
+        if (bytes === null || bytes < 0) return ''
+        if (bytes < 1024) return String(Math.round(bytes)) + ' B'
+        if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
+        return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
+      }
+
+      var sortedEntries = entries.slice().sort(function (left, right) {
+        var leftDir = left && left.type === 'dir'
+        var rightDir = right && right.type === 'dir'
+        if (leftDir !== rightDir) return leftDir ? -1 : 1
+        var leftName = toText(left && left.name).toLowerCase()
+        var rightName = toText(right && right.name).toLowerCase()
+        return leftName < rightName ? -1 : leftName > rightName ? 1 : 0
+      })
+
+      var segments = dir ? dir.split('/').filter(Boolean) : []
+      var crumbs = [
+        h('button', {
+          type: 'button',
+          className: 'gitbar-filebrowser-crumb',
+          key: 'crumb-root',
+          title: repo,
+          onClick: function () {
+            openDir('')
+          }
+        }, repoLabel)
+      ]
+      segments.forEach(function (segment, index) {
+        crumbs.push(h('span', { className: 'gitbar-filebrowser-crumb-sep', key: 'sep-' + index, 'aria-hidden': 'true' }, '/'))
+        crumbs.push(h('button', {
+          type: 'button',
+          className: 'gitbar-filebrowser-crumb',
+          key: 'crumb-' + index + '-' + segment,
+          title: segments.slice(0, index + 1).join('/'),
+          onClick: function () {
+            openDir(segments.slice(0, index + 1).join('/'))
+          }
+        }, segment))
+      })
+
+      var treeBody = null
+      if (treePending) {
+        treeBody = h('div', { className: 'gitbar-filebrowser-state', key: 'tree-loading' }, t('fileBrowserLoading'))
+      } else if (treeError) {
+        treeBody = h(
+          'div',
+          { className: 'gitbar-filebrowser-state gitbar-filebrowser-error', key: 'tree-error', role: 'alert' },
+          h('span', null, t('fileBrowserError')),
+          h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', onClick: function () { loadTree(dir) } }, t('localGitRetry'))
+        )
+      } else if (entries.length === 0) {
+        treeBody = h('div', { className: 'gitbar-filebrowser-state', key: 'tree-empty' }, t('fileBrowserEmpty'))
+      } else {
+        treeBody = h(
+          'div',
+          { className: 'gitbar-filebrowser-list', key: 'tree-list' },
+          sortedEntries.map(function (entry, index) {
+            var entryPath = toText(entry && entry.path)
+            var isDir = entry && entry.type === 'dir'
+            var sizeText = isDir ? '' : formatFileSize(entry && entry.size)
+            return h(
+              'button',
+              {
+                type: 'button',
+                className: 'gitbar-filebrowser-row' + (isDir ? ' gitbar-filebrowser-row-dir' : '') + (selectedFile === entryPath ? ' gitbar-filebrowser-row-current' : ''),
+                key: 'entry-' + index + '-' + entryPath,
+                title: entryPath,
+                onClick: function () {
+                  if (isDir) openDir(entryPath)
+                  else openFile(entry)
+                }
+              },
+              h('span', { className: 'gitbar-filebrowser-icon', 'aria-hidden': 'true' }, isDir ? '📁' : '📄'),
+              h('span', { className: 'gitbar-filebrowser-name' }, toText(entry && entry.name) || entryPath),
+              sizeText ? h('span', { className: 'gitbar-filebrowser-size' }, sizeText) : null
+            )
+          })
+        )
+      }
+
+      var previewBody = null
+      if (!selectedFile) {
+        previewBody = h('div', { className: 'gitbar-filebrowser-state', key: 'preview-empty' }, t('fileBrowserEmpty'))
+      } else if (filePending) {
+        previewBody = h('div', { className: 'gitbar-filebrowser-state', key: 'preview-loading' }, t('fileBrowserLoading'))
+      } else if (fileError) {
+        previewBody = h(
+          'div',
+          { className: 'gitbar-filebrowser-state gitbar-filebrowser-error', key: 'preview-error', role: 'alert' },
+          h('span', null, t('fileBrowserError')),
+          h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', onClick: function () { openFile({ path: selectedFile }) } }, t('localGitRetry'))
+        )
+      } else if (fileData && fileData.binary === true) {
+        previewBody = h('div', { className: 'gitbar-filebrowser-state', key: 'preview-binary' }, t('fileBrowserBinary'))
+      } else if (fileData) {
+        previewBody = h(
+          'div',
+          { className: 'gitbar-filebrowser-preview-body', key: 'preview-text' },
+          h('pre', { className: 'gitbar-filebrowser-pre' }, toText(fileData.text)),
+          fileData.truncated === true ? h('div', { className: 'gitbar-filebrowser-hint' }, t('fileBrowserTruncated')) : null
+        )
+      } else {
+        previewBody = h('div', { className: 'gitbar-filebrowser-state', key: 'preview-none' }, t('fileBrowserEmpty'))
+      }
+
+      return h(
+        'dialog',
+        {
+          ref: dialogRef,
+          className: 'gitbar-panel gitbar-filebrowser-dialog',
+          'aria-label': t('fileBrowserTitle'),
+          onCancel: function (event) {
+            try {
+              if (event && typeof event.preventDefault === 'function') event.preventDefault()
+            } catch (error) {
+              /* ignore */
+            }
+            requestClose()
+          },
+          style: {
+            position: 'fixed',
+            left: '50%',
+            top: '50%',
+            transform: 'translate(-50%, -50%)',
+            width: 'min(1080px, calc(100vw - 48px))',
+            height: '80vh',
+            maxHeight: '80vh',
+            margin: 0,
+            right: 'auto',
+            bottom: 'auto',
+            padding: 0,
+            overflow: 'hidden',
+            zIndex: 2147483647
+          }
+        },
+        h('style', { key: 'gitbar-filebrowser-style' }, CSS),
+        h(
+          'div',
+          { className: 'gitbar-filebrowser' },
+          h(
+            'div',
+            { className: 'gitbar-filebrowser-head' },
+            h('span', { className: 'gitbar-filebrowser-title' }, t('fileBrowserTitle')),
+            h('span', { className: 'gitbar-filebrowser-repo', title: repo }, repoLabel),
+            h('span', { className: 'gitbar-spacer' }),
+            h('button', { type: 'button', className: 'gitbar-btn', title: t('close'), 'aria-label': t('close'), onClick: requestClose }, '×')
+          ),
+          h(
+            'div',
+            { className: 'gitbar-filebrowser-body' },
+            h(
+              'div',
+              { className: 'gitbar-filebrowser-tree' },
+              h('div', { className: 'gitbar-filebrowser-crumbs' }, crumbs),
+              treeBody
+            ),
+            h(
+              'div',
+              { className: 'gitbar-filebrowser-preview' },
+              h('div', { className: 'gitbar-filebrowser-preview-head', title: selectedFile }, selectedFile || t('fileBrowserTitle')),
+              previewBody
+            )
+          )
+        )
+      )
+    }
+
     // Local git repositories: scan roots, list repos, open them as workspaces.
     function LocalGitPage(props) {
       var t = props.t || translate
@@ -2191,6 +2598,24 @@ window.__ModuleLoader__.load({
       var detailAnchor = detailAnchorHook[0]
       var setDetailAnchor = detailAnchorHook[1]
       var detailDialogRef = useRef(null)
+      var favoritesHook = useState([])
+      var favorites = favoritesHook[0]
+      var setFavorites = favoritesHook[1]
+      var favoritePendingHook = useState('')
+      var favoritePending = favoritePendingHook[0]
+      var setFavoritePending = favoritePendingHook[1]
+      var actionPendingHook = useState('')
+      var actionPending = actionPendingHook[0]
+      var setActionPending = actionPendingHook[1]
+      var terminalPendingHook = useState(false)
+      var terminalPending = terminalPendingHook[0]
+      var setTerminalPending = terminalPendingHook[1]
+      var checkoutPendingHook = useState('')
+      var checkoutPending = checkoutPendingHook[0]
+      var setCheckoutPending = checkoutPendingHook[1]
+      var fileBrowserHook = useState(null)
+      var fileBrowser = fileBrowserHook[0]
+      var setFileBrowser = fileBrowserHook[1]
       var copiedBranchHook = useState('')
       var copiedBranch = copiedBranchHook[0]
       var setCopiedBranch = copiedBranchHook[1]
@@ -2200,6 +2625,10 @@ window.__ModuleLoader__.load({
       var scanAbort = useRef(null)
       var detailAbort = useRef(null)
       var graphAbort = useRef(null)
+      var configAbort = useRef(null)
+      var actionAbort = useRef(null)
+      var terminalAbort = useRef(null)
+      var checkoutAbort = useRef(null)
       var searchTimer = useRef(null)
       var noticeTimer = useRef(null)
 
@@ -2230,7 +2659,13 @@ window.__ModuleLoader__.load({
           function (result) {
             if (!alive.current) return
             rootsAbort.current = null
-            if (result && result.ok === true && Array.isArray(result.roots)) setRoots(result.roots)
+            if (result && result.ok === true) {
+              if (Array.isArray(result.roots)) setRoots(result.roots)
+              var rootsConfig = result.config && typeof result.config === 'object' ? result.config : null
+              if (rootsConfig && Array.isArray(rootsConfig.localFavorites)) {
+                setFavorites(rootsConfig.localFavorites.filter(function (value) { return toText(value) !== '' }))
+              }
+            }
             if (typeof done === 'function') done()
           }
         )
@@ -2282,23 +2717,59 @@ window.__ModuleLoader__.load({
         )
       }
 
-      function saveRoots(nextRoots, done) {
-        var payload = { uiMode: gitbarUiMode(), localScanRoots: Array.isArray(nextRoots) ? nextRoots : [] }
-        requestJson(
+      function saveConfig(nextRoots, nextFavorites, done) {
+        var payload = {
+          uiMode: gitbarUiMode(),
+          localScanRoots: Array.isArray(nextRoots) ? nextRoots : [],
+          localFavorites: Array.isArray(nextFavorites) ? nextFavorites : []
+        }
+        try {
+          if (configAbort.current) configAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        configAbort.current = requestJson(
           GITHUB_BASE + '/config',
           { method: 'POST', body: JSON.stringify(payload) },
           function (result) {
             if (!alive.current) return
+            configAbort.current = null
             if (result && result.ok === true) {
               var config = result.config && typeof result.config === 'object' ? result.config : null
               if (config && Array.isArray(config.localScanRoots)) setRoots(config.localScanRoots)
               else setRoots(payload.localScanRoots)
+              if (config && Array.isArray(config.localFavorites)) setFavorites(config.localFavorites)
+              else setFavorites(payload.localFavorites)
               if (typeof done === 'function') done(true, result)
               return
             }
             if (typeof done === 'function') done(false, result)
           }
         )
+      }
+
+      function saveRoots(nextRoots, done) {
+        saveConfig(nextRoots, favorites, done)
+      }
+
+      function toggleFavorite(path) {
+        var target = toText(path)
+        if (!target || favoritePending) return
+        var removing = favorites.indexOf(target) >= 0
+        var nextFavorites = favorites.filter(function (item) {
+          return toText(item) !== target
+        })
+        if (!removing) nextFavorites.push(target)
+        setFavorites(nextFavorites)
+        setFavoritePending(target)
+        saveConfig(roots, nextFavorites, function (ok) {
+          if (!alive.current) return
+          setFavoritePending('')
+          if (!ok) {
+            setFavorites(favorites)
+            showNotice(t('localGitError'))
+          }
+        })
       }
 
       function addRootValue(value) {
@@ -2409,7 +2880,7 @@ window.__ModuleLoader__.load({
         )
       }
 
-      function loadRepoDetail(path, done) {
+      function loadRepoDetail(path, fresh, done) {
         var target = toText(path)
         if (!target) return
         try {
@@ -2419,8 +2890,10 @@ window.__ModuleLoader__.load({
         }
         setDetailPending(true)
         setDetailError('')
+        var detailQuery = [{ key: 'path', value: target }]
+        if (fresh === true) detailQuery.push({ key: 'fresh', value: '1' })
         detailAbort.current = requestJson(
-          withQuery(LOCAL_BASE + '/state', [{ key: 'path', value: target }]),
+          withQuery(LOCAL_BASE + '/state', detailQuery),
           null,
           function (result) {
             if (!alive.current) return
@@ -2464,6 +2937,93 @@ window.__ModuleLoader__.load({
               setGraph(null)
               setGraphError(toText(result && result.reason) || 'network')
             }
+          }
+        )
+      }
+
+      function showActionFailure(result) {
+        var detail = toText(result && result.detail) || toText(result && result.err) || toText(result && result.reason) || 'error'
+        var template = toText(t('localGitActionFailed'))
+        showNotice(template.indexOf('{detail}') >= 0 ? template.replace('{detail}', detail) : template + '：' + detail)
+      }
+
+      function runRepoAction(action) {
+        var target = toText(detailPath)
+        var kind = action === 'fetch' ? 'fetch' : 'pull'
+        if (!target || actionPending) return
+        setActionPending(kind)
+        try {
+          if (actionAbort.current) actionAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        actionAbort.current = requestJson(
+          LOCAL_BASE + '/git',
+          { method: 'POST', body: JSON.stringify({ path: target, action: kind }) },
+          function (result) {
+            if (!alive.current) return
+            actionAbort.current = null
+            setActionPending('')
+            if (result && result.ok === true) {
+              showNotice(kind === 'pull' ? t('localGitPulled') : t('localGitFetched'))
+              loadRepoDetail(target, true)
+              loadRepoGraph(target)
+              return
+            }
+            showActionFailure(result)
+          }
+        )
+      }
+
+      function openRepoTerminal() {
+        var target = toText(detailPath)
+        if (!target || terminalPending) return
+        setTerminalPending(true)
+        try {
+          if (terminalAbort.current) terminalAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        terminalAbort.current = requestJson(
+          LOCAL_BASE + '/terminal',
+          { method: 'POST', body: JSON.stringify({ path: target }) },
+          function (result) {
+            if (!alive.current) return
+            terminalAbort.current = null
+            setTerminalPending(false)
+            if (result && result.ok === true) {
+              showNotice(t('localGitTerminalOpened'))
+              return
+            }
+            showActionFailure(result)
+          }
+        )
+      }
+
+      function checkoutBranch(branchName) {
+        var target = toText(detailPath)
+        var name = toText(branchName)
+        if (!target || !name || checkoutPending) return
+        setCheckoutPending(name)
+        try {
+          if (checkoutAbort.current) checkoutAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        checkoutAbort.current = requestJson(
+          LOCAL_BASE + '/git',
+          { method: 'POST', body: JSON.stringify({ path: target, action: 'checkout', branch: name }) },
+          function (result) {
+            if (!alive.current) return
+            checkoutAbort.current = null
+            setCheckoutPending('')
+            if (result && result.ok === true) {
+              showNotice(t('localGitCheckoutDone'))
+              loadRepoDetail(target, true)
+              loadRepoGraph(target)
+              return
+            }
+            showActionFailure(result)
           }
         )
       }
@@ -2524,6 +3084,27 @@ window.__ModuleLoader__.load({
           /* ignore */
         }
         graphAbort.current = null
+        try {
+          if (actionAbort.current) actionAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        actionAbort.current = null
+        try {
+          if (terminalAbort.current) terminalAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        terminalAbort.current = null
+        try {
+          if (checkoutAbort.current) checkoutAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        checkoutAbort.current = null
+        setActionPending('')
+        setTerminalPending(false)
+        setCheckoutPending('')
         setDetailPath('')
         setDetailAnchor(null)
         setDetail(null)
@@ -2576,6 +3157,30 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
           graphAbort.current = null
+          try {
+            if (configAbort.current) configAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          configAbort.current = null
+          try {
+            if (actionAbort.current) actionAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          actionAbort.current = null
+          try {
+            if (terminalAbort.current) terminalAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          terminalAbort.current = null
+          try {
+            if (checkoutAbort.current) checkoutAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          checkoutAbort.current = null
           try {
             if (searchTimer.current !== null) clearTimeout(searchTimer.current)
           } catch (error) {
@@ -2697,7 +3302,43 @@ window.__ModuleLoader__.load({
       } else if (filtered.length === 0) {
         rows.push(h('div', { className: 'gitbar-local-state', key: 'empty' }, t('localGitEmpty')))
       } else {
-        filtered.forEach(function (repo, index) {
+        var favoriteMap = Object.create(null)
+        favorites.forEach(function (favoritePath) {
+          favoriteMap[toText(favoritePath)] = true
+        })
+        var favoriteRepos = filtered.filter(function (repo) {
+          return favoriteMap[toText(repo && repo.path)] === true
+        })
+        var directoryRepos = filtered.filter(function (repo) {
+          return favoriteMap[toText(repo && repo.path)] !== true
+        })
+        var groups = []
+        if (favoriteRepos.length > 0) groups.push({ key: 'favorites', title: t('localGitFavorites'), repos: favoriteRepos })
+        var groupLookup = Object.create(null)
+        directoryRepos.forEach(function (repo) {
+          var rootValue = toText(repo && repo.root)
+          var groupKey = rootValue || '__other__'
+          if (!Object.prototype.hasOwnProperty.call(groupLookup, groupKey)) {
+            groupLookup[groupKey] = groups.length
+            var groupTitle = t('localGitTitle')
+            if (rootValue) {
+              var rootParts = rootValue.replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean)
+              groupTitle = rootParts.length > 0 ? rootParts[rootParts.length - 1] : rootValue
+            }
+            groups.push({ key: groupKey, title: groupTitle, repos: [] })
+          }
+          groups[groupLookup[groupKey]].repos.push(repo)
+        })
+        groups.forEach(function (group, groupIndex) {
+          rows.push(
+            h(
+              'div',
+              { className: 'gitbar-local-group', key: 'group-' + groupIndex + '-' + group.key },
+              h('span', { className: 'gitbar-local-group-title' }, group.title),
+              h('span', { className: 'gitbar-local-group-count' }, String(group.repos.length))
+            )
+          )
+          group.repos.forEach(function (repo, index) {
           var path = toText(repo && repo.path)
           var remote = toText(repo && repo.remote)
           var branch = toText(repo && repo.branch)
@@ -2711,7 +3352,7 @@ window.__ModuleLoader__.load({
               'div',
               {
                 className: 'gitbar-local-row',
-                key: 'local-' + index + '-' + path,
+                key: 'local-' + groupIndex + '-' + index + '-' + path,
                 role: 'button',
                 tabIndex: 0,
                 title: path,
@@ -2738,7 +3379,32 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { className: 'gitbar-local-main' },
-                h('div', { className: 'gitbar-local-name' }, toText(repo && repo.name) || path),
+                h(
+                  'div',
+                  { className: 'gitbar-local-name-row' },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'gitbar-local-fav' + (favorites.some(function (item) { return toText(item) === path }) ? ' gitbar-local-fav-on' : ''),
+                      title: favorites.some(function (item) { return toText(item) === path }) ? t('localGitFavoriteRemove') : t('localGitFavoriteAdd'),
+                      'aria-label': favorites.some(function (item) { return toText(item) === path }) ? t('localGitFavoriteRemove') : t('localGitFavoriteAdd'),
+                      'aria-pressed': favorites.some(function (item) { return toText(item) === path }) ? 'true' : 'false',
+                      disabled: favoritePending === path,
+                      onClick: function (event) {
+                        if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+                        toggleFavorite(path)
+                      },
+                      onKeyDown: function (event) {
+                        if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
+                      }
+                    },
+                    favoritePending === path
+                      ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' })
+                      : (favorites.some(function (item) { return toText(item) === path }) ? '★' : '☆')
+                  ),
+                  h('span', { className: 'gitbar-local-name', title: toText(repo && repo.name) || path }, toText(repo && repo.name) || path)
+                ),
                 h(
                   'div',
                   { className: 'gitbar-local-meta' },
@@ -2787,6 +3453,7 @@ window.__ModuleLoader__.load({
               )
             )
           )
+          })
         })
       }
       if (scanned && scanned.truncated === true) {
@@ -2801,6 +3468,7 @@ window.__ModuleLoader__.load({
         } catch (error) {
           detailName = detailPath
         }
+        var detailBrowsePath = detail && toText(detail.path) ? toText(detail.path) : detailPath
         var detailBody = null
         if (detailPending && !detail) {
           detailBody = h('div', { className: 'gitbar-local-state', key: 'detail-loading' }, t('localGitDetailLoading'))
@@ -2809,7 +3477,7 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'gitbar-local-state gitbar-local-error', key: 'detail-error', role: 'alert' },
             h('span', null, t('localGitDetailError')),
-            h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', onClick: function () { loadRepoDetail(detailPath) } }, t('localGitRetry'))
+            h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', onClick: function () { loadRepoDetail(detailPath, true) } }, t('localGitRetry'))
           )
         } else if (detail) {
           var detailState = detail.state && typeof detail.state === 'object' ? detail.state : {}
@@ -2844,6 +3512,22 @@ window.__ModuleLoader__.load({
               { className: 'gitbar-local-branch-row' + (branch && branch.current ? ' gitbar-local-branch-row-current' : ''), key: 'branch-' + branchIndex + '-' + branchName },
               h('span', { className: 'gitbar-local-branch-name', title: branchName }, branchName),
               branch && branch.current ? h('span', { className: 'gitbar-local-badge' }, t('localGitBranchTitle')) : null,
+              branch && !branch.current
+                ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-btn gitbar-local-branch-checkout',
+                    disabled: checkoutPending === branchName,
+                    title: t('localGitCheckout'),
+                    onClick: function () {
+                      if (checkoutPending !== branchName) checkoutBranch(branchName)
+                    }
+                  },
+                  checkoutPending === branchName ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null,
+                  t('localGitCheckout')
+                )
+                : null,
               h(
                 'button',
                 {
@@ -3032,9 +3716,59 @@ window.__ModuleLoader__.load({
                 {
                   type: 'button',
                   className: 'gitbar-btn gitbar-github-btn',
+                  onClick: function () {
+                    setFileBrowser({ kind: 'local', repo: detailBrowsePath })
+                  }
+                },
+                t('githubBrowseFiles')
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn gitbar-github-btn',
+                  disabled: actionPending !== '',
+                  onClick: function () {
+                    if (!actionPending) runRepoAction('pull')
+                  }
+                },
+                actionPending === 'pull' ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null,
+                t('localGitPull')
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn gitbar-github-btn',
+                  disabled: actionPending !== '',
+                  onClick: function () {
+                    if (!actionPending) runRepoAction('fetch')
+                  }
+                },
+                actionPending === 'fetch' ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null,
+                t('localGitFetch')
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn gitbar-github-btn',
+                  disabled: terminalPending,
+                  onClick: function () {
+                    if (!terminalPending) openRepoTerminal()
+                  }
+                },
+                terminalPending ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null,
+                t('localGitTerminal')
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn gitbar-github-btn',
                   disabled: detailPending,
                   onClick: function () {
-                    if (!detailPending) loadRepoDetail(detailPath)
+                    if (!detailPending) loadRepoDetail(detailPath, true)
                   }
                 },
                 detailPending ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null,
@@ -3045,6 +3779,18 @@ window.__ModuleLoader__.load({
           )
         )
       }
+
+      var fileBrowserNode = fileBrowser
+        ? h(RepoFileBrowser, {
+          key: 'local-file-browser-' + toText(fileBrowser.repo),
+          kind: 'local',
+          repo: toText(fileBrowser.repo),
+          t: t,
+          onClose: function () {
+            setFileBrowser(null)
+          }
+        })
+        : null
 
       return h(
         'div',
@@ -3167,7 +3913,8 @@ window.__ModuleLoader__.load({
           notice ? h('div', { className: 'gitbar-local-state', key: 'notice', role: 'status' }, notice) : null,
           h('div', { className: 'gitbar-local-list' }, rows)
         ),
-        detailDialog
+        detailDialog,
+        fileBrowserNode
       )
     }
 
@@ -3308,6 +4055,9 @@ window.__ModuleLoader__.load({
       var detailCache = useRef({})
       var detailTimer = useRef(null)
       var detailDialog = useRef(null)
+      var fileBrowserHook = useState(null)
+      var fileBrowser = fileBrowserHook[0]
+      var setFileBrowser = fileBrowserHook[1]
 
       function publish(nextStatus, nextNetwork) {
         var current = gitbarGithubAccountStore.get() || {}
@@ -4650,6 +5400,23 @@ window.__ModuleLoader__.load({
                     ? h('span', { className: 'gitbar-repo-subtitle', title: toText(detailData.repo.description) }, toText(detailData.repo.description))
                     : null
                 ),
+                detailData && detailData.repo
+                  ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'gitbar-btn gitbar-github-btn',
+                      onClick: function () {
+                        setFileBrowser({
+                          kind: 'github',
+                          repo: toText(detailData.repo.fullName) || detailName,
+                          ref: toText(detailData.repo.defaultBranch)
+                        })
+                      }
+                    },
+                    t('githubBrowseFiles')
+                  )
+                  : null,
                 h(
                   'button',
                   { type: 'button', className: 'gitbar-btn', title: t('close'), 'aria-label': t('close'), onClick: closeRepoDetail },
@@ -4659,6 +5426,18 @@ window.__ModuleLoader__.load({
               h('div', { className: 'gitbar-repo-body' }, repoDetailBody)
             )
           )
+          : null,
+        fileBrowser
+          ? h(RepoFileBrowser, {
+            key: 'github-file-browser-' + toText(fileBrowser.repo),
+            kind: 'github',
+            repo: toText(fileBrowser.repo),
+            refName: toText(fileBrowser.ref),
+            t: t,
+            onClose: function () {
+              setFileBrowser(null)
+            }
+          })
           : null
       )
     }
@@ -7025,7 +7804,7 @@ window.__ModuleLoader__.load({
       '.gitbar-local-row:hover{background:var(--dsw-alias-bg-layer-2)}',
       '.gitbar-local-row:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
       '.gitbar-local-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}',
-      '.gitbar-local-name{font-weight:600;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-local-name{display:block;flex:1 1 auto;min-width:0;font-weight:600;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-local-meta{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}',
       '.gitbar-local-badge{font-size:10px;padding:0 4px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary)}',
       '.gitbar-local-badge-dirty{border-color:color-mix(in srgb, var(--dsw-alias-state-warning-primary) 45%, transparent);color:var(--dsw-alias-state-warning-primary)}',
@@ -7034,8 +7813,41 @@ window.__ModuleLoader__.load({
       '.gitbar-local-commit-subject{font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;min-width:0}',
       '.gitbar-local-commit-time{font-size:10px;color:var(--dsw-alias-label-secondary);white-space:nowrap}',
       '.gitbar-local-actions{display:flex;gap:4px;flex:0 0 auto}',
+      '.gitbar-local-name-row{display:flex;align-items:center;gap:4px;min-width:0}',
+      '.gitbar-local-fav{flex:0 0 auto;padding:0 1px;border:none;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit;font-size:12px;line-height:1}',
+      '.gitbar-local-fav:hover{color:var(--dsw-alias-state-warning-primary)}',
+      '.gitbar-local-fav-on{color:var(--dsw-alias-state-warning-primary)}',
+      '.gitbar-local-group{display:flex;align-items:center;gap:6px;padding:6px 2px 2px;font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-local-group-count{font-weight:400;opacity:.75}',
+      '.gitbar-local-branch-checkout{padding:0 5px;font-size:10px;line-height:16px}',
       '.gitbar-local-state{padding:10px;font-size:11px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-local-error{display:flex;flex-direction:column;gap:6px;align-items:flex-start;color:var(--dsw-alias-state-error-primary)}',
+      '.gitbar-filebrowser{display:flex;flex-direction:column;height:100%;min-height:0}',
+      '.gitbar-filebrowser-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--dsw-alias-border-l1);flex:0 0 auto}',
+      '.gitbar-filebrowser-title{font-weight:600;font-size:13px}',
+      '.gitbar-filebrowser-repo{font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40%}',
+      '.gitbar-filebrowser-body{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);min-height:0;flex:1 1 auto;overflow:hidden}',
+      '.gitbar-filebrowser-tree{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--dsw-alias-border-l1);overflow:hidden}',
+      '.gitbar-filebrowser-crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:6px 8px;border-bottom:1px solid var(--dsw-alias-border-l1);flex:0 0 auto;font-size:10.5px}',
+      '.gitbar-filebrowser-crumb{padding:0 2px;border:none;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:10.5px;cursor:pointer;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-filebrowser-crumb:hover{text-decoration:underline}',
+      '.gitbar-filebrowser-crumb-sep{color:var(--dsw-alias-label-secondary);font-size:10px}',
+      '.gitbar-filebrowser-list{display:flex;flex-direction:column;gap:1px;padding:4px;overflow:auto;min-height:0;flex:1 1 auto}',
+      '.gitbar-filebrowser-row{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;padding:4px 6px;border:none;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;text-align:left;cursor:pointer;min-width:0}',
+      '.gitbar-filebrowser-row:hover{background:var(--dsw-alias-bg-layer-2)}',
+      '.gitbar-filebrowser-row-current{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-brand-primary)}',
+      '.gitbar-filebrowser-row-dir{font-weight:600}',
+      '.gitbar-filebrowser-icon{flex:0 0 auto;width:14px;text-align:center;font-size:11px}',
+      '.gitbar-filebrowser-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-filebrowser-size{flex:0 0 auto;font-size:9.5px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-filebrowser-preview{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}',
+      '.gitbar-filebrowser-preview-head{flex:0 0 auto;padding:6px 10px;border-bottom:1px solid var(--dsw-alias-border-l1);font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-filebrowser-preview-body{display:flex;flex-direction:column;min-height:0;flex:1 1 auto;overflow:hidden}',
+      '.gitbar-filebrowser-pre{margin:0;padding:10px 12px;white-space:pre;overflow:auto;flex:1 1 auto;min-height:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:1.5;tab-size:4}',
+      '.gitbar-filebrowser-hint{flex:0 0 auto;padding:6px 12px;border-top:1px solid var(--dsw-alias-border-l1);font-size:10px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-filebrowser-state{padding:12px;font-size:11.5px;color:var(--dsw-alias-label-secondary);display:flex;flex-direction:column;gap:8px;align-items:flex-start}',
+      '.gitbar-filebrowser-error{color:var(--dsw-alias-state-error-primary)}',
+      '@media (max-width: 760px){.gitbar-filebrowser-body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,40%) minmax(0,60%)}.gitbar-filebrowser-tree{border-right:none;border-bottom:1px solid var(--dsw-alias-border-l1)}}',
       '.gitbar-side-icon{position:relative;display:inline-flex;align-items:center;justify-content:center;color:inherit}',
       '.gitbar-side-icon-on{color:var(--dsw-alias-brand-primary)}',
       '.gitbar-side-dot{position:absolute;right:-1px;bottom:-1px;width:6px;height:6px;box-sizing:border-box;border-radius:50%;background:var(--dsw-alias-label-secondary)}',
@@ -7149,7 +7961,7 @@ window.__ModuleLoader__.load({
       '.gitbar-gp-login{display:flex;flex-direction:column;gap:6px;padding-top:6px;border-top:1px solid var(--dsw-alias-border-l1)}',
       '@keyframes gitbar-gp-in{from{opacity:0;transform:translateY(-4px) scale(.99)}to{opacity:1;transform:none}}',
       '@keyframes gitbar-github-in{from{opacity:0;transform:translateY(-2px)}to{opacity:1;transform:none}}',
-      '@media (prefers-reduced-motion: reduce){.gitbar-panel-anim,.gitbar-panel-closing,.gitbar-pulse,.gitbar-picker,.gitbar-picker-row,.gitbar-commit-detail,.gitbar-body-back,.gitbar-body-forward,.gitbar-commits-shell,.gitbar-commitpanel,.gitbar-graph-commitbtn,.gitbar-commitpanel-primary,.gitbar-rowactions,.gitbar-rowact,.gitbar-groupstage,.gitbar-commitpanel-undo,.gitbar-graph-result,.gitbar-graph-more,.gitbar-github-panel,.gitbar-github-repo,.gitbar-github-tab,.gitbar-github-caret,.gitbar-clone-fill,.gitbar-clone,.gitbar-gp,.gitbar-gp-repo,.gitbar-hero-clone,.gitbar-github-net-btn,.gitbar-github-pulse,.gitbar-github-skeleton-dot,.gitbar-github-compact,.gitbar-github-account-dot,.gitbar-avatar-panel,.gitbar-github-page-cols > *,.gitbar-github-repo-row,.gitbar-github-activity-row,.gitbar-github-tabpane,.gitbar-spin,.gitbar-github-org-row,.gitbar-github-tabbtn,.gitbar-avatar-panel-closing,.gitbar-contrib-cell,.gitbar-contrib-skeleton,.gitbar-repo-card,.gitbar-repo-card-closing,.gitbar-repo-commits-body,.gitbar-side-menu,.gitbar-github-step,.gitbar-github-cta-btn,.gitbar-github-disclosure,.gitbar-github-danger,.gitbar-flash,.gitbar-busy,.gitbar-row,.gitbar-branchrow,.gitbar-commit,.gitbar-filelink,.gitbar-pill,.gitbar-btn,.gitbar-branchbtn,.gitbar-commitstoggle,.gitbar-caret,.gitbar-commitschev,.gitbar-graph,.gitbar-graph-row,.gitbar-graph-status,.gitbar-confirm,.gitbar-graph-status-ok,.gitbar-graph-skeleton,.gitbar-graph-chip,.gitbar-graph-escape{animation:none !important;transition:none !important}}'
+      '@media (prefers-reduced-motion: reduce){.gitbar-panel-anim,.gitbar-panel-closing,.gitbar-pulse,.gitbar-picker,.gitbar-picker-row,.gitbar-commit-detail,.gitbar-body-back,.gitbar-body-forward,.gitbar-commits-shell,.gitbar-commitpanel,.gitbar-graph-commitbtn,.gitbar-commitpanel-primary,.gitbar-rowactions,.gitbar-rowact,.gitbar-groupstage,.gitbar-commitpanel-undo,.gitbar-graph-result,.gitbar-graph-more,.gitbar-github-panel,.gitbar-github-repo,.gitbar-github-tab,.gitbar-github-caret,.gitbar-clone-fill,.gitbar-clone,.gitbar-gp,.gitbar-gp-repo,.gitbar-hero-clone,.gitbar-github-net-btn,.gitbar-github-pulse,.gitbar-github-skeleton-dot,.gitbar-github-compact,.gitbar-github-account-dot,.gitbar-avatar-panel,.gitbar-github-page-cols > *,.gitbar-github-repo-row,.gitbar-github-activity-row,.gitbar-github-tabpane,.gitbar-spin,.gitbar-filebrowser-row,.gitbar-local-fav,.gitbar-local-group,.gitbar-github-org-row,.gitbar-github-tabbtn,.gitbar-avatar-panel-closing,.gitbar-contrib-cell,.gitbar-contrib-skeleton,.gitbar-repo-card,.gitbar-repo-card-closing,.gitbar-repo-commits-body,.gitbar-side-menu,.gitbar-github-step,.gitbar-github-cta-btn,.gitbar-github-disclosure,.gitbar-github-danger,.gitbar-flash,.gitbar-busy,.gitbar-row,.gitbar-branchrow,.gitbar-commit,.gitbar-filelink,.gitbar-pill,.gitbar-btn,.gitbar-branchbtn,.gitbar-commitstoggle,.gitbar-caret,.gitbar-commitschev,.gitbar-graph,.gitbar-graph-row,.gitbar-graph-status,.gitbar-confirm,.gitbar-graph-status-ok,.gitbar-graph-skeleton,.gitbar-graph-chip,.gitbar-graph-escape{animation:none !important;transition:none !important}}'
     ].join('')
 
     // ── components ────────────────────────────────────────────────────────

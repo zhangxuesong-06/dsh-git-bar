@@ -355,6 +355,17 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
       detail.tags[0].name === 'v1.4.40',
     JSON.stringify({ branches: detail.branches, tags: detail.tags }),
   )
+  queued(() =>
+    respond([
+      { name: 'src', path: 'src', type: 'dir', size: 0 },
+      { name: 'README.md', path: 'README.md', type: 'file', size: 10 },
+    ]),
+  )
+  const gtree = await ask(repo, '/dsh-git-bar/github/tree?name=octo/alpha&path=&ref=main')
+  check('github tree: entries sorted', gtree.ok === true && gtree.entries[0].type === 'dir' && gtree.entries[1].name === 'README.md', JSON.stringify(gtree.entries))
+  queued(() => respond({ name: 'README.md', path: 'README.md', type: 'file', size: 10, encoding: 'base64', content: Buffer.from('# hi').toString('base64') }))
+  const gfile = await ask(repo, '/dsh-git-bar/github/file?name=octo/alpha&file=README.md&ref=main')
+  check('github file: decoded text', gfile.ok === true && gfile.text.includes('# hi') && gfile.binary === false, JSON.stringify(gfile))
   const badDetail = await ask(repo, '/dsh-git-bar/github/repo?name=not-a-repo')
   check('repo detail: rejects a bad name', badDetail.ok === false && badDetail.reason === 'bad-repo', JSON.stringify(badDetail))
 
@@ -883,6 +894,18 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
       typeof graph.graph.columns === 'number',
     JSON.stringify({ ok: graph.ok, commits: graph.graph && graph.graph.commits && graph.graph.commits.length }),
   )
+  const localTreeResult = await ask(repo, '/dsh-git-bar/local/tree?path=' + encodeURIComponent(alpha))
+  check(
+    'local tree: lists files',
+    localTreeResult.ok === true && localTreeResult.entries.some((entry) => entry.name === 'README.md' && entry.type === 'file'),
+    JSON.stringify(localTreeResult.entries),
+  )
+  const localFileResult = await ask(repo, '/dsh-git-bar/local/file?path=' + encodeURIComponent(alpha) + '&file=README.md')
+  check('local file: text preview', localFileResult.ok === true && localFileResult.text.includes('# alpha'), JSON.stringify(localFileResult))
+  const badAction = await ask(repo, '/dsh-git-bar/local/git', 'POST', { path: alpha, action: 'unknown' })
+  check('local git: rejects unknown action', badAction.ok === false && badAction.reason === 'unknown-action', JSON.stringify(badAction))
+  const badTerminal = await ask(repo, '/dsh-git-bar/local/terminal', 'POST', { path: 'relative' })
+  check('local terminal: rejects a bad path', badTerminal.ok === false && badTerminal.reason === 'bad-path', JSON.stringify(badTerminal))
   const notRepoDir = join(root, 'plain-dir')
   mkdirSync(notRepoDir, { recursive: true })
   const notRepo = await ask(repo, '/dsh-git-bar/local/state?path=' + encodeURIComponent(notRepoDir))

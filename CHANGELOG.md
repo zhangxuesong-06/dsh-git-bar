@@ -3,6 +3,17 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.4.58] - 2026-12-02
+
+### 功能
+
+- **文件树 + 文件内容预览**：GitHub 仓库详情与本地 Git 详情都新增「浏览文件」按钮，打开文件浏览器——
+  面包屑目录导航、目录/文件列表（目录在前）、右侧等宽字体内容预览，支持二进制提示、超长截断提示与加载/错误态。
+  Host 新增 `GET /github/tree`、`GET /github/file`、`GET /local/tree`、`GET /local/file`。
+- **本地仓库快捷操作**：详情标题行提供「拉取」「抓取」「终端」；分支列表对非当前分支提供「切换」。
+  Host 新增 `POST /local/git`（fetch/pull/checkout）与 `POST /local/terminal`；操作成功后自动刷新详情与图谱（`/local/state?fresh=1`）。
+- **收藏与目录分组**：本地 Git 列表支持星标收藏（保存到配置 `localFavorites`），列表按「收藏」+ 各扫描根目录分组展示。
+
 ## [1.4.57] - 2026-12-01
 
 ### 修复
