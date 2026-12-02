@@ -3,6 +3,15 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.4.66] - 2026-12-02
+
+### 修复
+
+- **分支/标签列表真正打不开的根因**：`menuPos` 状态被误插入到 GitHub 账号页组件，`RefSwitcher` 内没有 `setMenuPos`，
+  点击时抛出 `ReferenceError: setMenuPos is not defined`。已把状态移到 `RefSwitcher` 内部，并补充 harness 用例
+  （v175b：RefSwitcher 按钮点击后确实渲染顶层 dialog + 两列菜单）。
+- 同时保留 v1.4.65 的侧栏同款图谱 logo、6px 间距和顶层 dialog 渲染。
+
 ## [1.4.65] - 2026-12-02
 
 ### 修复

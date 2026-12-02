@@ -5672,9 +5672,6 @@ window.__ModuleLoader__.load({
       var openHook = useState(false)
       var open = openHook[0]
       var setOpen = openHook[1]
-      var menuPosHook = useState(null)
-      var menuPos = menuPosHook[0]
-      var setMenuPos = menuPosHook[1]
       var posHook = useState({ left: 8, top: 8, width: 360, placement: 'below' })
       var pos = posHook[0]
       var setPos = posHook[1]
@@ -14500,6 +14497,9 @@ window.__ModuleLoader__.load({
       var openHook = useState(false)
       var open = openHook[0]
       var setOpen = openHook[1]
+      var menuPosHook = useState(null)
+      var menuPos = menuPosHook[0]
+      var setMenuPos = menuPosHook[1]
       var pendingHook = useState(false)
       var pending = pendingHook[0]
       var setPending = pendingHook[1]
