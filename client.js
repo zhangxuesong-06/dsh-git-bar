@@ -329,6 +329,7 @@ window.__ModuleLoader__.load({
       localGitFetched: '已抓取',
       localGitTerminalOpened: '已打开终端',
       localGitCheckout: '切换',
+      localGitCheckoutTagHint: '点击切换到该标签（游离 HEAD）',
       localGitCheckoutDone: '已切换分支',
       localGitActionFailed: '操作失败：{detail}',
       localGitFavorites: '收藏',
@@ -336,6 +337,9 @@ window.__ModuleLoader__.load({
       localGitFavoriteRemove: '取消收藏',
       switchPanelGithub: 'GitHub',
       switchPanelLocal: '本地 Git',
+      branchesLabel: '分支',
+      tagsLabel: '标签',
+      switchFailed: '切换失败',
       githubPanelLabel: 'GitHub',
       githubPanelSubtitle: '登录状态与权限',
       githubPanelSignedOutHint: '用浏览器登录后可提交与推送',
@@ -779,6 +783,7 @@ window.__ModuleLoader__.load({
       localGitFetched: 'Fetched',
       localGitTerminalOpened: 'Terminal opened',
       localGitCheckout: 'Checkout',
+      localGitCheckoutTagHint: 'Checkout this tag (detached HEAD)',
       localGitCheckoutDone: 'Branch switched',
       localGitActionFailed: 'Action failed: {detail}',
       localGitFavorites: 'Favorites',
@@ -786,6 +791,9 @@ window.__ModuleLoader__.load({
       localGitFavoriteRemove: 'Remove from favorites',
       switchPanelGithub: 'GitHub',
       switchPanelLocal: 'Local Git',
+      branchesLabel: 'Branch',
+      tagsLabel: 'Tag',
+      switchFailed: 'Switch failed',
       githubPanelLabel: 'GitHub',
       githubPanelSubtitle: 'sign-in and scopes',
       githubPanelSignedOutHint: 'Sign in to commit and push',
@@ -2169,6 +2177,49 @@ window.__ModuleLoader__.load({
 
     // Read-only repository file tree + text preview. Works for both a GitHub
     // repository (contents API through the Host) and a local checkout.
+    /** Markdown files render as Markdown; code gets line numbers + light syntax color. */
+    function renderFilePreviewBody(value, filePath) {
+      var source = toText(value)
+      var lower = toText(filePath).toLowerCase()
+      var isMarkdown = /\.(md|markdown|mdx)$/.test(lower)
+      if (isMarkdown) {
+        return h('div', { className: 'gitbar-filebrowser-markdown gitbar-md' }, renderMarkdownBlocks(source))
+      }
+      var keyword = /\b(?:const|let|var|function|return|if|else|for|while|do|switch|case|break|continue|class|extends|new|this|import|from|export|default|async|await|try|catch|finally|throw|typeof|instanceof|true|false|null|undefined|def|self|None|True|False|and|or|not|in|is|with|as|pass|raise|lambda|public|private|protected|static|final|void|int|long|float|double|string|boolean|interface|type|enum|struct|impl|fn|pub|use|mod|match|mut|package|func|defer|go|select|chan|map|range|var)\b/g
+      function lineNodes(line) {
+        var nodes = []
+        var pattern = /(\/\/.*$|#(?![0-9a-fA-F]{3,8}\b).*$|\/\*.*?\*\/|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\x60(?:[^\x60\\]|\\.)*\x60|\b(?:const|let|var|function|return|if|else|for|while|do|switch|case|break|continue|class|extends|new|this|import|from|export|default|async|await|try|catch|finally|throw|typeof|instanceof|true|false|null|undefined|def|self|None|True|False|and|or|not|in|is|with|as|pass|raise|lambda|public|private|protected|static|final|void|int|long|float|double|string|boolean|interface|type|enum|struct|impl|fn|pub|use|mod|match|mut|package|func|defer|go|select|chan|map|range)\b)/g
+        var last = 0
+        var match
+        while ((match = pattern.exec(line)) !== null) {
+          if (match.index > last) nodes.push(line.slice(last, match.index))
+          var token = match[0]
+          var className = 'gitbar-code-token'
+          if (token.indexOf('//') === 0 || (token.charAt(0) === '#' && token.length > 1)) className += ' gitbar-code-comment'
+          else if (token.indexOf('/*') === 0) className += ' gitbar-code-comment'
+          else if (token.charAt(0) === '"' || token.charAt(0) === "'" || token.charAt(0) === '\x60') className += ' gitbar-code-string'
+          else className += ' gitbar-code-keyword'
+          nodes.push(h('span', { className: className, key: 'tk-' + match.index }, token))
+          last = match.index + token.length
+        }
+        if (last < line.length) nodes.push(line.slice(last))
+        return nodes.length > 0 ? nodes : [line]
+      }
+      var lines = source.split('\n')
+      return h(
+        'div',
+        { className: 'gitbar-filebrowser-code' },
+        lines.map(function (line, index) {
+          return h(
+            'div',
+            { className: 'gitbar-code-line', key: 'line-' + index },
+            h('span', { className: 'gitbar-code-no', 'aria-hidden': 'true' }, String(index + 1)),
+            h('span', { className: 'gitbar-code-text' }, lineNodes(line))
+          )
+        })
+      )
+    }
+
     function RepoFileBrowser(props) {
       var t = props.t || translate
       var kind = toText(props.kind) === 'local' ? 'local' : 'github'
@@ -2467,7 +2518,7 @@ window.__ModuleLoader__.load({
         previewBody = h(
           'div',
           { className: 'gitbar-filebrowser-preview-body', key: 'preview-text' },
-          h('pre', { className: 'gitbar-filebrowser-pre' }, toText(fileData.text)),
+          renderFilePreviewBody(fileData.text, selectedFile),
           fileData.truncated === true ? h('div', { className: 'gitbar-filebrowser-hint' }, t('fileBrowserTruncated')) : null
         )
       } else {
@@ -2573,6 +2624,10 @@ window.__ModuleLoader__.load({
       var noticeHook = useState('')
       var notice = noticeHook[0]
       var setNotice = noticeHook[1]
+      var detailNoticeHook = useState('')
+      var detailNotice = detailNoticeHook[0]
+      var setDetailNotice = detailNoticeHook[1]
+      var detailNoticeTimer = useRef(null)
       var openingHook = useState('')
       var openingPath = openingHook[0]
       var setOpeningPath = openingHook[1]
@@ -2941,10 +2996,25 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function showDetailNotice(value) {
+        var message = toText(value)
+        if (!message) return
+        setDetailNotice(message)
+        try {
+          if (detailNoticeTimer.current !== null) clearTimeout(detailNoticeTimer.current)
+        } catch (error) {
+          /* ignore */
+        }
+        detailNoticeTimer.current = setTimeout(function () {
+          detailNoticeTimer.current = null
+          setDetailNotice('')
+        }, 4000)
+      }
+
       function showActionFailure(result) {
         var detail = toText(result && result.detail) || toText(result && result.err) || toText(result && result.reason) || 'error'
         var template = toText(t('localGitActionFailed'))
-        showNotice(template.indexOf('{detail}') >= 0 ? template.replace('{detail}', detail) : template + '：' + detail)
+        showDetailNotice(template.indexOf('{detail}') >= 0 ? template.replace('{detail}', detail) : template + '：' + detail)
       }
 
       function runRepoAction(action) {
@@ -2965,7 +3035,7 @@ window.__ModuleLoader__.load({
             actionAbort.current = null
             setActionPending('')
             if (result && result.ok === true) {
-              showNotice(kind === 'pull' ? t('localGitPulled') : t('localGitFetched'))
+              showDetailNotice(kind === 'pull' ? t('localGitPulled') : t('localGitFetched'))
               loadRepoDetail(target, true)
               loadRepoGraph(target)
               return
@@ -2992,7 +3062,7 @@ window.__ModuleLoader__.load({
             terminalAbort.current = null
             setTerminalPending(false)
             if (result && result.ok === true) {
-              showNotice(t('localGitTerminalOpened'))
+              showDetailNotice(t('localGitTerminalOpened'))
               return
             }
             showActionFailure(result)
@@ -3018,7 +3088,7 @@ window.__ModuleLoader__.load({
             checkoutAbort.current = null
             setCheckoutPending('')
             if (result && result.ok === true) {
-              showNotice(t('localGitCheckoutDone'))
+              showDetailNotice(t('localGitCheckoutDone'))
               loadRepoDetail(target, true)
               loadRepoGraph(target)
               return
@@ -3199,6 +3269,12 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
           copyTimer.current = null
+          try {
+            if (detailNoticeTimer.current !== null) clearTimeout(detailNoticeTimer.current)
+          } catch (error) {
+            /* ignore */
+          }
+          detailNoticeTimer.current = null
         }
       }, [sessionId])
 
@@ -3213,6 +3289,11 @@ window.__ModuleLoader__.load({
           /* an already-open dialog is fine */
         }
         function onPointerDown(event) {
+          try {
+            if (typeof document !== 'undefined' && document && typeof document.querySelector === 'function' && document.querySelector('.gitbar-filebrowser-dialog')) return
+          } catch (error) {
+            /* ignore */
+          }
           try {
             if (!element || !event || !event.target) return
             if (typeof element.contains === 'function' && element.contains(event.target)) return
@@ -3584,7 +3665,20 @@ window.__ModuleLoader__.load({
                   h('div', { className: 'gitbar-local-panel-title', style: { marginTop: '8px' } }, t('localGitTagsTitle') + ' (' + String(tagList.length) + ')'),
                   h('div', { className: 'gitbar-local-tag-list' }, tagList.slice(0, 40).map(function (tag, tagIndex) {
                     var tagName = toText(tag && tag.name)
-                    return h('span', { className: 'gitbar-local-tag', key: 'tag-' + tagIndex + '-' + tagName, title: toText(tag && tag.hash) }, tagName)
+                    return h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'gitbar-local-tag gitbar-local-tag-button',
+                        key: 'tag-' + tagIndex + '-' + tagName,
+                        title: (toText(tag && tag.hash) ? toText(tag.hash) + ' · ' : '') + t('localGitCheckoutTagHint'),
+                        disabled: checkoutPending === tagName,
+                        onClick: function () {
+                          if (checkoutPending !== tagName) checkoutBranch(tagName)
+                        }
+                      },
+                      checkoutPending === tagName ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : tagName
+                    )
                   }))
                 )
                 : null,
@@ -3704,6 +3798,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'gitbar-local-detail' },
+            detailNotice ? h('div', { className: 'gitbar-local-detail-notice', role: 'status' }, detailNotice) : null,
             h(
               'div',
               { className: 'gitbar-local-detail-head' },
@@ -4553,6 +4648,11 @@ window.__ModuleLoader__.load({
         function onDetailPointerDown(event) {
           var node = detailDialog.current
           var target = event && event.target ? event.target : null
+          try {
+            if (typeof document !== 'undefined' && document && typeof document.querySelector === 'function' && document.querySelector('.gitbar-filebrowser-dialog')) return
+          } catch (error) {
+            /* ignore */
+          }
           try {
             if (node && target && typeof node.contains === 'function' && node.contains(target)) return
           } catch (error) {
@@ -7245,6 +7345,9 @@ window.__ModuleLoader__.load({
       '.gitbar-pill:focus-visible{outline:none;box-shadow:0 0 0 2px var(--dsw-alias-brand-primary)}',
       '.gitbar-pill-open{background:var(--dsw-alias-bg-layer-2)}',
       '.gitbar-glyph{display:inline-flex;flex:0 0 auto;align-items:center;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-refbar{display:flex;align-items:center;gap:6px;padding:2px 8px 6px;flex-wrap:wrap;border-bottom:1px solid var(--dsw-alias-border-l1)}',
+      '.gitbar-refbar-label{font-size:10px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-refselect{max-width:150px;height:22px;font:inherit;font-size:11px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:6px;padding:0 4px}',
       '.gitbar-branch{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.2}',
       '.gitbar-branch-muted{color:var(--dsw-alias-label-secondary);font-weight:400}',
       '.gitbar-dot{width:6px;height:6px;border-radius:50%;flex:0 0 auto;background:var(--dsw-alias-state-idle-primary)}',
@@ -7745,6 +7848,7 @@ window.__ModuleLoader__.load({
       '.gitbar-main-host{display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden}',
       '.gitbar-main-host > *{flex:1 1 auto;min-height:0}',
       '.gitbar-local-page{display:flex;flex-direction:column;gap:10px;height:100%;max-height:100%;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;padding:18px clamp(16px,2.5vw,40px) 40px;overscroll-behavior:contain}',
+      '.gitbar-local-detail-notice{flex:0 0 auto;font-size:11px;color:var(--dsw-alias-state-warning-primary);padding:4px 0}',
       '.gitbar-local-detail{display:flex;flex-direction:column;gap:10px;height:100%;min-height:0;overflow:hidden}',
       '.gitbar-local-detail-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--dsw-alias-border-l1);flex:0 0 auto}',
       '.gitbar-local-detail-dialog{padding:14px 16px 18px}',
@@ -7768,6 +7872,8 @@ window.__ModuleLoader__.load({
       '.gitbar-clone-progress-actions{display:flex;justify-content:flex-end;gap:6px;padding-top:4px}',
       '.gitbar-btn-copied{color:var(--dsw-alias-state-success-primary);border-color:color-mix(in srgb, var(--dsw-alias-state-success-primary) 40%, transparent)}',
       '.gitbar-local-tag-list{display:flex;flex-wrap:wrap;gap:4px}',
+      '.gitbar-local-tag-button{cursor:pointer;background:transparent}',
+      '.gitbar-local-tag-button:hover{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-brand-primary)}',
       '.gitbar-local-tag{font-size:9.5px;line-height:16px;padding:0 5px;border-radius:4px;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-local-panel{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);min-width:0}',
       '.gitbar-local-panel-title{font-size:11px;font-weight:600;color:var(--dsw-alias-label-secondary);text-transform:uppercase;letter-spacing:.03em}',
@@ -7814,7 +7920,8 @@ window.__ModuleLoader__.load({
       '.gitbar-local-commit-time{font-size:10px;color:var(--dsw-alias-label-secondary);white-space:nowrap}',
       '.gitbar-local-actions{display:flex;gap:4px;flex:0 0 auto}',
       '.gitbar-local-name-row{display:flex;align-items:center;gap:4px;min-width:0}',
-      '.gitbar-local-fav{flex:0 0 auto;padding:0 1px;border:none;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit;font-size:12px;line-height:1}',
+      '.gitbar-local-fav{flex:0 0 auto;padding:0 3px;border:none;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit;font-size:18px;line-height:1;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px}',
+      '.gitbar-local-fav:hover{background:var(--dsw-alias-bg-layer-2)}',
       '.gitbar-local-fav:hover{color:var(--dsw-alias-state-warning-primary)}',
       '.gitbar-local-fav-on{color:var(--dsw-alias-state-warning-primary)}',
       '.gitbar-local-group{display:flex;align-items:center;gap:6px;padding:6px 2px 2px;font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dsw-alias-label-secondary)}',
@@ -7844,6 +7951,16 @@ window.__ModuleLoader__.load({
       '.gitbar-filebrowser-preview-head{flex:0 0 auto;padding:6px 10px;border-bottom:1px solid var(--dsw-alias-border-l1);font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-filebrowser-preview-body{display:flex;flex-direction:column;min-height:0;flex:1 1 auto;overflow:hidden}',
       '.gitbar-filebrowser-pre{margin:0;padding:10px 12px;white-space:pre;overflow:auto;flex:1 1 auto;min-height:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:1.5;tab-size:4}',
+      '.gitbar-filebrowser-code{flex:1 1 auto;min-height:0;overflow:auto;padding:8px 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:1.55}',
+      '.gitbar-code-line{display:flex;gap:8px;padding:0 12px;white-space:pre}',
+      '.gitbar-code-line:hover{background:var(--dsw-alias-bg-layer-2)}',
+      '.gitbar-code-no{flex:0 0 auto;width:34px;text-align:right;color:var(--dsw-alias-label-tertiary);user-select:none}',
+      '.gitbar-code-text{flex:1 1 auto;min-width:0;white-space:pre}',
+      '.gitbar-code-keyword{color:var(--dsw-alias-brand-primary)}',
+      '.gitbar-code-string{color:var(--dsw-alias-state-warning-primary)}',
+      '.gitbar-code-comment{color:var(--dsw-alias-label-tertiary);font-style:italic}',
+      '.gitbar-filebrowser-markdown{flex:1 1 auto;min-height:0;overflow:auto;padding:10px 16px}',
+
       '.gitbar-filebrowser-hint{flex:0 0 auto;padding:6px 12px;border-top:1px solid var(--dsw-alias-border-l1);font-size:10px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-filebrowser-state{padding:12px;font-size:11.5px;color:var(--dsw-alias-label-secondary);display:flex;flex-direction:column;gap:8px;align-items:flex-start}',
       '.gitbar-filebrowser-error{color:var(--dsw-alias-state-error-primary)}',
@@ -14230,6 +14347,120 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** Branch + tag picker inside the git capsule panel. */
+    function RefSwitcher(props) {
+      var t = props.t || translate
+      var sessionId = toText(props.sessionId)
+      var refsHook = useState(null)
+      var refs = refsHook[0]
+      var setRefs = refsHook[1]
+      var pendingHook = useState(false)
+      var pending = pendingHook[0]
+      var setPending = pendingHook[1]
+      var alive = useRef(true)
+      var abort = useRef(null)
+
+      function load() {
+        try {
+          if (abort.current) abort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        abort.current = requestJson(
+          withQuery('/dsh-git-bar/refs', [{ key: 'session', value: sessionId }]),
+          null,
+          function (result) {
+            if (!alive.current) return
+            abort.current = null
+            if (result && result.ok === true) setRefs(result)
+          }
+        )
+      }
+
+      useEffect(function () {
+        alive.current = true
+        load()
+        return function () {
+          alive.current = false
+          try {
+            if (abort.current) abort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          abort.current = null
+        }
+      }, [sessionId])
+
+      function switchTo(body, label) {
+        if (pending) return
+        setPending(true)
+        requestJson(
+          withQuery('/dsh-git-bar/switch', [{ key: 'session', value: sessionId }]),
+          { method: 'POST', body: JSON.stringify(body) },
+          function (result) {
+            if (!alive.current) return
+            setPending(false)
+            if (result && result.ok === true) {
+              load()
+              if (typeof props.onSwitched === 'function') props.onSwitched(label)
+            } else if (typeof props.onFlash === 'function') {
+              props.onFlash(t('switchFailed'))
+            }
+          }
+        )
+      }
+
+      var branches = refs && Array.isArray(refs.branches) ? refs.branches : []
+      var tags = refs && Array.isArray(refs.tags) ? refs.tags : []
+      var current = refs && typeof refs.current === 'string' ? refs.current : ''
+      var branchOptions = branches.map(function (branch) {
+        return h('option', { key: 'b-' + branch.name, value: branch.name }, branch.name + (branch.current ? ' ✓' : ''))
+      })
+      return h(
+        'div',
+        { className: 'gitbar-refbar' },
+        h('span', { className: 'gitbar-refbar-label' }, t('branchesLabel')),
+        h(
+          'select',
+          {
+            className: 'gitbar-refselect',
+            value: current,
+            disabled: pending,
+            'aria-label': t('branchesLabel'),
+            onChange: function (event) {
+              var name = toText(event && event.target ? event.target.value : '')
+              if (name && name !== current) switchTo({ branch: name }, name)
+            }
+          },
+          branchOptions
+        ),
+        tags.length > 0
+          ? h('span', { className: 'gitbar-refbar-label' }, t('tagsLabel'))
+          : null,
+        tags.length > 0
+          ? h(
+            'select',
+            {
+              className: 'gitbar-refselect',
+              value: '',
+              disabled: pending,
+              'aria-label': t('tagsLabel'),
+              onChange: function (event) {
+                var name = toText(event && event.target ? event.target.value : '')
+                if (name) switchTo({ detach: name }, name)
+              }
+            },
+            [h('option', { key: 'tag-empty', value: '' }, t('tagsLabel'))].concat(
+              tags.map(function (tag) {
+                return h('option', { key: 't-' + tag.name, value: tag.name }, tag.name)
+              })
+            )
+          )
+          : null,
+        pending ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null
+      )
+    }
+
     function GitPanel(props) {
       var t = props.t || translate
       var data = props.data
@@ -14521,7 +14752,14 @@ window.__ModuleLoader__.load({
           body
         )
 
-        var children = [headRow]
+        var refSwitcherRow = h(RefSwitcher, {
+          key: 'ref-switcher',
+          t: t,
+          sessionId: props.sessionId,
+          onSwitched: props.onSwitched,
+          onFlash: props.onFlash
+        })
+        var children = [headRow, refSwitcherRow]
         if (flashRow) children.push(flashRow)
         if (chipsRow) children.push(chipsRow)
         children.push(bodyNode)

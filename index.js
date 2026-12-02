@@ -478,6 +478,26 @@ async function collectBranches(root) {
   return { ok: true, root, current, detached: current === '', branches }
 }
 
+/** Tags of one checkout (name + short hash), newest first. */
+async function collectTags(root) {
+  const result = await git(root, [
+    'for-each-ref',
+    'refs/tags',
+    '--sort=-creatordate',
+    '--count',
+    '300',
+    '--format=%(refname:short)\u001f%(objectname:short)',
+  ])
+  if (result.failed) return []
+  const tags = []
+  for (const line of result.out.split('\n')) {
+    if (!line.trim()) continue
+    const cells = line.split('\u001f')
+    if (cells[0]) tags.push({ name: cells[0], hash: cells[1] ?? '' })
+  }
+  return tags
+}
+
 /** Switch the work tree to a local branch; every refusal carries its reason. */
 async function switchBranch(root, requested) {
   if (typeof requested !== 'string' || requested.length === 0) return { ok: false, reason: 'missing-branch' }
@@ -3033,8 +3053,14 @@ async function localGitAction(rawPath, action, branch) {
     const name = String(branch ?? '').trim()
     if (!/^[A-Za-z0-9._\/-]{1,100}$/.test(name) || name.startsWith('-')) return { ok: false, reason: 'bad-branch' }
     const exists = await git(root, ['show-ref', '--verify', '--quiet', `refs/heads/${name}`], 8000)
-    if (exists.failed) return { ok: false, reason: 'no-branch' }
-    result = await git(root, ['checkout', name], 60_000)
+    let tagged = false
+    if (exists.failed) {
+      const tag = await git(root, ['show-ref', '--verify', '--quiet', `refs/tags/${name}`], 8000)
+      if (tag.failed) return { ok: false, reason: 'no-branch' }
+      tagged = true
+    }
+    result = tagged ? await git(root, ['checkout', '--detach', name], 60_000) : await git(root, ['checkout', name], 60_000)
+    if (!result.failed && tagged) result.out = `${result.out}\ndetached:${name}`
   }
   return {
     ok: !result.failed,
@@ -3057,8 +3083,13 @@ async function openLocalTerminal(rawPath) {
   }
   try {
     if (process.platform === 'win32') {
-      const quoted = target.replace(/'/g, "''")
-      const child = spawn('powershell.exe', ['-NoExit', '-Command', `Set-Location -LiteralPath '${quoted}'`], { detached: true, stdio: 'ignore' })
+      // `start` opens a real console window; `windowsHide` must stay false or the
+      // child console is created hidden and the user sees nothing.
+      const child = spawn('cmd.exe', ['/c', 'start', 'dsh-git-bar', 'cmd.exe', '/k', `cd /d ${target}`], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false,
+      })
       if (child && typeof child.unref === 'function') child.unref()
     } else if (process.platform === 'darwin') {
       const child = spawn('open', ['-a', 'Terminal', target], { detached: true, stdio: 'ignore' })
@@ -3772,6 +3803,24 @@ async function handle(ctx, req, res) {
       }
       const staged = url.searchParams.get('staged') === '1'
       send(200, await collectDiff(state.root, url.searchParams.get('path') ?? '', staged))
+      return
+    }
+
+    if (action === 'refs') {
+      const root = await repositoryRoot(resolveCwd(ctx, url))
+      if (!root) {
+        send(200, { ok: false, reason: 'not-a-repository' })
+        return
+      }
+      const [branchInfo, tags] = await Promise.all([collectBranches(root), collectTags(root)])
+      send(200, {
+        ok: true,
+        root,
+        current: branchInfo.current,
+        detached: branchInfo.detached,
+        branches: branchInfo.branches,
+        tags,
+      })
       return
     }
 
