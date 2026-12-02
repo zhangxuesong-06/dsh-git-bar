@@ -3006,15 +3006,39 @@ async function localTree(rawPath, dir) {
     if (safe === null) return { ok: false, reason: 'bad-path' }
     target = join(root, safe)
   }
-  let entriesRaw
-  try {
-    entriesRaw = await readdir(target, { withFileTypes: true })
-  } catch {
-    return { ok: false, reason: 'missing' }
+  const entriesRaw = await readdir(target, { withFileTypes: true }).catch(() => null)
+  if (entriesRaw === null) return { ok: false, reason: 'missing' }
+  // Annotate changed files with their porcelain status (M/A/D/R/U).
+  const statusMap = new Map()
+  const statusResult = await git(root, ['status', '--porcelain=v1', '-z'], 15_000)
+  if (!statusResult.failed) {
+    for (const entry of statusResult.out.split('\u0000')) {
+      if (entry.length < 4) continue
+      const xy = entry.slice(0, 2)
+      const filePath = entry.slice(3).replace(/\\/g, '/')
+      if (!filePath) continue
+      let letter = ''
+      if (xy === '??') letter = 'U'
+      else if (xy.includes('U') || xy === 'AA' || xy === 'DD') letter = '!'
+      else if (xy.includes('R') || xy.includes('C')) letter = 'R'
+      else if (xy.includes('A')) letter = 'A'
+      else if (xy.includes('D')) letter = 'D'
+      else if (xy.includes('M') || xy.includes('T')) letter = 'M'
+      if (letter) statusMap.set(filePath, letter)
+    }
   }
   const entries = entriesRaw
     .filter((entry) => entry.name !== '.git')
-    .map((entry) => ({ name: entry.name, path: relative === '' ? entry.name : `${relative}/${entry.name}`, type: entry.isDirectory() ? 'dir' : 'file', size: 0 }))
+    .map((entry) => {
+      const entryPath = relative === '' ? entry.name : `${relative}/${entry.name}`
+      return {
+        name: entry.name,
+        path: entryPath,
+        type: entry.isDirectory() ? 'dir' : 'file',
+        size: 0,
+        status: statusMap.get(entryPath) || '',
+      }
+    })
     .sort((left, right) => (left.type === right.type ? left.name.localeCompare(right.name) : left.type === 'dir' ? -1 : 1))
   return { ok: true, path: relative, entries }
 }
@@ -3086,7 +3110,8 @@ async function openLocalTerminal(rawPath) {
       // `start` needs an explicit empty title (`""`), otherwise the first token
       // is treated as the program name and Windows reports "cannot find dsh-git-bar".
       // Give the console a stable title instead of a stray backslash.
-      const child = spawn('cmd.exe', ['/c', 'start', '""', 'cmd.exe', '/k', `title dsh-git-bar && cd /d ${target}`], {
+      const title = (target.split(/[\\/]/).filter(Boolean).pop() || 'git').replace(/[^\w .-]/g, '_')
+      const child = spawn('cmd.exe', ['/c', 'start', '""', 'cmd.exe', '/k', `title ${title} && cd /d ${target}`], {
         detached: true,
         stdio: 'ignore',
         windowsHide: false,

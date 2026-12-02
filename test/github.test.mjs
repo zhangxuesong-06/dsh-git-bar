@@ -900,6 +900,11 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
     localTreeResult.ok === true && localTreeResult.entries.some((entry) => entry.name === 'README.md' && entry.type === 'file'),
     JSON.stringify(localTreeResult.entries),
   )
+  check(
+    'local tree: annotated status',
+    localTreeResult.entries.some((entry) => entry.name === 'dirty.txt' && entry.status === 'U'),
+    JSON.stringify(localTreeResult.entries),
+  )
   const localFileResult = await ask(repo, '/dsh-git-bar/local/file?path=' + encodeURIComponent(alpha) + '&file=README.md')
   check('local file: text preview', localFileResult.ok === true && localFileResult.text.includes('# alpha'), JSON.stringify(localFileResult))
   const badAction = await ask(repo, '/dsh-git-bar/local/git', 'POST', { path: alpha, action: 'unknown' })

@@ -343,6 +343,7 @@ window.__ModuleLoader__.load({
       branchesLabel: '分支',
       tagsLabel: '标签',
       switchFailed: '切换失败',
+      switchRef: '切换分支或标签',
       githubPanelLabel: 'GitHub',
       githubPanelSubtitle: '登录状态与权限',
       githubPanelSignedOutHint: '用浏览器登录后可提交与推送',
@@ -800,6 +801,7 @@ window.__ModuleLoader__.load({
       branchesLabel: 'Branch',
       tagsLabel: 'Tag',
       switchFailed: 'Switch failed',
+      switchRef: 'Switch branch or tag',
       githubPanelLabel: 'GitHub',
       githubPanelSubtitle: 'sign-in and scopes',
       githubPanelSignedOutHint: 'Sign in to commit and push',
@@ -2453,10 +2455,10 @@ window.__ModuleLoader__.load({
           onClick: function () {
             openDir('')
           }
-        }, repoLabel)
+        }, '📁 ' + repoLabel)
       ]
       segments.forEach(function (segment, index) {
-        crumbs.push(h('span', { className: 'gitbar-filebrowser-crumb-sep', key: 'sep-' + index, 'aria-hidden': 'true' }, '/'))
+        crumbs.push(h('span', { className: 'gitbar-filebrowser-crumb-sep', key: 'sep-' + index, 'aria-hidden': 'true' }, '›'))
         crumbs.push(h('button', {
           type: 'button',
           className: 'gitbar-filebrowser-crumb',
@@ -2488,6 +2490,7 @@ window.__ModuleLoader__.load({
             var entryPath = toText(entry && entry.path)
             var isDir = entry && entry.type === 'dir'
             var sizeText = isDir ? '' : formatFileSize(entry && entry.size)
+            var statusText = isDir ? '' : toText(entry && entry.status)
             return h(
               'button',
               {
@@ -2502,6 +2505,7 @@ window.__ModuleLoader__.load({
               },
               h('span', { className: 'gitbar-filebrowser-icon', 'aria-hidden': 'true' }, isDir ? '📁' : '📄'),
               h('span', { className: 'gitbar-filebrowser-name' }, toText(entry && entry.name) || entryPath),
+              statusText ? h('span', { className: 'gitbar-filebrowser-status gitbar-filebrowser-status-' + (statusText === '!' ? 'conflict' : statusText.toLowerCase()), title: statusText }, statusText) : null,
               sizeText ? h('span', { className: 'gitbar-filebrowser-size' }, sizeText) : null
             )
           })
@@ -2587,7 +2591,21 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: 'gitbar-filebrowser-preview' },
-              h('div', { className: 'gitbar-filebrowser-preview-head', title: selectedFile }, selectedFile || t('fileBrowserTitle')),
+              h(
+                'div',
+                { className: 'gitbar-filebrowser-preview-head', title: selectedFile },
+                selectedFile
+                  ? (function () {
+                    var parts = selectedFile.split('/')
+                    var name = parts.pop()
+                    var dirPart = parts.join('/')
+                    return [
+                      dirPart ? h('span', { className: 'gitbar-filebrowser-preview-dir', key: 'dir' }, dirPart + ' › ') : null,
+                      h('span', { className: 'gitbar-filebrowser-preview-name', key: 'name' }, name),
+                    ]
+                  })()
+                  : t('fileBrowserTitle')
+              ),
               previewBody
             )
           )
@@ -7346,6 +7364,15 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function graphGlyph(size) {
+      var box = size || 13
+      return h(
+        'svg',
+        { width: box, height: box, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true', focusable: 'false' },
+        h('path', { d: 'M2.5 4.2h2.2v2.2H2.5zM6.8 4.2h2.2v2.2H6.8zM11.1 4.2h2.2v2.2h-2.2zM4.6 6.4v2.2M9 6.4v2.2M2.5 9.6h2.2v2.2H2.5zM6.8 9.6h2.2v2.2H6.8zM11.1 9.6h2.2v2.2h-2.2z', fill: 'currentColor', opacity: 0.9 })
+      )
+    }
+
     function caretGlyph(open) {
       return h(
         'span',
@@ -8025,6 +8052,25 @@ window.__ModuleLoader__.load({
       '.gitbar-filebrowser-markdown table{border-collapse:collapse;margin:0.6em 0;font-size:11.5px}',
       '.gitbar-filebrowser-markdown th,.gitbar-filebrowser-markdown td{border:1px solid var(--dsw-alias-border-l1);padding:3px 8px}',
 
+      '.gitbar-graph-open{flex:0 0 auto;padding:0 3px}',
+      '.gitbar-refctl{position:relative;display:inline-flex;min-width:0;max-width:180px}',
+      '.gitbar-refmenu{position:absolute;top:calc(100% + 6px);left:0;z-index:2147483600;display:flex;gap:10px;padding:8px;min-width:300px;max-width:min(460px,calc(100vw - 48px));max-height:300px;overflow:hidden;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l2);border-radius:10px;box-shadow:0 10px 24px color-mix(in srgb, var(--dsw-alias-label-primary) 18%, transparent)}',
+      '.gitbar-refmenu-col{display:flex;flex-direction:column;gap:2px;min-width:130px;max-height:284px;overflow:auto;flex:1 1 0}',
+      '.gitbar-refmenu-title{font-size:10px;font-weight:600;color:var(--dsw-alias-label-secondary);padding:2px 6px 4px}',
+      '.gitbar-refmenu-item{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;padding:3px 6px;border:none;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-refmenu-item:hover{background:var(--dsw-alias-bg-layer-2)}',
+      '.gitbar-refmenu-item-current{color:var(--dsw-alias-brand-primary);font-weight:600}',
+      '.gitbar-refmenu-now{margin-left:auto;font-size:9.5px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-refmenu-empty{padding:4px 6px;font-size:11px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-filebrowser-status{flex:0 0 auto;width:14px;text-align:center;font-size:9.5px;font-weight:700;border-radius:3px}',
+      '.gitbar-filebrowser-status-m{color:var(--dsw-alias-state-warning-primary)}',
+      '.gitbar-filebrowser-status-a{color:var(--dsw-alias-state-success-primary)}',
+      '.gitbar-filebrowser-status-d{color:var(--dsw-alias-state-error-primary)}',
+      '.gitbar-filebrowser-status-r{color:var(--dsw-alias-brand-primary)}',
+      '.gitbar-filebrowser-status-u{color:var(--dsw-alias-state-success-primary);opacity:.85}',
+      '.gitbar-filebrowser-status-conflict{color:var(--dsw-alias-state-error-primary)}',
+      '.gitbar-filebrowser-preview-dir{color:var(--dsw-alias-label-tertiary)}',
+      '.gitbar-filebrowser-preview-name{color:var(--dsw-alias-label-primary);font-weight:600}',
       '.gitbar-filebrowser-hint{flex:0 0 auto;padding:6px 12px;border-top:1px solid var(--dsw-alias-border-l1);font-size:10px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-filebrowser-state{padding:12px;font-size:11.5px;color:var(--dsw-alias-label-secondary);display:flex;flex-direction:column;gap:8px;align-items:flex-start}',
       '.gitbar-filebrowser-error{color:var(--dsw-alias-state-error-primary)}',
@@ -14418,9 +14464,13 @@ window.__ModuleLoader__.load({
       var refsHook = useState(null)
       var refs = refsHook[0]
       var setRefs = refsHook[1]
+      var openHook = useState(false)
+      var open = openHook[0]
+      var setOpen = openHook[1]
       var pendingHook = useState(false)
       var pending = pendingHook[0]
       var setPending = pendingHook[1]
+      var rootRef = useRef(null)
       var alive = useRef(true)
       var abort = useRef(null)
 
@@ -14455,6 +14505,36 @@ window.__ModuleLoader__.load({
         }
       }, [sessionId])
 
+      useEffect(function () {
+        if (!open) return undefined
+        function onPointerDown(event) {
+          var node = rootRef.current
+          var target = event && event.target ? event.target : null
+          try {
+            if (node && target && typeof node.contains === 'function' && node.contains(target)) return
+          } catch (error) {
+            /* ignore */
+          }
+          setOpen(false)
+        }
+        try {
+          if (typeof document !== 'undefined' && document && typeof document.addEventListener === 'function') {
+            document.addEventListener('pointerdown', onPointerDown, true)
+          }
+        } catch (error) {
+          /* ignore */
+        }
+        return function () {
+          try {
+            if (typeof document !== 'undefined' && document && typeof document.removeEventListener === 'function') {
+              document.removeEventListener('pointerdown', onPointerDown, true)
+            }
+          } catch (error) {
+            /* ignore */
+          }
+        }
+      }, [open])
+
       function switchTo(body, label) {
         if (pending) return
         setPending(true)
@@ -14465,6 +14545,7 @@ window.__ModuleLoader__.load({
             if (!alive.current) return
             setPending(false)
             if (result && result.ok === true) {
+              setOpen(false)
               load()
               if (typeof props.onSwitched === 'function') props.onSwitched(label)
             } else if (typeof props.onFlash === 'function') {
@@ -14476,52 +14557,88 @@ window.__ModuleLoader__.load({
 
       var branches = refs && Array.isArray(refs.branches) ? refs.branches : []
       var tags = refs && Array.isArray(refs.tags) ? refs.tags : []
-      var current = refs && typeof refs.current === 'string' ? refs.current : ''
-      var branchOptions = branches.map(function (branch) {
-        return h('option', { key: 'b-' + branch.name, value: branch.name }, branch.name + (branch.current ? ' ✓' : ''))
-      })
-      return h(
-        'div',
-        { className: 'gitbar-refbar' },
-        h('span', { className: 'gitbar-refbar-label' }, t('branchesLabel')),
-        h(
-          'select',
+      var currentName = refs && typeof refs.current === 'string' && refs.current !== '' ? refs.current : toText(props.label)
+      if (refs && refs.detached === true && tags.length > 0) {
+        var head = toText(props.head).slice(0, 12)
+        for (var tagIndex = 0; tagIndex < tags.length; tagIndex += 1) {
+          if (head && toText(tags[tagIndex].hash).indexOf(head) === 0) {
+            currentName = toText(tags[tagIndex].name)
+            break
+          }
+        }
+      }
+      var branchItems = branches.map(function (branch) {
+        var name = toText(branch && branch.name)
+        return h(
+          'button',
           {
-            className: 'gitbar-refselect',
-            value: current,
-            disabled: pending,
-            'aria-label': t('branchesLabel'),
-            onChange: function (event) {
-              var name = toText(event && event.target ? event.target.value : '')
-              if (name && name !== current) switchTo({ branch: name }, name)
+            type: 'button',
+            className: 'gitbar-refmenu-item' + (branch && branch.current ? ' gitbar-refmenu-item-current' : ''),
+            key: 'b-' + name,
+            title: name,
+            onClick: function () {
+              switchTo({ branch: name }, name)
             }
           },
-          branchOptions
-        ),
-        tags.length > 0
-          ? h('span', { className: 'gitbar-refbar-label' }, t('tagsLabel'))
-          : null,
-        tags.length > 0
-          ? h(
-            'select',
-            {
-              className: 'gitbar-refselect',
-              value: '',
-              disabled: pending,
-              'aria-label': t('tagsLabel'),
-              onChange: function (event) {
-                var name = toText(event && event.target ? event.target.value : '')
-                if (name) switchTo({ detach: name }, name)
-              }
-            },
-            [h('option', { key: 'tag-empty', value: '' }, t('tagsLabel'))].concat(
-              tags.map(function (tag) {
-                return h('option', { key: 't-' + tag.name, value: tag.name }, tag.name)
+          name,
+          branch && branch.current ? h('span', { className: 'gitbar-refmenu-now' }, t('current')) : null
+        )
+      })
+      var tagItems = tags.map(function (tag) {
+        var name = toText(tag && tag.name)
+        return h(
+          'button',
+          {
+            type: 'button',
+            className: 'gitbar-refmenu-item gitbar-refmenu-item-tag',
+            key: 't-' + name,
+            title: (toText(tag && tag.hash) ? toText(tag.hash) + ' · ' : '') + name,
+            onClick: function () {
+              switchTo({ detach: name }, name)
+            }
+          },
+          name
+        )
+      })
+      return h(
+        'span',
+        { className: 'gitbar-refctl', ref: rootRef },
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'gitbar-branchbtn',
+            title: t('switchRef'),
+            'aria-expanded': open ? 'true' : 'false',
+            'aria-haspopup': 'menu',
+            onClick: function () {
+              setOpen(function (value) {
+                return !value
               })
-            )
+            }
+          },
+          h('span', { className: 'gitbar-branchbtn-label' }, currentName || 'HEAD'),
+          caretGlyph(open)
+        ),
+        open
+          ? h(
+            'div',
+            { className: 'gitbar-refmenu', role: 'menu' },
+            h(
+              'div',
+              { className: 'gitbar-refmenu-col' },
+              h('div', { className: 'gitbar-refmenu-title' }, t('branchesLabel')),
+              branchItems.length > 0 ? branchItems : h('div', { className: 'gitbar-refmenu-empty' }, '—')
+            ),
+            h(
+              'div',
+              { className: 'gitbar-refmenu-col' },
+              h('div', { className: 'gitbar-refmenu-title' }, t('tagsLabel')),
+              tagItems.length > 0 ? tagItems : h('div', { className: 'gitbar-refmenu-empty' }, '—')
+            ),
+            pending ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null
           )
-          : null,
-        pending ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null
+          : null
       )
     }
 
@@ -14609,16 +14726,13 @@ window.__ModuleLoader__.load({
           headBits.push(h('span', { className: 'gitbar-upstream', key: 'upstream', title: toText(state.upstream) }, toText(state.upstream)))
         }
 
-        // Always a control, in every state: in graph mode it toggles the body
-        // back to the list even when HEAD is detached or state is unavailable.
-        var branchControl = h(
+        var graphButton = h(
           'button',
           {
             type: 'button',
-            className: 'gitbar-branchbtn',
+            className: 'gitbar-btn gitbar-graph-open',
             title: mode === 'graph' ? t('backToList') : t('openGraph'),
-            'aria-expanded': mode === 'graph' || mode === 'branches' ? 'true' : 'false',
-            'aria-haspopup': 'dialog',
+            'aria-label': mode === 'graph' ? t('backToList') : t('openGraph'),
             onClick: function () {
               try {
                 if (typeof props.onOpenGraph === 'function') props.onOpenGraph()
@@ -14627,14 +14741,24 @@ window.__ModuleLoader__.load({
               }
             }
           },
-          h('span', { className: 'gitbar-branchbtn-label' }, branchLabel),
-          caretGlyph(mode === 'branches')
+          graphGlyph(13)
         )
+        var branchControl = h(RefSwitcher, {
+          key: 'ref-switcher',
+          t: t,
+          sessionId: props.sessionId,
+          label: branchLabel,
+          head: state && state.head,
+          detached: state && state.detached,
+          onSwitched: props.onSwitched,
+          onFlash: props.onFlash
+        })
 
         var headRow = h(
           'div',
           { className: 'gitbar-panelhead', key: 'head' },
           h('span', { className: 'gitbar-headglyph', 'aria-hidden': 'true' }, branchGlyph(13)),
+          graphButton,
           branchControl,
           headBits.length > 0 ? h('span', { className: 'gitbar-headmeta' }, headBits) : null,
           h('span', { className: 'gitbar-spacer' }),
@@ -14816,14 +14940,7 @@ window.__ModuleLoader__.load({
           body
         )
 
-        var refSwitcherRow = h(RefSwitcher, {
-          key: 'ref-switcher',
-          t: t,
-          sessionId: props.sessionId,
-          onSwitched: props.onSwitched,
-          onFlash: props.onFlash
-        })
-        var children = [headRow, refSwitcherRow]
+        var children = [headRow]
         if (flashRow) children.push(flashRow)
         if (chipsRow) children.push(chipsRow)
         children.push(bodyNode)
