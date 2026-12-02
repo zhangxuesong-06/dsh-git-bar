@@ -7394,15 +7394,12 @@ window.__ModuleLoader__.load({
       var box = size || 13
       return h(
         'svg',
-        { width: box, height: box, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true', focusable: 'false' },
-        h('path', { d: 'M4 3.2v9.6', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round' }),
-        h('path', { d: 'M4 8.2h4.1c2 0 3.1 1.1 3.1 3.1v1.4', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round' }),
-        h('path', { d: 'M4 5.4h6.2', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round' }),
-        h('circle', { cx: 4, cy: 3.2, r: 1.6, fill: 'currentColor' }),
-        h('circle', { cx: 4, cy: 8.2, r: 1.6, fill: 'currentColor' }),
-        h('circle', { cx: 4, cy: 12.8, r: 1.6, fill: 'currentColor' }),
-        h('circle', { cx: 11.2, cy: 5.4, r: 1.4, fill: 'currentColor' }),
-        h('circle', { cx: 11.2, cy: 12.7, r: 1.4, fill: 'currentColor' })
+        { width: box, height: box, viewBox: '0 0 16 16', fill: 'currentColor', focusable: 'false', 'aria-hidden': 'true' },
+        h('circle', { cx: 4, cy: 3.5, r: 1.8 }),
+        h('circle', { cx: 4, cy: 12.5, r: 1.8 }),
+        h('circle', { cx: 12, cy: 4.5, r: 1.8 }),
+        h('path', { d: 'M4 5.4v5.2', stroke: 'currentColor', strokeWidth: 1.6, fill: 'none' }),
+        h('path', { d: 'M12 6.4v1.4a2 2 0 0 1-2 2H4', stroke: 'currentColor', strokeWidth: 1.6, fill: 'none' })
       )
     }
 
@@ -7464,7 +7461,7 @@ window.__ModuleLoader__.load({
       '@keyframes gitbar-panel-out{from{opacity:1;transform:translateY(0) scale(1)}to{opacity:0;transform:translateY(-4px) scale(.98)}}',
       '.gitbar-panelhead{display:flex;align-items:center;gap:6px;flex:0 0 auto;padding:7px 8px;border-bottom:1px solid var(--dsw-alias-border-l1)}',
       '.gitbar-headglyph{display:inline-flex;flex:0 0 auto;align-items:center;color:var(--dsw-alias-label-secondary)}',
-      '.gitbar-headglyph.gitbar-graph-open{border:none;background:transparent;padding:0;cursor:pointer}',
+      '.gitbar-headglyph.gitbar-graph-open{border:none;background:transparent;padding:0;cursor:pointer;margin-right:6px}',
       '.gitbar-headglyph.gitbar-graph-open:hover{color:var(--dsw-alias-brand-primary)}',
       '.gitbar-branchbtn{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%;padding:1px 4px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-weight:600;font-size:12.5px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease}',
       '.gitbar-branchbtn:hover{background:var(--dsw-alias-bg-layer-2)}',
@@ -8089,7 +8086,8 @@ window.__ModuleLoader__.load({
 
       '.gitbar-graph-open{flex:0 0 auto;padding:0 3px}',
       '.gitbar-refctl{position:relative;display:inline-flex;min-width:0;max-width:180px}',
-      '.gitbar-refmenu{position:fixed;z-index:2147483647;display:flex;gap:10px;padding:8px;min-width:300px;max-width:min(460px,calc(100vw - 48px));max-height:min(70vh,420px);overflow:hidden;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l2);border-radius:10px;box-shadow:0 10px 24px color-mix(in srgb, var(--dsw-alias-label-primary) 18%, transparent)}',
+      '.gitbar-refmenu-dialog{overflow:visible}',
+      '.gitbar-refmenu{position:static;display:flex;gap:10px;padding:8px;min-width:300px;max-width:min(460px,calc(100vw - 48px));max-height:min(70vh,420px);overflow:hidden;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l2);border-radius:10px;box-shadow:0 10px 24px color-mix(in srgb, var(--dsw-alias-label-primary) 18%, transparent)}',
       '.gitbar-refmenu-col{display:flex;flex-direction:column;gap:3px;min-width:130px;max-height:360px;overflow:auto;flex:1 1 0}',
       '.gitbar-refmenu-title{font-size:10px;font-weight:600;color:var(--dsw-alias-label-secondary);padding:2px 6px 4px}',
       '.gitbar-refmenu-item{display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;padding:6px 8px;min-height:26px;border:none;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;line-height:1.5;text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
@@ -14508,6 +14506,7 @@ window.__ModuleLoader__.load({
       var rootRef = useRef(null)
       var alive = useRef(true)
       var abort = useRef(null)
+      var menuRef = useRef(null)
 
       function load() {
         try {
@@ -14564,6 +14563,23 @@ window.__ModuleLoader__.load({
             if (typeof document !== 'undefined' && document && typeof document.removeEventListener === 'function') {
               document.removeEventListener('pointerdown', onPointerDown, true)
             }
+          } catch (error) {
+            /* ignore */
+          }
+        }
+      }, [open])
+
+      useEffect(function () {
+        if (!open) return undefined
+        var element = menuRef.current
+        try {
+          if (element && typeof element.show === 'function' && element.open !== true) element.show()
+        } catch (error) {
+          /* already open */
+        }
+        return function () {
+          try {
+            if (element && typeof element.close === 'function' && element.open === true) element.close()
           } catch (error) {
             /* ignore */
           }
@@ -14669,25 +14685,38 @@ window.__ModuleLoader__.load({
         ),
         open
           ? h(
-            'div',
+            'dialog',
             {
-              className: 'gitbar-refmenu',
+              ref: menuRef,
+              className: 'gitbar-panel gitbar-refmenu-dialog',
               role: 'menu',
-              style: { position: 'fixed', left: String(menuPos ? menuPos.left : 8) + 'px', top: String(menuPos ? menuPos.top : 8) + 'px' },
+              onCancel: function (event) {
+                try {
+                  if (event && typeof event.preventDefault === 'function') event.preventDefault()
+                } catch (error) {
+                  /* ignore */
+                }
+                setOpen(false)
+              },
+              style: { position: 'fixed', left: String(menuPos ? menuPos.left : 8) + 'px', top: String(menuPos ? menuPos.top : 8) + 'px', margin: 0, padding: 0, border: 0, background: 'transparent', maxWidth: 'none', maxHeight: 'none', zIndex: 2147483647 },
             },
             h(
               'div',
-              { className: 'gitbar-refmenu-col' },
-              h('div', { className: 'gitbar-refmenu-title' }, t('branchesLabel')),
-              branchItems.length > 0 ? branchItems : h('div', { className: 'gitbar-refmenu-empty' }, '—')
-            ),
-            h(
-              'div',
-              { className: 'gitbar-refmenu-col' },
-              h('div', { className: 'gitbar-refmenu-title' }, t('tagsLabel')),
-              tagItems.length > 0 ? tagItems : h('div', { className: 'gitbar-refmenu-empty' }, '—')
-            ),
-            pending ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null
+              { className: 'gitbar-refmenu' },
+              h(
+                'div',
+                { className: 'gitbar-refmenu-col' },
+                h('div', { className: 'gitbar-refmenu-title' }, t('branchesLabel')),
+                branchItems.length > 0 ? branchItems : h('div', { className: 'gitbar-refmenu-empty' }, '—')
+              ),
+              h(
+                'div',
+                { className: 'gitbar-refmenu-col' },
+                h('div', { className: 'gitbar-refmenu-title' }, t('tagsLabel')),
+                tagItems.length > 0 ? tagItems : h('div', { className: 'gitbar-refmenu-empty' }, '—')
+              ),
+              pending ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null
+            )
           )
           : null
       )
