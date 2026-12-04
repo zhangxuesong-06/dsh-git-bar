@@ -909,6 +909,12 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
   check('local file: text preview', localFileResult.ok === true && localFileResult.text.includes('# alpha'), JSON.stringify(localFileResult))
   const badAction = await ask(repo, '/dsh-git-bar/local/git', 'POST', { path: alpha, action: 'unknown' })
   check('local git: rejects unknown action', badAction.ok === false && badAction.reason === 'unknown-action', JSON.stringify(badAction))
+  const suggestionResult = await ask(repo, '/dsh-git-bar/suggestions')
+  check(
+    'suggestions: route shape',
+    suggestionResult.ok === true && Array.isArray(suggestionResult.suggestions),
+    JSON.stringify(suggestionResult),
+  )
   const badTerminal = await ask(repo, '/dsh-git-bar/local/terminal', 'POST', { path: 'relative' })
   check('local terminal: rejects a bad path', badTerminal.ok === false && badTerminal.reason === 'bad-path', JSON.stringify(badTerminal))
   const notRepoDir = join(root, 'plain-dir')

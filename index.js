@@ -3063,6 +3063,114 @@ async function localFile(rawPath, filePath) {
   return { ok: true, path: relative, binary, size: buffer.length, text: text.slice(0, 300_000), truncated: text.length > 300_000 }
 }
 
+/** Short, git-derived follow-up suggestions for the composer dock. */
+async function workspaceSuggestions(ctx, url) {
+  const workspace = resolveWorkspace(ctx, url)
+  const root = await repositoryRoot(workspace.cwd)
+  if (!root) return { ok: true, cwd: workspace.cwd, suggestions: [], refreshAfterMs: 60000 }
+  const [branchRes, statusRes, logRes, upstreamRes, remoteRes, remoteRefsRes, tagRes] = await Promise.all([
+    git(root, ['symbolic-ref', '--short', '-q', 'HEAD'], 8000),
+    git(root, ['status', '--porcelain=v1', '-z'], 12000),
+    git(root, ['log', '-1', '--pretty=%s'], 8000),
+    git(root, ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'], 10000),
+    git(root, ['remote', 'get-url', 'origin'], 8000),
+    git(root, ['for-each-ref', 'refs/remotes/origin', '--format=%(refname:short)'], 10000),
+    git(root, ['for-each-ref', 'refs/tags', '--count', '200', '--format=%(refname:short)'], 8000),
+  ])
+  const branch = branchRes.failed ? '' : branchRes.out.trim()
+  const changes = statusRes.failed ? [] : statusRes.out.split('\u0000').filter((line) => line.length > 3)
+  const dirty = changes.length
+  let ahead = 0
+  let behind = 0
+  if (!upstreamRes.failed) {
+    const parts = upstreamRes.out.trim().split(/\s+/)
+    ahead = Number(parts[0]) || 0
+    behind = Number(parts[1]) || 0
+  }
+  const subject = logRes.failed ? '' : logRes.out.trim()
+  const remote = remoteRes.failed ? '' : remoteRes.out.trim()
+  const remoteRefs = remoteRefsRes.failed ? [] : remoteRefsRes.out.split('\n').filter(Boolean)
+  const tags = tagRes.failed ? [] : tagRes.out.split('\n').filter(Boolean)
+  const suggestions = []
+  if (dirty > 0) {
+    suggestions.push({
+      id: 'commit-dirty',
+      title: '提交当前改动（' + dirty + ' 处）',
+      detail: '工作区有 ' + dirty + ' 处未提交改动，先整理成一次提交，避免丢失。',
+      prompt: '请检查当前工作区的未提交改动，整理成一次清晰的提交，并说明改了什么。',
+    })
+  }
+  if (ahead > 0) {
+    suggestions.push({
+      id: 'push-ahead',
+      title: '推送 ' + ahead + ' 个本地提交',
+      detail: '当前分支比远端多 ' + ahead + ' 个提交，可以推送到远端。',
+      prompt: '当前分支有 ' + ahead + ' 个本地提交尚未推送，请检查后帮我推送，并说明推送结果。',
+    })
+  }
+  if (behind > 0) {
+    suggestions.push({
+      id: 'pull-behind',
+      title: '同步远端 ' + behind + ' 个提交',
+      detail: '当前分支落后远端 ' + behind + ' 个提交，建议先拉取更新。',
+      prompt: '当前分支落后远端 ' + behind + ' 个提交，请先安全地拉取更新，再告诉我有没有冲突。',
+    })
+  }
+  if (subject) {
+    suggestions.push({
+      id: 'continue-last',
+      title: '继续「' + subject.slice(0, 28) + '」',
+      detail: '基于最近提交继续完善相关实现或补充验证。',
+      prompt: '请基于最近提交「' + subject + '」继续完善相关实现，先说明你准备做什么。',
+    })
+  }
+  if (remote && /github\.com/i.test(remote)) {
+    suggestions.push({
+      id: 'remote-check',
+      title: '检查远端仓库状态',
+      detail: '远端：' + remote.replace(/^https?:\/\//, '').slice(0, 80),
+      prompt: '请检查远端仓库的最新状态，看看有没有需要同步的分支、标签或待处理事项。',
+    })
+  }
+  if (remoteRefs.length > 0) {
+    suggestions.push({
+      id: 'remote-branches',
+      title: '浏览远端 ' + remoteRefs.length + ' 个分支',
+      detail: '远端分支较多，可检查是否有需要跟进的分支。',
+      prompt: '请列出远端仓库的分支，并帮我判断哪些分支需要跟进或合并。',
+    })
+  }
+  if (tags.length > 0) {
+    suggestions.push({
+      id: 'tags-check',
+      title: '检查标签与发布',
+      detail: '仓库有 ' + tags.length + ' 个标签，可确认版本与发布状态。',
+      prompt: '请检查当前仓库的标签与版本情况，判断是否需要新的发布或版本更新。',
+    })
+  }
+  suggestions.push(
+    {
+      id: 'run-tests',
+      title: '运行测试并修复失败项',
+      detail: '先跑一遍项目测试，确认当前改动没有回归。',
+      prompt: '请运行项目测试，汇总失败项并修复明显的问题。',
+    },
+    {
+      id: 'review-changes',
+      title: '审查最近改动',
+      detail: '检查最近改动是否有遗漏的边界情况。',
+      prompt: '请审查当前工作区最近的改动，指出风险点和可以补的测试。',
+    },
+  )
+  return {
+    ok: true,
+    cwd: workspace.cwd,
+    branch,
+    suggestions: suggestions.slice(0, 6),
+    refreshAfterMs: 45_000 + Math.floor(Math.random() * 45_000),
+  }
+}
+
 /** Pull / fetch / checkout inside a local repository. */
 async function localGitAction(rawPath, action, branch) {
   const info = await localRepoRoot(rawPath)
@@ -3674,7 +3782,7 @@ async function handle(ctx, req, res) {
         send(200, await openLocalFolder(payload && typeof payload.path === 'string' ? payload.path : ''))
         return
       }
-      send(404, { ok: false, reason: 'unknown-action' })
+    send(404, { ok: false, reason: 'unknown-action' })
       return
     }
 
@@ -4025,6 +4133,11 @@ async function handle(ctx, req, res) {
         200,
         await collectCommitDiff(root, url.searchParams.get('hash') ?? '', url.searchParams.get('path') ?? ''),
       )
+      return
+    }
+
+    if (action === 'suggestions') {
+      send(200, await workspaceSuggestions(ctx, url))
       return
     }
 

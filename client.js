@@ -344,6 +344,8 @@ window.__ModuleLoader__.load({
       tagsLabel: '标签',
       switchFailed: '切换失败',
       switchRef: '切换分支或标签',
+      suggestionHint: '点击填入',
+      suggestionApplied: '已填入',
       fileStatusModified: '已修改',
       fileStatusAdded: '新增',
       fileStatusDeleted: '删除',
@@ -808,6 +810,8 @@ window.__ModuleLoader__.load({
       tagsLabel: 'Tag',
       switchFailed: 'Switch failed',
       switchRef: 'Switch branch or tag',
+      suggestionHint: 'Click to insert',
+      suggestionApplied: 'Inserted',
       fileStatusModified: 'Modified',
       fileStatusAdded: 'Added',
       fileStatusDeleted: 'Deleted',
@@ -1731,6 +1735,31 @@ window.__ModuleLoader__.load({
       }
       return { start: start, get: get, list: list, update: update, remove: remove, subscribe: subscribe }
     })()
+    var gitbarSuggestionCache = typeof Map === 'function' ? new Map() : null
+    function prefetchWorkspaceSuggestions(sessionId, done) {
+      var id = toText(sessionId)
+      if (!id || !gitbarSuggestionCache) return
+      var cached = gitbarSuggestionCache.get(id)
+      if (cached && Date.now() - cached.at < 120000) {
+        if (typeof done === 'function') done(cached.data)
+        return
+      }
+      requestJson(
+        withQuery('/dsh-git-bar/suggestions', [{ key: 'session', value: id }]),
+        null,
+        function (result) {
+          if (result && result.ok === true && Array.isArray(result.suggestions)) {
+            gitbarSuggestionCache.set(id, { at: Date.now(), data: result })
+          }
+          if (typeof done === 'function') done(result)
+        }
+      )
+    }
+    function readWorkspaceSuggestions(sessionId) {
+      if (!gitbarSuggestionCache) return null
+      var cached = gitbarSuggestionCache.get(toText(sessionId))
+      return cached && Date.now() - cached.at < 120000 ? cached.data : null
+    }
     var GIT_BRANCH_ICON_PATH = 'M5 1.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm0 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm7-2.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z'
     var gitbarUiModeStore = (function () {
       var state = { mode: 'github', config: null }
@@ -2149,6 +2178,127 @@ window.__ModuleLoader__.load({
     }
 
     // Main panel: switches between the GitHub account page and the local git page.
+    /** One-line, occasionally refreshed follow-up suggestion above the composer. */
+    function WorkspaceSuggestionDock(props) {
+      var t = props.t || translate
+      var sessionId = toText(props.sessionId)
+      var blank = !props.session || props.session.blank === true
+      var cached = readWorkspaceSuggestions(sessionId)
+      var dataHook = useState(cached)
+      var data = dataHook[0]
+      var setData = dataHook[1]
+      var currentHook = useState(null)
+      var current = currentHook[0]
+      var setCurrent = currentHook[1]
+      var hoverHook = useState(false)
+      var hovered = hoverHook[0]
+      var setHovered = hoverHook[1]
+      var appliedHook = useState(false)
+      var applied = appliedHook[0]
+      var setApplied = appliedHook[1]
+      var alive = useRef(true)
+
+      function pickNext(previous) {
+        try {
+          var list = data && Array.isArray(data.suggestions) ? data.suggestions : []
+          if (list.length === 0) return null
+          var pool = list.filter(function (item) {
+            return !previous || item.id !== previous.id
+          })
+          if (pool.length === 0) pool = list
+          return pool[Math.floor(Math.random() * pool.length)]
+        } catch (error) {
+          return null
+        }
+      }
+
+      useEffect(function () {
+        alive.current = true
+        setApplied(false)
+        if (!blank || !sessionId) return undefined
+        var cachedNow = readWorkspaceSuggestions(sessionId)
+        if (cachedNow) {
+          setData(cachedNow)
+          setCurrent(pickNext(null))
+          return undefined
+        }
+        prefetchWorkspaceSuggestions(sessionId, function (result) {
+          if (!alive.current) return
+          if (result && result.ok === true && Array.isArray(result.suggestions)) {
+            setData(result)
+            setCurrent(pickNext(null))
+          }
+        })
+        return undefined
+      }, [sessionId, blank])
+
+      useEffect(function () {
+        if (!blank || !data || !Array.isArray(data.suggestions) || data.suggestions.length === 0) return undefined
+        if (!current) setCurrent(pickNext(null))
+        var delay = Math.max(30000, Math.min(150000, toNumber(data.refreshAfterMs) || 60000))
+        var timer = null
+        function scheduleRefresh() {
+          timer = setTimeout(function () {
+            if (!alive.current) return
+            if (Math.random() < 0.65) {
+              var next = pickNext(current)
+              if (next) {
+                setCurrent(next)
+                setApplied(false)
+              }
+            }
+            scheduleRefresh()
+          }, delay + Math.floor(Math.random() * 15000))
+        }
+        scheduleRefresh()
+        return function () {
+          if (timer !== null) clearTimeout(timer)
+          timer = null
+        }
+      }, [data, current, blank])
+
+      function applySuggestion() {
+        if (!current || !current.prompt) return
+        try {
+          var actions = props.inputActions
+          var span = actions && typeof actions.captureInsertion === 'function' ? actions.captureInsertion() : null
+          var result = actions && typeof actions.insertText === 'function' ? actions.insertText(current.prompt, span) : null
+          if (result && typeof result.catch === 'function') result.catch(function () {})
+          setApplied(true)
+          setTimeout(function () {
+            if (alive.current) setApplied(false)
+          }, 1600)
+        } catch (error) {
+          /* keep the suggestion visible */
+        }
+      }
+
+      if (!blank || !current) return null
+      return h(
+        'div',
+        { className: 'gitbar-suggest-wrap' },
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'gitbar-suggest' + (hovered ? ' gitbar-suggest-hover' : '') + (applied ? ' gitbar-suggest-applied' : ''),
+            title: current.detail || current.title,
+            onMouseEnter: function () { setHovered(true) },
+            onMouseLeave: function () { setHovered(false) },
+            onFocus: function () { setHovered(true) },
+            onBlur: function () { setHovered(false) },
+            onClick: applySuggestion
+          },
+          h('span', { className: 'gitbar-suggest-badge' }, applied ? '✓' : '建议'),
+          h('span', { className: 'gitbar-suggest-title' }, toText(current.title)),
+          h('span', { className: 'gitbar-suggest-hint' }, applied ? t('suggestionApplied') : t('suggestionHint')),
+          hovered
+            ? h('span', { className: 'gitbar-suggest-detail', role: 'tooltip' }, toText(current.detail))
+            : null
+        )
+      )
+    }
+
     function GitbarMainPanel(props) {
       var modeHook = useState(gitbarUiMode())
       var mode = modeHook[0]
@@ -7451,6 +7601,14 @@ window.__ModuleLoader__.load({
       '.gitbar-count-error{color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-pulse{will-change:opacity;animation:gitbar-pulse 120ms ease both}',
       '@keyframes gitbar-pulse{from{opacity:.45}to{opacity:1}}',
+      '.gitbar-suggest-wrap{display:flex;justify-content:center;padding:0 12px 6px}',
+      '.gitbar-suggest{position:relative;display:flex;align-items:center;gap:8px;max-width:760px;width:100%;box-sizing:border-box;padding:5px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;text-align:left;cursor:pointer;transition:background 140ms ease,border-color 140ms ease}',
+      '.gitbar-suggest:hover,.gitbar-suggest-hover{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}',
+      '.gitbar-suggest-applied{border-color:var(--dsw-alias-state-success-primary)}',
+      '.gitbar-suggest-badge{flex:0 0 auto;font-size:9.5px;line-height:15px;padding:0 5px;border-radius:4px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-brand-primary);font-weight:600}',
+      '.gitbar-suggest-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}',
+      '.gitbar-suggest-hint{flex:0 0 auto;font-size:9.5px;color:var(--dsw-alias-label-tertiary)}',
+      '.gitbar-suggest-detail{position:absolute;left:8px;bottom:calc(100% + 6px);max-width:460px;padding:7px 10px;border-radius:8px;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l2);box-shadow:0 8px 22px color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);font-size:11px;line-height:1.5;white-space:normal;color:var(--dsw-alias-label-primary);z-index:30;pointer-events:none}',
       '.gitbar-panel{position:fixed;box-sizing:border-box;display:flex;flex-direction:column;min-height:0;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l2);border-radius:12px;box-shadow:0 12px 32px color-mix(in srgb, var(--dsw-alias-label-primary) 20%, transparent);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:1.45;overflow:hidden;text-align:left;transform-origin:top right}',
       '.gitbar-panel-anim{will-change:transform,opacity;animation:gitbar-panel-in 150ms cubic-bezier(0.2,0,0,1) both}',
       '.gitbar-panel-closing{will-change:transform,opacity;animation:gitbar-panel-out 120ms cubic-bezier(0.2,0,0,1) both;pointer-events:none}',
@@ -16311,6 +16469,32 @@ window.__ModuleLoader__.load({
           })
         } catch (error) {
           /* the header avatar is optional */
+        }
+
+        // Composer dock: one-line workspace follow-up suggestion above the input.
+        try {
+          ctx.slots.inject('conversation.input.dock', function () {
+            return ctx.slots.register(
+              { name: 'conversation.input.dock', id: ENTRY_ID + ':suggestions', order: 5 },
+              function (slotProps) {
+                var suggestionProps = {}
+                try {
+                  if (slotProps && typeof slotProps === 'object') {
+                    for (var suggestionKey in slotProps) {
+                      if (Object.prototype.hasOwnProperty.call(slotProps, suggestionKey)) suggestionProps[suggestionKey] = slotProps[suggestionKey]
+                    }
+                  }
+                } catch (error) {
+                  suggestionProps = {}
+                }
+                suggestionProps.t = translate
+                suggestionProps.sessionId = toText(suggestionProps.sessionId) || lastCapsuleSessionId
+                return h(WorkspaceSuggestionDock, suggestionProps)
+              }
+            )
+          })
+        } catch (error) {
+          /* the composer dock is optional */
         }
 
         // Left plugin rail: the account page + its sidebar entry (official keys).

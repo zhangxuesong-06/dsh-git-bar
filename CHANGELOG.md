@@ -3,6 +3,17 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.5.0] - 2026-12-04
+
+### 功能
+
+- **新会话后续建议**：在工作区新会话的输入框上方显示一行建议（来自当前工作区 Git 状态与远端仓库信息）。
+  - 只在新会话（`SessionSnapshot.blank`）显示；
+  - 悬停高亮并显示一句简短详情；
+  - 点击通过 `InputActions.captureInsertion()` + `insertText()` 把建议提示词填入对话框；
+  - 概率刷新（约 45–90 秒，65% 概率换一条），建议列表按 Session 缓存 2 分钟并预取，切换会话/重进时即时显示；
+  - Host 新增 `GET /dsh-git-bar/suggestions?session=`，根据改动数、ahead/behind、最近提交、远端、标签等生成最多 6 条建议。
+
 ## [1.4.66] - 2026-12-02
 
 ### 修复
