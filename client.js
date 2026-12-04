@@ -2182,7 +2182,7 @@ window.__ModuleLoader__.load({
     }
 
     // Main panel: switches between the GitHub account page and the local git page.
-    /** Folder = current workspace; globe = remote Git. */
+    /** Git branch = current workspace; GitHub mark = remote Git. */
     function suggestionSourceGlyph(source, t) {
       var remote = toText(source) === 'remote'
       var label = remote ? t('suggestionSourceRemote') : t('suggestionSourceWorkspace')
@@ -2190,23 +2190,11 @@ window.__ModuleLoader__.load({
         'span',
         { className: 'gitbar-suggest-source ' + (remote ? 'gitbar-suggest-source-remote' : 'gitbar-suggest-source-workspace'), title: label, 'aria-label': label },
         remote
-          ? h(
-            'svg',
-            { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true', focusable: 'false' },
-            h('circle', { cx: 8, cy: 8, r: 5.4, stroke: 'currentColor', strokeWidth: 1.2 }),
-            h('path', { d: 'M2.6 8h10.8M8 2.6c1.7 1.5 2.6 3.3 2.6 5.4S9.7 12 8 13.4C6.3 12 5.4 10.1 5.4 8S6.3 4.1 8 2.6Z', stroke: 'currentColor', strokeWidth: 1.1 }),
-            h('path', { d: 'M3.6 4.7h8.8M3.6 11.3h8.8', stroke: 'currentColor', strokeWidth: 1, opacity: 0.7 })
-          )
-          : h(
-            'svg',
-            { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true', focusable: 'false' },
-            h('path', { d: 'M2.2 4.4h4l1.2 1.4h6.4v6.2H2.2z', stroke: 'currentColor', strokeWidth: 1.2, strokeLinejoin: 'round' }),
-            h('path', { d: 'M2.2 5.8h11.6', stroke: 'currentColor', strokeWidth: 1.1 })
-          )
+          ? h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'currentColor', 'aria-hidden': 'true', focusable: 'false' }, h('path', { d: GITHUB_MARK_PATH }))
+          : branchGlyph(14)
       )
     }
 
-    /** One-line, occasionally refreshed follow-up suggestion above the composer. */
     function WorkspaceSuggestionDock(props) {
       var t = props.t || translate
       var sessionId = toText(props.sessionId)
@@ -2224,6 +2212,9 @@ window.__ModuleLoader__.load({
       var appliedHook = useState(false)
       var applied = appliedHook[0]
       var setApplied = appliedHook[1]
+      var visibleHook = useState(true)
+      var visible = visibleHook[0]
+      var setVisible = visibleHook[1]
       var alive = useRef(true)
 
       function pickNext(previous) {
@@ -2285,6 +2276,10 @@ window.__ModuleLoader__.load({
         }
       }, [data, current, blank])
 
+      useEffect(function () {
+        setVisible(true)
+      }, [current && current.id])
+
       function applySuggestion() {
         if (!current || !current.prompt) return
         try {
@@ -2293,6 +2288,7 @@ window.__ModuleLoader__.load({
           var result = actions && typeof actions.insertText === 'function' ? actions.insertText(current.prompt, span) : null
           if (result && typeof result.catch === 'function') result.catch(function () {})
           setApplied(true)
+          setVisible(false)
           setTimeout(function () {
             if (alive.current) setApplied(false)
           }, 1600)
@@ -2301,7 +2297,7 @@ window.__ModuleLoader__.load({
         }
       }
 
-      if (!blank || !current) return null
+      if (!blank || !current || !visible) return null
       return h(
         'div',
         { className: 'gitbar-suggest-wrap' },
@@ -7629,14 +7625,15 @@ window.__ModuleLoader__.load({
       '.gitbar-count-error{color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-pulse{will-change:opacity;animation:gitbar-pulse 120ms ease both}',
       '@keyframes gitbar-pulse{from{opacity:.45}to{opacity:1}}',
-      '.gitbar-suggest-wrap{display:flex;justify-content:center;padding:0 12px 6px}',
-      '.gitbar-suggest{position:relative;display:flex;align-items:center;gap:7px;max-width:760px;width:100%;box-sizing:border-box;padding:2px 2px;border:none;border-radius:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;text-align:left;cursor:pointer}',
-      '.gitbar-suggest:hover,.gitbar-suggest-hover{background:transparent;color:var(--dsw-alias-label-primary)}',
+      '.gitbar-suggest-wrap{display:flex;justify-content:center;padding:4px 12px 12px}',
+      '.gitbar-suggest{position:relative;display:flex;align-items:center;gap:8px;max-width:760px;width:100%;box-sizing:border-box;padding:4px 2px;border:none;border-radius:0;background:transparent;color:var(--dsw-alias-label-tertiary);opacity:.88;font:inherit;font-size:13px;text-align:left;cursor:pointer;transition:color 120ms ease,opacity 120ms ease}',
+      '.gitbar-suggest:hover,.gitbar-suggest-hover{background:transparent;color:var(--dsw-alias-label-primary);opacity:1}',
       '.gitbar-suggest:hover .gitbar-suggest-title,.gitbar-suggest-hover .gitbar-suggest-title{color:var(--dsw-alias-brand-primary);text-decoration:underline}',
       '.gitbar-suggest-applied .gitbar-suggest-title{color:var(--dsw-alias-state-success-primary)}',
-      '.gitbar-suggest-source{flex:0 0 auto;display:inline-flex;align-items:center;color:var(--dsw-alias-label-tertiary)}',
-      '.gitbar-suggest-source-remote{color:var(--dsw-alias-brand-primary)}',
-      '.gitbar-suggest-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600}',
+      '.gitbar-suggest-source{flex:0 0 auto;display:inline-flex;align-items:center;color:var(--dsw-alias-label-tertiary);opacity:.72}',
+      '.gitbar-suggest:hover .gitbar-suggest-source,.gitbar-suggest-hover .gitbar-suggest-source{opacity:1;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-suggest-source-remote{color:var(--dsw-alias-label-tertiary)}',
+      '.gitbar-suggest-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500}',
       '.gitbar-suggest-hint{flex:0 0 auto;font-size:10.5px;color:var(--dsw-alias-label-tertiary)}',
       '.gitbar-suggest-detail{position:absolute;left:8px;bottom:calc(100% + 6px);max-width:460px;padding:7px 10px;border-radius:8px;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l2);box-shadow:0 8px 22px color-mix(in srgb, var(--dsw-alias-label-primary) 16%, transparent);font-size:11px;line-height:1.5;white-space:normal;color:var(--dsw-alias-label-primary);z-index:30;pointer-events:none}',
       '.gitbar-panel{position:fixed;box-sizing:border-box;display:flex;flex-direction:column;min-height:0;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l2);border-radius:12px;box-shadow:0 12px 32px color-mix(in srgb, var(--dsw-alias-label-primary) 20%, transparent);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:1.45;overflow:hidden;text-align:left;transform-origin:top right}',
