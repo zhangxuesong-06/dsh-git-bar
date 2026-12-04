@@ -3096,6 +3096,7 @@ async function workspaceSuggestions(ctx, url) {
     suggestions.push({
       id: 'commit-dirty',
       title: '提交当前改动（' + dirty + ' 处）',
+      source: 'workspace',
       detail: '工作区有 ' + dirty + ' 处未提交改动，先整理成一次提交，避免丢失。',
       prompt: '请检查当前工作区的未提交改动，整理成一次清晰的提交，并说明改了什么。',
     })
@@ -3104,6 +3105,7 @@ async function workspaceSuggestions(ctx, url) {
     suggestions.push({
       id: 'push-ahead',
       title: '推送 ' + ahead + ' 个本地提交',
+      source: 'remote',
       detail: '当前分支比远端多 ' + ahead + ' 个提交，可以推送到远端。',
       prompt: '当前分支有 ' + ahead + ' 个本地提交尚未推送，请检查后帮我推送，并说明推送结果。',
     })
@@ -3112,6 +3114,7 @@ async function workspaceSuggestions(ctx, url) {
     suggestions.push({
       id: 'pull-behind',
       title: '同步远端 ' + behind + ' 个提交',
+      source: 'remote',
       detail: '当前分支落后远端 ' + behind + ' 个提交，建议先拉取更新。',
       prompt: '当前分支落后远端 ' + behind + ' 个提交，请先安全地拉取更新，再告诉我有没有冲突。',
     })
@@ -3120,6 +3123,7 @@ async function workspaceSuggestions(ctx, url) {
     suggestions.push({
       id: 'continue-last',
       title: '继续「' + subject.slice(0, 28) + '」',
+      source: 'workspace',
       detail: '基于最近提交继续完善相关实现或补充验证。',
       prompt: '请基于最近提交「' + subject + '」继续完善相关实现，先说明你准备做什么。',
     })
@@ -3128,6 +3132,7 @@ async function workspaceSuggestions(ctx, url) {
     suggestions.push({
       id: 'remote-check',
       title: '检查远端仓库状态',
+      source: 'remote',
       detail: '远端：' + remote.replace(/^https?:\/\//, '').slice(0, 80),
       prompt: '请检查远端仓库的最新状态，看看有没有需要同步的分支、标签或待处理事项。',
     })
@@ -3136,6 +3141,7 @@ async function workspaceSuggestions(ctx, url) {
     suggestions.push({
       id: 'remote-branches',
       title: '浏览远端 ' + remoteRefs.length + ' 个分支',
+      source: 'remote',
       detail: '远端分支较多，可检查是否有需要跟进的分支。',
       prompt: '请列出远端仓库的分支，并帮我判断哪些分支需要跟进或合并。',
     })
@@ -3144,6 +3150,7 @@ async function workspaceSuggestions(ctx, url) {
     suggestions.push({
       id: 'tags-check',
       title: '检查标签与发布',
+      source: 'workspace',
       detail: '仓库有 ' + tags.length + ' 个标签，可确认版本与发布状态。',
       prompt: '请检查当前仓库的标签与版本情况，判断是否需要新的发布或版本更新。',
     })
@@ -3152,12 +3159,14 @@ async function workspaceSuggestions(ctx, url) {
     {
       id: 'run-tests',
       title: '运行测试并修复失败项',
+      source: 'workspace',
       detail: '先跑一遍项目测试，确认当前改动没有回归。',
       prompt: '请运行项目测试，汇总失败项并修复明显的问题。',
     },
     {
       id: 'review-changes',
       title: '审查最近改动',
+      source: 'workspace',
       detail: '检查最近改动是否有遗漏的边界情况。',
       prompt: '请审查当前工作区最近的改动，指出风险点和可以补的测试。',
     },
