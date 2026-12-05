@@ -3179,7 +3179,9 @@ async function workspaceSuggestions(ctx, url) {
     ok: true,
     cwd: workspace.cwd,
     branch,
-    suggestions: suggestions.slice(0, 6),
+    suggestions: suggestions.slice(0, 6).map((suggestion) => Object.assign({}, suggestion, {
+      detail: '来源：' + (suggestion.source === 'remote' ? '远端 Git' : '当前工作区') + '。' + suggestion.detail + '建议先列出检查清单，再逐步执行并记录结果。',
+    })),
     refreshAfterMs: 45_000 + Math.floor(Math.random() * 45_000),
   }
 }

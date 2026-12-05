@@ -3,6 +3,15 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.5.5] - 2026-12-05
+
+### 修复
+
+- **解释增加来源与详细建议**：每条 detail 统一以「来源：当前工作区 / 远端 Git」开头，正文补充分支、文件、远端分支/标签等上下文，
+  并给出先列检查清单、逐步执行、记录结果的后续动作，整体约 2–3 句话。
+- **布局间距加强**：对 `composerHero`、`heroWorkspaceRow`、`composerStack` 以及 HeroShell 的 stack/root 增加 `!important`
+  间距规则，进一步拉开 logo/标题/工作区行与输入框的距离。
+
 ## [1.5.4] - 2026-12-05
 
 ### 修复
