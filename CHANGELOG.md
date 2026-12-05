@@ -3,6 +3,15 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.5.3] - 2026-12-05
+
+### 修复
+
+- **建议位置真正移到工作区/模式选择行上方**：从 `conversation.input.dock`（位于该行下方）改注册到
+  `conversation.hero.options`，并采用 fixed 定位按 `heroWorkspaceRow` 的屏幕坐标计算位置，居中显示在该行上方 10px。
+- **悬停解释**：鼠标悬停建议时显示 `detail` 文案（一两句话的简短解释），并保持高亮。
+- 补充 harness v176 悬停解释断言。
+
 ## [1.5.2] - 2026-12-04
 
 ### 界面

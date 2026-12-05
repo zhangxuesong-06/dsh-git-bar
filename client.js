@@ -2215,6 +2215,10 @@ window.__ModuleLoader__.load({
       var visibleHook = useState(true)
       var visible = visibleHook[0]
       var setVisible = visibleHook[1]
+      var wrapRef = useRef(null)
+      var posHook = useState({ left: '50%', top: 0 })
+      var pos = posHook[0]
+      var setPos = posHook[1]
       var alive = useRef(true)
 
       function pickNext(previous) {
@@ -2277,6 +2281,43 @@ window.__ModuleLoader__.load({
       }, [data, current, blank])
 
       useEffect(function () {
+        function updatePosition() {
+          try {
+            var node = wrapRef.current
+            var row = node && typeof node.closest === 'function' ? node.closest('[class*="heroWorkspaceRow"]') : null
+            if (!row || typeof row.getBoundingClientRect !== 'function') return
+            var rect = row.getBoundingClientRect()
+            var winW = typeof window !== 'undefined' ? window.innerWidth || 1200 : 1200
+            var width = Math.min(760, Math.max(280, winW - 48))
+            var height = node && typeof node.getBoundingClientRect === 'function' ? node.getBoundingClientRect().height || 30 : 30
+            setPos({
+              left: String(Math.max(width / 2 + 8, Math.min(winW - width / 2 - 8, rect.left + rect.width / 2))) + 'px',
+              top: String(Math.max(8, rect.top - height - 10)) + 'px',
+            })
+          } catch (error) {
+            /* keep fallback position */
+          }
+        }
+        updatePosition()
+        try {
+          if (typeof window !== 'undefined' && window && typeof window.addEventListener === 'function') {
+            window.addEventListener('resize', updatePosition)
+          }
+        } catch (error) {
+          /* ignore */
+        }
+        return function () {
+          try {
+            if (typeof window !== 'undefined' && window && typeof window.removeEventListener === 'function') {
+              window.removeEventListener('resize', updatePosition)
+            }
+          } catch (error) {
+            /* ignore */
+          }
+        }
+      }, [current && current.id])
+
+      useEffect(function () {
         setVisible(true)
       }, [current && current.id])
 
@@ -2300,7 +2341,7 @@ window.__ModuleLoader__.load({
       if (!blank || !current || !visible) return null
       return h(
         'div',
-        { className: 'gitbar-suggest-wrap' },
+        { ref: wrapRef, className: 'gitbar-suggest-wrap', style: { left: pos.left, top: pos.top } },
         h(
           'button',
           {
@@ -7625,7 +7666,8 @@ window.__ModuleLoader__.load({
       '.gitbar-count-error{color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-pulse{will-change:opacity;animation:gitbar-pulse 120ms ease both}',
       '@keyframes gitbar-pulse{from{opacity:.45}to{opacity:1}}',
-      '.gitbar-suggest-wrap{display:flex;justify-content:center;padding:4px 12px 12px}',
+      '.gitbar-suggest-wrap{position:fixed;display:flex;justify-content:center;width:min(760px,calc(100vw - 48px));padding:0;transform:translateX(-50%);z-index:2147483000;pointer-events:none}',
+      '.gitbar-suggest-wrap .gitbar-suggest{pointer-events:auto}',
       '.gitbar-suggest{position:relative;display:flex;align-items:center;gap:8px;max-width:760px;width:100%;box-sizing:border-box;padding:4px 2px;border:none;border-radius:0;background:transparent;color:var(--dsw-alias-label-tertiary);opacity:.88;font:inherit;font-size:13px;text-align:left;cursor:pointer;transition:color 120ms ease,opacity 120ms ease}',
       '.gitbar-suggest:hover,.gitbar-suggest-hover{background:transparent;color:var(--dsw-alias-label-primary);opacity:1}',
       '.gitbar-suggest:hover .gitbar-suggest-title,.gitbar-suggest-hover .gitbar-suggest-title{color:var(--dsw-alias-brand-primary);text-decoration:underline}',
@@ -16498,11 +16540,11 @@ window.__ModuleLoader__.load({
           /* the header avatar is optional */
         }
 
-        // Composer dock: one-line workspace follow-up suggestion above the input.
+        // New-session options row: one-line suggestion above the workspace/mode row.
         try {
-          ctx.slots.inject('conversation.input.dock', function () {
+          ctx.slots.inject('conversation.hero.options', function () {
             return ctx.slots.register(
-              { name: 'conversation.input.dock', id: ENTRY_ID + ':suggestions', order: 5 },
+              { name: 'conversation.hero.options', id: ENTRY_ID + ':suggestions', order: 5 },
               function (slotProps) {
                 var suggestionProps = {}
                 try {
