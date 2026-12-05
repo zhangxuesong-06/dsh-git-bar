@@ -3079,6 +3079,8 @@ async function workspaceSuggestions(ctx, url) {
   ])
   const branch = branchRes.failed ? '' : branchRes.out.trim()
   const changes = statusRes.failed ? [] : statusRes.out.split('\u0000').filter((line) => line.length > 3)
+  const changedNames = changes.slice(0, 3).map((line) => line.slice(3).split(/[\\/]/).filter(Boolean).pop()).filter(Boolean)
+  const filesText = changedNames.join('、')
   const dirty = changes.length
   let ahead = 0
   let behind = 0
@@ -3089,15 +3091,17 @@ async function workspaceSuggestions(ctx, url) {
   }
   const subject = logRes.failed ? '' : logRes.out.trim()
   const remote = remoteRes.failed ? '' : remoteRes.out.trim()
+  const remoteShort = remote.replace(/^https?:\/\//, '').replace(/\.git$/, '')
   const remoteRefs = remoteRefsRes.failed ? [] : remoteRefsRes.out.split('\n').filter(Boolean)
   const tags = tagRes.failed ? [] : tagRes.out.split('\n').filter(Boolean)
+  const branchName = branch || 'HEAD'
   const suggestions = []
   if (dirty > 0) {
     suggestions.push({
       id: 'commit-dirty',
       title: '提交当前改动（' + dirty + ' 处）',
       source: 'workspace',
-      detail: '工作区有 ' + dirty + ' 处未提交改动，先整理成一次提交，避免丢失。',
+      detail: '当前分支「' + branchName + '」有 ' + dirty + ' 处未提交改动' + (filesText ? '（' + filesText + ' 等）' : '') + '。先整理成一次提交，能确保改动可回滚，也方便之后推送或发起审查。',
       prompt: '请检查当前工作区的未提交改动，整理成一次清晰的提交，并说明改了什么。',
     })
   }
@@ -3106,7 +3110,7 @@ async function workspaceSuggestions(ctx, url) {
       id: 'push-ahead',
       title: '推送 ' + ahead + ' 个本地提交',
       source: 'remote',
-      detail: '当前分支比远端多 ' + ahead + ' 个提交，可以推送到远端。',
+      detail: '本地分支「' + branchName + '」比上游多 ' + ahead + ' 个提交，远端还没有这些内容。建议先确认提交信息与测试结果，再推送并记录推送后的状态。',
       prompt: '当前分支有 ' + ahead + ' 个本地提交尚未推送，请检查后帮我推送，并说明推送结果。',
     })
   }
@@ -3115,7 +3119,7 @@ async function workspaceSuggestions(ctx, url) {
       id: 'pull-behind',
       title: '同步远端 ' + behind + ' 个提交',
       source: 'remote',
-      detail: '当前分支落后远端 ' + behind + ' 个提交，建议先拉取更新。',
+      detail: '远端分支比本地多 ' + behind + ' 个提交，当前工作区可能缺少最新改动。先以 --ff-only 方式同步，再检查是否出现冲突或需要重新验证。',
       prompt: '当前分支落后远端 ' + behind + ' 个提交，请先安全地拉取更新，再告诉我有没有冲突。',
     })
   }
@@ -3124,7 +3128,7 @@ async function workspaceSuggestions(ctx, url) {
       id: 'continue-last',
       title: '继续「' + subject.slice(0, 28) + '」',
       source: 'workspace',
-      detail: '基于最近提交继续完善相关实现或补充验证。',
+      detail: '最近一次提交是「' + subject + '」。可以接着这次提交补齐实现、补充测试，或整理出下一步的变更计划，避免上下文切换。',
       prompt: '请基于最近提交「' + subject + '」继续完善相关实现，先说明你准备做什么。',
     })
   }
@@ -3133,7 +3137,7 @@ async function workspaceSuggestions(ctx, url) {
       id: 'remote-check',
       title: '检查远端仓库状态',
       source: 'remote',
-      detail: '远端：' + remote.replace(/^https?:\/\//, '').slice(0, 80),
+      detail: 'origin 指向 ' + remoteShort.slice(0, 80) + '，当前记录了 ' + remoteRefs.length + ' 个远端分支、' + tags.length + ' 个标签。建议确认远端是否有新提交、待合并分支或版本变化。',
       prompt: '请检查远端仓库的最新状态，看看有没有需要同步的分支、标签或待处理事项。',
     })
   }
@@ -3142,7 +3146,7 @@ async function workspaceSuggestions(ctx, url) {
       id: 'remote-branches',
       title: '浏览远端 ' + remoteRefs.length + ' 个分支',
       source: 'remote',
-      detail: '远端分支较多，可检查是否有需要跟进的分支。',
+      detail: '远端共有 ' + remoteRefs.length + ' 个分支，本地只跟踪了一部分。可以检查哪些分支已合并、哪些仍需跟进，避免遗漏协作方的改动。',
       prompt: '请列出远端仓库的分支，并帮我判断哪些分支需要跟进或合并。',
     })
   }
@@ -3151,7 +3155,7 @@ async function workspaceSuggestions(ctx, url) {
       id: 'tags-check',
       title: '检查标签与发布',
       source: 'workspace',
-      detail: '仓库有 ' + tags.length + ' 个标签，可确认版本与发布状态。',
+      detail: '仓库已有 ' + tags.length + ' 个标签，最近的标签是「' + (tags[0] || '—') + '」。可以核对版本号与发布记录，判断是否需要新的标签或补丁版本。',
       prompt: '请检查当前仓库的标签与版本情况，判断是否需要新的发布或版本更新。',
     })
   }
@@ -3160,14 +3164,14 @@ async function workspaceSuggestions(ctx, url) {
       id: 'run-tests',
       title: '运行测试并修复失败项',
       source: 'workspace',
-      detail: '先跑一遍项目测试，确认当前改动没有回归。',
+      detail: '当前工作区' + (filesText ? '包含 ' + filesText + ' 等改动' : '没有明显改动') + '。先运行项目测试确认没有回归，再继续后续修改；若有失败项，优先修复可复现的问题。',
       prompt: '请运行项目测试，汇总失败项并修复明显的问题。',
     },
     {
       id: 'review-changes',
       title: '审查最近改动',
       source: 'workspace',
-      detail: '检查最近改动是否有遗漏的边界情况。',
+      detail: '建议检查最近改动的边界条件、错误处理和测试覆盖，尤其是 ' + (filesText || '核心文件') + ' 附近的逻辑，避免遗漏兼容性问题。',
       prompt: '请审查当前工作区最近的改动，指出风险点和可以补的测试。',
     },
   )

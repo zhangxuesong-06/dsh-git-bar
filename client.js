@@ -2188,7 +2188,7 @@ window.__ModuleLoader__.load({
       var label = remote ? t('suggestionSourceRemote') : t('suggestionSourceWorkspace')
       return h(
         'span',
-        { className: 'gitbar-suggest-source ' + (remote ? 'gitbar-suggest-source-remote' : 'gitbar-suggest-source-workspace'), title: label, 'aria-label': label },
+        { className: 'gitbar-suggest-source ' + (remote ? 'gitbar-suggest-source-remote' : 'gitbar-suggest-source-workspace'), 'aria-label': label },
         remote
           ? h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'currentColor', 'aria-hidden': 'true', focusable: 'false' }, h('path', { d: GITHUB_MARK_PATH }))
           : branchGlyph(14)
@@ -2347,7 +2347,6 @@ window.__ModuleLoader__.load({
           {
             type: 'button',
             className: 'gitbar-suggest' + (hovered ? ' gitbar-suggest-hover' : '') + (applied ? ' gitbar-suggest-applied' : ''),
-            title: current.detail || current.title,
             onMouseEnter: function () { setHovered(true) },
             onMouseLeave: function () { setHovered(false) },
             onFocus: function () { setHovered(true) },
@@ -7666,6 +7665,9 @@ window.__ModuleLoader__.load({
       '.gitbar-count-error{color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-pulse{will-change:opacity;animation:gitbar-pulse 120ms ease both}',
       '@keyframes gitbar-pulse{from{opacity:.45}to{opacity:1}}',
+      '[data-phase="hero"] [class*="composerHero"]{gap:20px;padding-bottom:44px}',
+      '[data-phase="hero"] [class*="heroWorkspaceRow"]{margin-top:14px;padding-bottom:6px}',
+      '[class*="composerStack"]{--dsh-composer-stack-gap:10px}',
       '.gitbar-suggest-wrap{position:fixed;display:flex;justify-content:center;width:min(760px,calc(100vw - 48px));padding:0;transform:translateX(-50%);z-index:2147483000;pointer-events:none}',
       '.gitbar-suggest-wrap .gitbar-suggest{pointer-events:auto}',
       '.gitbar-suggest{position:relative;display:flex;align-items:center;gap:8px;max-width:760px;width:100%;box-sizing:border-box;padding:4px 2px;border:none;border-radius:0;background:transparent;color:var(--dsw-alias-label-tertiary);opacity:.88;font:inherit;font-size:13px;text-align:left;cursor:pointer;transition:color 120ms ease,opacity 120ms ease}',
