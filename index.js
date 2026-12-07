@@ -3063,6 +3063,157 @@ async function localFile(rawPath, filePath) {
   return { ok: true, path: relative, binary, size: buffer.length, text: text.slice(0, 300_000), truncated: text.length > 300_000 }
 }
 
+/** Read a bounded workspace sample and derive content-aware next-step suggestions. */
+async function collectContentSuggestions(cwd) {
+  const root = typeof cwd === 'string' ? cwd : ''
+  if (root === '') return []
+  let entries = []
+  try {
+    entries = await readdir(root, { withFileTypes: true })
+  } catch {
+    return []
+  }
+  const names = entries.map((entry) => entry.name)
+  const suggestions = []
+  let packageJson = null
+  if (names.includes('package.json')) {
+    try {
+      packageJson = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
+    } catch {
+      packageJson = null
+    }
+  }
+  const readmeName = names.find((name) => /^readme(\.[a-z]+)?$/i.test(name))
+  if (readmeName) {
+    try {
+      const readme = await readFile(join(root, readmeName), 'utf8')
+      const headings = (readme.match(/^#{1,6}\s+(.+)$/gm) || []).map((line) => line.replace(/^#+\s*/, '').trim())
+      const joined = headings.join(' | ')
+      if (!/安装|install|使用|usage|测试|test/i.test(joined)) {
+        suggestions.push({
+          id: 'content-readme',
+          title: '完善 README 的安装与测试说明',
+          source: 'workspace',
+          detail: 'README 目前缺少安装、使用或测试章节（现有标题：' + (joined.slice(0, 80) || '无') + '）。建议补齐运行命令、环境要求和验证步骤，方便别人接手。',
+          prompt: '请检查当前项目的 README，补齐安装、使用和测试章节：写清环境要求、运行命令、验证步骤和常见问题；只补充实际存在的内容，不要编造命令。',
+        })
+      }
+    } catch {
+      /* ignore unreadable readme */
+    }
+  }
+  if (packageJson && packageJson.scripts && typeof packageJson.scripts === 'object') {
+    const scripts = Object.keys(packageJson.scripts).filter((key) => typeof packageJson.scripts[key] === 'string')
+    const testScript = scripts.find((key) => key === 'test' || key === 'check' || key === 'lint')
+    if (testScript) {
+      suggestions.push({
+        id: 'content-script',
+        title: '运行 ' + testScript + ' 脚本验证改动',
+        source: 'workspace',
+        detail: 'package.json 定义了 ' + testScript + ' 脚本「' + String(packageJson.scripts[testScript]).slice(0, 90) + '」。建议先运行它，把失败用例和命令记录下来，再逐项修复并回归。',
+        prompt: '请运行当前项目的 ' + testScript + ' 脚本（' + String(packageJson.scripts[testScript]).slice(0, 120) + '），记录失败项和复现命令；修复可稳定复现的问题后重新回归，并汇报结果。',
+      })
+    } else if (names.some((name) => ['src', 'app', 'lib', 'packages'].includes(name))) {
+      suggestions.push({
+        id: 'content-test-script',
+        title: '补充最小测试脚本',
+        source: 'workspace',
+        detail: 'package.json 没有 test/check 脚本，但工作区包含源码目录。建议先补一个可运行的测试或检查命令，让后续改动有最基本的验证入口。',
+        prompt: '请检查当前项目的源码结构，为最核心的模块设计并补一个最小可运行的测试/检查脚本，更新 package.json 的 scripts，并实际运行确认通过。',
+      })
+    }
+  }
+  const textFiles = []
+  const skipNames = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.next', '__pycache__', 'vendor', '.cache'])
+  async function walk(dir, depth) {
+    if (depth > 3 || textFiles.length >= 80) return
+    let list = []
+    try {
+      list = await readdir(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of list) {
+      if (textFiles.length >= 80) break
+      if (entry.name.startsWith('.') && depth === 0) continue
+      if (skipNames.has(entry.name)) continue
+      const full = join(dir, entry.name)
+      if (entry.isDirectory()) {
+        await walk(full, depth + 1)
+        continue
+      }
+      if (!/\.(js|mjs|cjs|ts|tsx|jsx|py|go|rs|java|kt|cs|php|rb|swift|md|yaml|yml|toml)$/i.test(entry.name)) continue
+      textFiles.push(full)
+    }
+  }
+  await walk(root, 0)
+  const todoSuggestions = []
+  for (const file of textFiles) {
+    if (todoSuggestions.length >= 2) break
+    try {
+      const source = await readFile(file, 'utf8')
+      const lines = source.split(/\r?\n/)
+      for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+        const match = /(?:\/\/|#|\/\*|<!--)\s*(TODO|FIXME|HACK)\b[:\s-]*(.{0,90})/i.exec(lines[lineIndex])
+        if (!match) continue
+        const relative = file.startsWith(root) ? file.slice(root.length).replace(/^[\\/]+/, '').replace(/\\/g, '/') : file
+        const note = (match[2] || '').trim() || match[1].toUpperCase()
+        todoSuggestions.push({
+          id: 'content-todo-' + todoSuggestions.length,
+          title: '处理 ' + relative + ' 的 ' + match[1].toUpperCase(),
+          source: 'workspace',
+          detail: '在 ' + relative + ' 第 ' + (lineIndex + 1) + ' 行发现「' + note.slice(0, 80) + '」。建议先确认这个待办是否仍然需要，再补实现或验证，完成后更新标记。',
+          prompt: '请查看 ' + relative + ' 第 ' + (lineIndex + 1) + ' 行的 ' + match[1].toUpperCase() + '「' + note + '」，判断是否仍然需要处理；如果需要，请实现并补充验证，完成后移除或更新该标记。',
+        })
+        break
+      }
+    } catch {
+      /* skip unreadable file */
+    }
+  }
+  suggestions.unshift(...todoSuggestions)
+  if (suggestions.length === 0) {
+    const sourceNames = textFiles.slice(0, 4).map((file) => file.startsWith(root) ? file.slice(root.length).replace(/^[\\/]+/, '').replace(/\\/g, '/') : file)
+    if (sourceNames.length > 0) {
+      suggestions.push({
+        id: 'content-structure',
+        title: '梳理源码结构与最小改动范围',
+        source: 'workspace',
+        detail: '工作区包含 ' + sourceNames.join('、') + ' 等文件。建议先定位本次需求对应的入口模块和依赖关系，再决定最小改动范围，避免牵一发动全身。',
+        prompt: '请梳理当前工作区的源码结构，重点查看 ' + sourceNames.join('、') + '，定位本次需求可能涉及的入口模块和依赖关系，并给出最小改动范围与实施顺序。',
+      })
+    }
+  }
+  return suggestions.slice(0, 4)
+}
+
+/** Pull remote repository description/topics/issues into a recommendation when signed in. */
+async function collectRemoteContentSuggestions(ctx, remote) {
+  try {
+    const parsed = parseGithubRepo(remote)
+    if (!parsed || parsed.kind !== 'github') return []
+    const access = await githubAccessToken(ctx)
+    if (!access.token) return []
+    const result = await githubRequest('/repos/' + encodeURIComponent(parsed.owner) + '/' + encodeURIComponent(parsed.name), { token: access.token })
+    if (!result.ok || !result.data || typeof result.data !== 'object') return []
+    const repo = result.data
+    const topics = Array.isArray(repo.topics) ? repo.topics.slice(0, 4).join('、') : ''
+    const description = typeof repo.description === 'string' ? repo.description.trim() : ''
+    if (!description && topics === '' && !repo.open_issues_count) return []
+    const language = typeof repo.language === 'string' ? repo.language : '未知语言'
+    const issueCount = Number(repo.open_issues_count) || 0
+    return [{
+      id: 'content-remote',
+      title: '结合远端仓库说明检查项目',
+      source: 'remote',
+      detail: '远端仓库「' + parsed.owner + '/' + parsed.name + '」描述为「' + (description || '暂无描述') + '」，主要语言 ' + language + '，开放 issue ' + issueCount + ' 个' + (topics ? '，主题：' + topics : '') + '。建议对照这些信息检查本地 README 和功能覆盖，并列出可推进的 issue 或文档改进。',
+      prompt: '请查看远端仓库 ' + parsed.owner + '/' + parsed.name + ' 的描述、主题和开放 issue（当前 ' + issueCount + ' 个），对照当前工作区检查文档和功能覆盖情况，列出最值得推进的 2-3 项改进并说明理由。',
+    }]
+  } catch (error) {
+    return []
+  }
+}
+
 /** Decorate suggestion details with their source and a short action reminder. */
 function decorateSuggestionDetails(list) {
   return list.slice(0, 6).map((suggestion) => Object.assign({}, suggestion, {
@@ -3082,7 +3233,9 @@ async function genericWorkspaceSuggestions(cwd) {
   const hasPackage = names.includes('package.json')
   const hasReadme = names.some((name) => /^readme(\.[a-z]+)?$/i.test(name))
   const hasSource = names.some((name) => ['src', 'app', 'lib', 'packages'].includes(name))
+  const contentSuggestions = await collectContentSuggestions(cwd)
   const suggestions = [
+    ...contentSuggestions.slice(0, 3),
     {
       id: 'workspace-orient',
       title: '先梳理当前工作区',
@@ -3162,6 +3315,7 @@ async function workspaceSuggestions(ctx, url) {
   const tags = tagRes.failed ? [] : tagRes.out.split('\n').filter(Boolean)
   const branchName = branch || 'HEAD'
   const latestTag = tags[0] || '—'
+  const contentSuggestions = await collectContentSuggestions(root)
   const suggestions = []
   if (dirty > 0) {
     suggestions.push({
@@ -3200,6 +3354,8 @@ async function workspaceSuggestions(ctx, url) {
     })
   }
   if (remote && /github\.com/i.test(remote)) {
+    const remoteContent = await collectRemoteContentSuggestions(ctx, remote)
+    suggestions.push(...remoteContent)
     suggestions.push({
       id: 'remote-check',
       title: '检查远端仓库状态',
@@ -3226,6 +3382,7 @@ async function workspaceSuggestions(ctx, url) {
       prompt: '请检查当前仓库的标签与发布情况：最近标签是「' + latestTag + '」，对比版本号、变更记录和发布产物是否一致；如果当前改动包含修复，建议下一个补丁版本号并整理发布说明。',
     })
   }
+  suggestions.unshift(...contentSuggestions.slice(0, 3))
   suggestions.push(
     {
       id: 'run-tests',
