@@ -3343,25 +3343,64 @@ async function genericWorkspaceSuggestions(cwd) {
   return decorateSuggestionDetails(suggestions)
 }
 
+const suggestionCache = new Map()
+const suggestionPending = new Set()
+const SUGGESTION_CACHE_TTL = 5 * 60_000
+
+function suggestionCacheKey(cwd) {
+  return String(cwd || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+}
+
+function readSuggestionCache(key) {
+  const hit = suggestionCache.get(key)
+  if (hit && Date.now() - hit.at < SUGGESTION_CACHE_TTL) return hit.value
+  return null
+}
+
+/** Generate LLM suggestions after returning the fast rule-based result. */
+async function generateSuggestionInBackground(ctx, key, context, baseValue) {
+  if (suggestionPending.has(key)) return
+  suggestionPending.add(key)
+  try {
+    const llmSuggestions = await maybeLlmSuggestions(ctx, context)
+    const value = Object.assign({}, baseValue, {
+      suggestions: llmSuggestions.length > 0 ? decorateSuggestionDetails(llmSuggestions) : baseValue.suggestions,
+      llmPending: false,
+      llm: llmSuggestions.length > 0,
+    })
+    suggestionCache.set(key, { at: Date.now(), value })
+  } finally {
+    suggestionPending.delete(key)
+  }
+}
+
 /** Short, git-derived follow-up suggestions for the composer dock. */
 async function workspaceSuggestions(ctx, url) {
   const cwdParam = url.searchParams.get('cwd')
   const workspace = cwdParam ? { cwd: resolveLocalPath(cwdParam) } : resolveWorkspace(ctx, url)
+  const cacheKey = suggestionCacheKey(workspace.cwd)
+  const cachedSuggestions = readSuggestionCache(cacheKey)
+  if (cachedSuggestions) return Object.assign({}, cachedSuggestions, { cached: true })
   const root = await repositoryRoot(workspace.cwd)
   if (!root) {
     const generic = await genericWorkspaceSuggestions(workspace.cwd)
-    const llmSuggestions = await maybeLlmSuggestions(ctx, {
-      cwd: workspace.cwd,
-      gitRepository: false,
-      content: generic.map((item) => ({ title: item.title, detail: item.detail })),
-    })
-    return {
+    const value = {
       ok: true,
       cwd: workspace.cwd,
       branch: '',
-      suggestions: llmSuggestions.length > 0 ? decorateSuggestionDetails(llmSuggestions) : generic,
+      suggestions: generic,
       refreshAfterMs: 60_000,
+      llmPending: true,
+      llm: false,
     }
+    suggestionCache.set(cacheKey, { at: Date.now(), value })
+    void generateSuggestionInBackground(
+      ctx,
+      cacheKey,
+      { cwd: workspace.cwd, gitRepository: false, content: generic.map((item) => ({ title: item.title, detail: item.detail })) },
+      value,
+    )
+    return value
   }
   const [branchRes, statusRes, logRes, upstreamRes, remoteRes, remoteRefsRes, tagRes] = await Promise.all([
     git(root, ['symbolic-ref', '--short', '-q', 'HEAD'], 8000),
@@ -3518,35 +3557,35 @@ async function workspaceSuggestions(ctx, url) {
       prompt: '请审查当前工作区最近的改动，重点检查 ' + (filesText || '核心文件') + ' 附近的边界条件、错误处理、兼容性和测试覆盖；逐项指出风险、给出修改建议，并补充能覆盖这些风险的测试用例。',
     },
   )
-  const llmSuggestions = await maybeLlmSuggestions(ctx, {
-    cwd: workspace.cwd,
-    branch,
-    recentCommits: localCommits.slice(0, 5),
-    dirtyCount: dirty,
-    dirtyFiles: changedNames,
-    remote,
-    remoteTrackingBranch: remoteRef,
-    remoteRecentCommits: remoteCommits.slice(0, 5),
-    remoteBranches: remoteRefs.length,
-    tags: tags.slice(0, 10),
-    content: contentSuggestions.map((item) => ({ title: item.title, detail: item.detail })),
-  })
-  if (llmSuggestions.length > 0) {
-    return {
-      ok: true,
-      cwd: workspace.cwd,
-      branch,
-      suggestions: decorateSuggestionDetails(llmSuggestions),
-      refreshAfterMs: 45_000 + Math.floor(Math.random() * 45_000),
-    }
-  }
-  return {
+  const value = {
     ok: true,
     cwd: workspace.cwd,
     branch,
     suggestions: decorateSuggestionDetails(suggestions),
     refreshAfterMs: 45_000 + Math.floor(Math.random() * 45_000),
+    llmPending: true,
+    llm: false,
   }
+  suggestionCache.set(cacheKey, { at: Date.now(), value })
+  void generateSuggestionInBackground(
+    ctx,
+    cacheKey,
+    {
+      cwd: workspace.cwd,
+      branch,
+      recentCommits: localCommits.slice(0, 5),
+      dirtyCount: dirty,
+      dirtyFiles: changedNames,
+      remote,
+      remoteTrackingBranch: remoteRef,
+      remoteRecentCommits: remoteCommits.slice(0, 5),
+      remoteBranches: remoteRefs.length,
+      tags: tags.slice(0, 10),
+      content: contentSuggestions.map((item) => ({ title: item.title, detail: item.detail })),
+    },
+    value,
+  )
+  return value
 }
 
 /** Pull / fetch / checkout inside a local repository. */

@@ -1740,11 +1740,11 @@ window.__ModuleLoader__.load({
       return { start: start, get: get, list: list, update: update, remove: remove, subscribe: subscribe }
     })()
     var gitbarSuggestionCache = typeof Map === 'function' ? new Map() : null
-    function prefetchWorkspaceSuggestions(sessionId, done) {
+    function prefetchWorkspaceSuggestions(sessionId, done, force) {
       var id = toText(sessionId)
       if (!id || !gitbarSuggestionCache) return
       var cached = gitbarSuggestionCache.get(id)
-      if (cached && Date.now() - cached.at < 120000) {
+      if (force !== true && cached && Date.now() - cached.at < 120000 && cached.data.llmPending !== true) {
         if (typeof done === 'function') done(cached.data)
         return
       }
@@ -1752,7 +1752,7 @@ window.__ModuleLoader__.load({
         withQuery('/dsh-git-bar/suggestions', [{ key: 'session', value: id }]),
         null,
         function (result) {
-          if (result && result.ok === true && Array.isArray(result.suggestions)) {
+          if (result && result.ok === true && Array.isArray(result.suggestions) && result.llmPending !== true) {
             gitbarSuggestionCache.set(id, { at: Date.now(), data: result })
           }
           if (typeof done === 'function') done(result)
@@ -2220,6 +2220,7 @@ window.__ModuleLoader__.load({
       var pos = posHook[0]
       var setPos = posHook[1]
       var alive = useRef(true)
+      var llmPollTimer = useRef(null)
 
       function pickNext(previous) {
         try {
@@ -2245,14 +2246,26 @@ window.__ModuleLoader__.load({
           setCurrent(pickNext(null))
           return undefined
         }
-        prefetchWorkspaceSuggestions(sessionId, function (result) {
+        var pollAttempts = 0
+        function applyResult(result) {
           if (!alive.current) return
-          if (result && result.ok === true && Array.isArray(result.suggestions)) {
-            setData(result)
-            setCurrent(pickNext(null))
+          if (!result || result.ok !== true || !Array.isArray(result.suggestions)) return
+          setData(result)
+          setCurrent(pickNext(null))
+          if (result.llmPending === true && pollAttempts < 8) {
+            pollAttempts += 1
+            if (llmPollTimer.current !== null) clearTimeout(llmPollTimer.current)
+            llmPollTimer.current = setTimeout(function () {
+              llmPollTimer.current = null
+              prefetchWorkspaceSuggestions(sessionId, applyResult, true)
+            }, 1500)
           }
-        })
-        return undefined
+        }
+        prefetchWorkspaceSuggestions(sessionId, applyResult)
+        return function () {
+          if (llmPollTimer.current !== null) clearTimeout(llmPollTimer.current)
+          llmPollTimer.current = null
+        }
       }, [sessionId, blank])
 
       useEffect(function () {
