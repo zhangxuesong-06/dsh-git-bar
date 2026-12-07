@@ -3512,7 +3512,10 @@ async function workspaceSuggestions(ctx, url) {
     })
   }
   if (remote && /github\.com/i.test(remote)) {
-    const remoteContent = await collectRemoteContentSuggestions(ctx, remote)
+    const remoteContent = await Promise.race([
+      collectRemoteContentSuggestions(ctx, remote),
+      new Promise((resolve) => setTimeout(() => resolve([]), 700)),
+    ])
     suggestions.push(...remoteContent)
     suggestions.push({
       id: 'remote-check',
