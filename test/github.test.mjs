@@ -919,6 +919,13 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
   check('local terminal: rejects a bad path', badTerminal.ok === false && badTerminal.reason === 'bad-path', JSON.stringify(badTerminal))
   const notRepoDir = join(root, 'plain-dir')
   mkdirSync(notRepoDir, { recursive: true })
+  const genericSuggestions = await ask(repo, '/dsh-git-bar/suggestions?cwd=' + encodeURIComponent(notRepoDir))
+  check(
+    'suggestions: non-git fallback',
+    genericSuggestions.ok === true && Array.isArray(genericSuggestions.suggestions) && genericSuggestions.suggestions.length > 0,
+    JSON.stringify(genericSuggestions),
+  )
+
   const notRepo = await ask(repo, '/dsh-git-bar/local/state?path=' + encodeURIComponent(notRepoDir))
   check('local detail: rejects a non-repository', notRepo.ok === false && notRepo.reason === 'not-a-repository', JSON.stringify(notRepo))
   const badOpen = await ask(repo, '/dsh-git-bar/local/open', 'POST', { path: 'relative/folder' })

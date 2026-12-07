@@ -3063,11 +3063,77 @@ async function localFile(rawPath, filePath) {
   return { ok: true, path: relative, binary, size: buffer.length, text: text.slice(0, 300_000), truncated: text.length > 300_000 }
 }
 
+/** Decorate suggestion details with their source and a short action reminder. */
+function decorateSuggestionDetails(list) {
+  return list.slice(0, 6).map((suggestion) => Object.assign({}, suggestion, {
+    detail: '来源：' + (suggestion.source === 'remote' ? '远端 Git' : '当前工作区') + '。' + suggestion.detail + '建议先列出检查清单，再逐步执行并记录结果。',
+  }))
+}
+
+/** Fallback suggestions when the workspace is not a Git checkout. */
+async function genericWorkspaceSuggestions(cwd) {
+  let entries = []
+  try {
+    entries = await readdir(cwd, { withFileTypes: true })
+  } catch {
+    entries = []
+  }
+  const names = entries.map((entry) => entry.name)
+  const hasPackage = names.includes('package.json')
+  const hasReadme = names.some((name) => /^readme(\.[a-z]+)?$/i.test(name))
+  const hasSource = names.some((name) => ['src', 'app', 'lib', 'packages'].includes(name))
+  const suggestions = [
+    {
+      id: 'workspace-orient',
+      title: '先梳理当前工作区',
+      source: 'workspace',
+      detail: '当前工作区不是 Git 仓库，先查看目录结构和关键文件，明确这次要改动的范围与验收标准。可以让我列出入口文件、配置和可运行的命令。',
+      prompt: '请先梳理当前工作区的目录结构和关键文件，列出入口、配置和可运行命令，并给出接下来最合理的改动范围与验收标准。',
+    },
+  ]
+  if (hasPackage) {
+    suggestions.push({
+      id: 'workspace-tests',
+      title: '运行项目测试与依赖检查',
+      source: 'workspace',
+      detail: '检测到 package.json，可以先确认依赖安装状态并运行现有测试或构建脚本，尽早发现环境问题，再开始改代码。',
+      prompt: '请检查当前项目的 package.json，确认依赖是否完整并运行现有测试/构建脚本；汇总失败项、环境问题和建议的修复顺序。',
+    })
+  }
+  if (hasReadme) {
+    suggestions.push({
+      id: 'workspace-docs',
+      title: '完善项目说明与上手步骤',
+      source: 'workspace',
+      detail: '检测到 README，可以核对安装、配置、运行和测试步骤是否完整，把当前工作区的实际命令补充进去，降低后续接手成本。',
+      prompt: '请检查并完善当前项目的 README：核对安装、配置、运行和测试步骤是否与项目实际一致，补上缺失的命令和注意事项。',
+    })
+  }
+  if (hasSource) {
+    suggestions.push({
+      id: 'workspace-structure',
+      title: '检查源码结构与改动入口',
+      source: 'workspace',
+      detail: '检测到源码目录，建议先定位本次需求对应的入口模块和依赖关系，再决定最小改动范围，避免牵一发动全身。',
+      prompt: '请检查当前工作区的源码结构，定位本次需求最可能涉及的入口模块和依赖关系，给出最小改动范围与实施顺序。',
+    })
+  }
+  suggestions.push({
+    id: 'workspace-plan',
+    title: '制定下一步执行计划',
+    source: 'workspace',
+    detail: '可以先明确目标、约束和验收方式，把工作拆成几个可验证的小步骤，再逐步执行并记录结果。',
+    prompt: '请根据当前工作区内容帮我制定下一步执行计划：明确目标、约束和验收标准，拆成可验证的小步骤，并说明每步的检查方式。',
+  })
+  return decorateSuggestionDetails(suggestions)
+}
+
 /** Short, git-derived follow-up suggestions for the composer dock. */
 async function workspaceSuggestions(ctx, url) {
-  const workspace = resolveWorkspace(ctx, url)
+  const cwdParam = url.searchParams.get('cwd')
+  const workspace = cwdParam ? { cwd: resolveLocalPath(cwdParam) } : resolveWorkspace(ctx, url)
   const root = await repositoryRoot(workspace.cwd)
-  if (!root) return { ok: true, cwd: workspace.cwd, suggestions: [], refreshAfterMs: 60000 }
+  if (!root) return { ok: true, cwd: workspace.cwd, branch: '', suggestions: await genericWorkspaceSuggestions(workspace.cwd), refreshAfterMs: 60_000 }
   const [branchRes, statusRes, logRes, upstreamRes, remoteRes, remoteRefsRes, tagRes] = await Promise.all([
     git(root, ['symbolic-ref', '--short', '-q', 'HEAD'], 8000),
     git(root, ['status', '--porcelain=v1', '-z'], 12000),
@@ -3180,9 +3246,7 @@ async function workspaceSuggestions(ctx, url) {
     ok: true,
     cwd: workspace.cwd,
     branch,
-    suggestions: suggestions.slice(0, 6).map((suggestion) => Object.assign({}, suggestion, {
-      detail: '来源：' + (suggestion.source === 'remote' ? '远端 Git' : '当前工作区') + '。' + suggestion.detail + '建议先列出检查清单，再逐步执行并记录结果。',
-    })),
+    suggestions: decorateSuggestionDetails(suggestions),
     refreshAfterMs: 45_000 + Math.floor(Math.random() * 45_000),
   }
 }

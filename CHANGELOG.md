@@ -3,6 +3,14 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.5.7] - 2026-12-07
+
+### 功能
+
+- **非 Git 工作区也提供建议**：以前 suggestions 只读取 Git 信号，非 Git 工作区直接返回空列表；现在检测目录内容后生成通用建议：
+  梳理工作区、运行测试/依赖检查（有 package.json）、完善 README、检查源码结构、制定执行计划。
+- `GET /dsh-git-bar/suggestions` 支持可选的 `cwd` 查询参数（只读诊断/测试用），便于验证非 Git 工作区路径。
+
 ## [1.5.6] - 2026-12-07
 
 ### 修复
