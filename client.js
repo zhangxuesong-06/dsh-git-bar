@@ -2281,6 +2281,42 @@ window.__ModuleLoader__.load({
       }, [data, current, blank])
 
       useEffect(function () {
+        function applyHeroSpacing() {
+          try {
+            var doc = typeof document !== 'undefined' ? document : null
+            if (!doc || typeof doc.querySelector !== 'function') return
+            var targets = [
+              ['[class*="composerHero"]', { gap: '28px', paddingBottom: '56px' }],
+              ['[class*="heroWorkspaceRow"]', { marginTop: '18px', paddingBottom: '8px' }],
+              ['[class*="composerStack"]', { gap: '14px' }],
+              ['[class*="WOwLGG_stack"]', { gap: '22px' }],
+              ['[class*="WOwLGG_root"]', { paddingTop: '20px', paddingBottom: '12px' }],
+            ]
+            for (var index = 0; index < targets.length; index += 1) {
+              var nodes = doc.querySelectorAll(targets[index][0])
+              for (var nodeIndex = 0; nodeIndex < nodes.length; nodeIndex += 1) {
+                var styles = targets[index][1]
+                for (var key in styles) {
+                  if (Object.prototype.hasOwnProperty.call(styles, key)) nodes[nodeIndex].style[key] = styles[key]
+                }
+              }
+            }
+            var stack = doc.querySelector('[class*="composerStack"]')
+            if (stack && stack.style && typeof stack.style.setProperty === 'function') {
+              stack.style.setProperty('--dsh-composer-stack-gap', '14px')
+            }
+          } catch (error) {
+            /* best effort */
+          }
+        }
+        applyHeroSpacing()
+        var timer = setTimeout(applyHeroSpacing, 400)
+        return function () {
+          clearTimeout(timer)
+        }
+      }, [sessionId])
+
+      useEffect(function () {
         function updatePosition() {
           try {
             var node = wrapRef.current

@@ -3,6 +3,14 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.5.6] - 2026-12-07
+
+### 修复
+
+- **建议详细描述进一步细化**：detail 补充分支名、具体涉及文件、最近提交、远端分支/标签等上下文，并给出分步骤的处理建议。
+- **填入对话框的提示词细化**：prompt 改为可执行的完整指令，包含检查 diff、归类改动、运行测试、汇报结果等明确步骤。
+- **Hero 间距进一步拉开**：除了 CSS 规则外，运行时直接给 `composerHero`、`heroWorkspaceRow`、`composerStack`、HeroShell stack/root 写入 inline spacing，确保不同 DSH 版本/CSS 层级下都生效。
+
 ## [1.5.5] - 2026-12-05
 
 ### 修复
