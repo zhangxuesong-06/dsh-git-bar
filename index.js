@@ -3290,7 +3290,7 @@ async function workspaceSuggestions(ctx, url) {
   const [branchRes, statusRes, logRes, upstreamRes, remoteRes, remoteRefsRes, tagRes] = await Promise.all([
     git(root, ['symbolic-ref', '--short', '-q', 'HEAD'], 8000),
     git(root, ['status', '--porcelain=v1', '-z'], 12000),
-    git(root, ['log', '-1', '--pretty=%s'], 8000),
+    git(root, ['log', '-5', '--pretty=format:%h\u001f%s\u001f%ar'], 8000),
     git(root, ['rev-list', '--left-right', '--count', 'HEAD...@{upstream}'], 10000),
     git(root, ['remote', 'get-url', 'origin'], 8000),
     git(root, ['for-each-ref', 'refs/remotes/origin', '--format=%(refname:short)'], 10000),
@@ -3308,11 +3308,34 @@ async function workspaceSuggestions(ctx, url) {
     ahead = Number(parts[0]) || 0
     behind = Number(parts[1]) || 0
   }
-  const subject = logRes.failed ? '' : logRes.out.trim()
+  const localCommits = logRes.failed
+    ? []
+    : logRes.out.split('\n').filter(Boolean).map((line) => {
+      const parts = line.split('\u001f')
+      return { hash: parts[0] || '', subject: parts[1] || '', when: parts[2] || '' }
+    }).filter((commit) => commit.subject !== '')
+  const subject = localCommits.length > 0 ? localCommits[0].subject : ''
   const remote = remoteRes.failed ? '' : remoteRes.out.trim()
   const remoteShort = remote.replace(/^https?:\/\//, '').replace(/\.git$/, '')
   const remoteRefs = remoteRefsRes.failed ? [] : remoteRefsRes.out.split('\n').filter(Boolean)
   const tags = tagRes.failed ? [] : tagRes.out.split('\n').filter(Boolean)
+  let remoteRef = ''
+  const remoteHead = await git(root, ['symbolic-ref', '--short', '-q', 'refs/remotes/origin/HEAD'], 8000)
+  if (!remoteHead.failed) remoteRef = remoteHead.out.trim()
+  if (remoteRef === '') {
+    const remoteList = await git(root, ['for-each-ref', '--format=%(refname:short)', 'refs/remotes/origin'], 8000)
+    const refs = remoteList.failed ? [] : remoteList.out.split('\n').filter((name) => name && !name.endsWith('/HEAD'))
+    remoteRef = refs.find((name) => /\/main$/.test(name)) || refs.find((name) => /\/master$/.test(name)) || refs[0] || ''
+  }
+  const remoteLogRes = remoteRef === ''
+    ? { failed: true, out: '' }
+    : await git(root, ['log', '-5', '--pretty=format:%h\u001f%s\u001f%ar', remoteRef], 12000)
+  const remoteCommits = remoteLogRes.failed
+    ? []
+    : remoteLogRes.out.split('\n').filter(Boolean).map((line) => {
+      const parts = line.split('\u001f')
+      return { hash: parts[0] || '', subject: parts[1] || '', when: parts[2] || '' }
+    }).filter((commit) => commit.subject !== '')
   const branchName = branch || 'HEAD'
   const latestTag = tags[0] || '—'
   const contentSuggestions = await collectContentSuggestions(root)
@@ -3344,13 +3367,33 @@ async function workspaceSuggestions(ctx, url) {
       prompt: '当前分支「' + branchName + '」落后远端 ' + behind + ' 个提交。请先以 --ff-only 方式安全拉取更新；如果出现冲突或无法快进，先停下说明原因，不要强制覆盖。同步完成后重新运行相关测试，并汇报依赖或配置是否有变化。',
     })
   }
-  if (subject) {
+  if (localCommits.length > 0) {
+    const recentSummary = localCommits.slice(0, 3).map((commit) => commit.hash + ' ' + commit.subject).join('；')
     suggestions.push({
-      id: 'continue-last',
-      title: '继续「' + subject.slice(0, 28) + '」',
+      id: 'continue-recent',
+      title: '继续最近改动「' + subject.slice(0, 24) + '」',
       source: 'workspace',
-      detail: '最近一次提交是「' + subject + '」。建议沿着这次提交的目标继续：先确认已经完成的部分和尚未覆盖的边界，再补充实现或测试，把下一步拆成可验证的小项，避免偏离当前上下文。',
-      prompt: '请基于最近一次提交「' + subject + '」继续推进：先总结这次提交已经完成的内容和可能遗漏的边界，再给出下一步计划并实现其中最关键的一项，同时补充能验证行为的测试，最后说明验证结果。',
+      detail: '当前分支最近提交：' + recentSummary + '。建议基于最近一次提交的目标继续：先梳理这些提交已经完成的内容和未覆盖的边界，再补充实现或测试，把下一步拆成可验证的小项，避免偏离当前上下文。',
+      prompt: '请基于当前分支的最近提交继续推进：先总结这些提交（' + recentSummary + '）已经完成的内容、涉及的文件和可能遗漏的边界，再给出下一步计划并实现其中最关键的一项，同时补充能验证行为的测试，最后说明验证结果。',
+    })
+  }
+  if (dirty > 0) {
+    suggestions.push({
+      id: 'review-workspace',
+      title: '审查当前 ' + dirty + ' 处改动',
+      source: 'workspace',
+      detail: '当前工作区有 ' + dirty + ' 个改动文件' + (filesText ? '：' + filesText + ' 等' : '') + '。建议逐个查看 diff，确认边界条件、错误处理、兼容性和测试覆盖，再决定哪些改动进入提交、哪些需要补齐验证。',
+      prompt: '请审查当前工作区的 ' + dirty + ' 个改动文件' + (filesText ? '（' + filesText + ' 等）' : '') + '：逐项检查 diff 的边界条件、错误处理、兼容性和测试覆盖，指出风险并给出修改建议和需要补充的测试。',
+    })
+  }
+  if (remoteCommits.length > 0) {
+    const remoteSummary = remoteCommits.slice(0, 3).map((commit) => commit.hash + ' ' + commit.subject).join('；')
+    suggestions.push({
+      id: 'remote-recent',
+      title: '查看远端最近提交',
+      source: 'remote',
+      detail: '远端 ' + (remoteRef || 'origin') + ' 最近提交：' + remoteSummary + '。建议确认这些提交是否已经同步到本地分支，哪些需要拉取、合并或 cherry-pick，再决定下一步。',
+      prompt: '请查看远端分支 ' + (remoteRef || 'origin') + ' 的最近提交（' + remoteSummary + '），判断哪些提交还没有进入本地分支、是否需要拉取/合并或 cherry-pick，并给出安全同步的步骤。',
     })
   }
   if (remote && /github\.com/i.test(remote)) {
