@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.6.0] - 2026-12-07
+
+### 功能
+
+- **建议改为调用大模型生成**：Host 通过 `ctx.get('llm')` + `agentDefaultModel.currentSelection()` 使用当前默认模型，
+  将工作区/远端上下文（分支、最近提交、未提交文件、远端跟踪提交、README/package/TODO 扫描结果）整理为提示词，
+  要求模型输出最多 3 条带 `title/detail/prompt/source` 的 JSON 建议。
+- 大模型调用失败、超时（12 秒）、未配置模型或返回非法 JSON 时，自动回退到原有规则建议，保证建议条不空白。
+- 生成结果会去掉 Markdown 代码围栏后解析，detail 保留来源说明，prompt 可直接填入对话框。
+
 ## [1.5.9] - 2026-12-07
 
 ### 功能

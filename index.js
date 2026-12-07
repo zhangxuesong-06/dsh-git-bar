@@ -3214,10 +3214,72 @@ async function collectRemoteContentSuggestions(ctx, remote) {
   }
 }
 
+/** Ask the session's default model for a small, context-aware suggestion set. */
+async function maybeLlmSuggestions(ctx, context) {
+  if (process.env.DSH_GIT_BAR_SUGGESTIONS_LLM === 'off') return []
+  try {
+    if (!ctx || typeof ctx.get !== 'function') return []
+    const llm = ctx.get('llm')
+    const selector = ctx.get('agentDefaultModel')
+    if (!llm || typeof llm.stream !== 'function' || !selector || typeof selector.currentSelection !== 'function') return []
+    const selection = selector.currentSelection()
+    if (!selection || typeof selection.provider !== 'string' || typeof selection.model !== 'string') return []
+    const prompt = [
+      '你是代码仓库的资深开发助手。根据下面提供的真实工作区/远端仓库信息，给出最多 3 条具体、可执行的后续建议。',
+      '要求：',
+      '1. 必须引用具体文件、提交、分支、远端状态或扫描到的内容，不要空泛套话；',
+      '2. detail 用 2-3 句中文说明「来源（当前工作区或远端 Git）」、依据和为什么值得做；',
+      '3. prompt 是用户点击建议后直接发送给模型的完整指令，包含检查/修改/验证/汇报步骤；',
+      '4. title 不超过 30 个汉字；',
+      '5. 只输出 JSON 数组，不要 Markdown 代码块，格式：[{"title":"...","detail":"...","prompt":"...","source":"workspace"|"remote"}]。',
+      '',
+      '工作区信息：' + JSON.stringify(context, null, 2),
+    ].join('\n')
+    const controller = typeof AbortController === 'function' ? new AbortController() : null
+    const timer = controller ? setTimeout(() => controller.abort(), 12_000) : null
+    try {
+      const stream = llm.stream({
+        provider: selection.provider,
+        model: selection.model,
+        system: '你是严谨的代码仓库助手，只输出要求的 JSON。',
+        messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }],
+        maxTokens: 900,
+        temperature: 0.6,
+        signal: controller ? controller.signal : undefined,
+      })
+      let output = ''
+      for await (const chunk of stream) {
+        if (chunk && chunk.type === 'text-delta' && typeof chunk.text === 'string') output += chunk.text
+        if (chunk && chunk.type === 'finish' && chunk.reason && chunk.reason.kind !== 'stop') break
+        if (output.length > 12_000) break
+      }
+      const start = output.indexOf('[')
+      const end = output.lastIndexOf(']')
+      if (start < 0 || end <= start) return []
+      const parsed = JSON.parse(output.slice(start, end + 1))
+      if (!Array.isArray(parsed)) return []
+      return parsed
+        .filter((item) => item && typeof item.title === 'string' && typeof item.prompt === 'string')
+        .slice(0, 3)
+        .map((item, index) => ({
+          id: 'llm-' + index,
+          title: item.title.trim().slice(0, 60),
+          detail: typeof item.detail === 'string' ? item.detail.trim().slice(0, 400) : '',
+          prompt: item.prompt.trim().slice(0, 800),
+          source: item.source === 'remote' ? 'remote' : 'workspace',
+        }))
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
+  } catch (error) {
+    return []
+  }
+}
+
 /** Decorate suggestion details with their source and a short action reminder. */
 function decorateSuggestionDetails(list) {
   return list.slice(0, 6).map((suggestion) => Object.assign({}, suggestion, {
-    detail: '来源：' + (suggestion.source === 'remote' ? '远端 Git' : '当前工作区') + '。' + suggestion.detail + '建议先列出检查清单，再逐步执行并记录结果。',
+    detail: (typeof suggestion.detail === 'string' && suggestion.detail.startsWith('来源：') ? suggestion.detail : '来源：' + (suggestion.source === 'remote' ? '远端 Git' : '当前工作区') + '。' + suggestion.detail) + '建议先列出检查清单，再逐步执行并记录结果。',
   }))
 }
 
@@ -3286,7 +3348,21 @@ async function workspaceSuggestions(ctx, url) {
   const cwdParam = url.searchParams.get('cwd')
   const workspace = cwdParam ? { cwd: resolveLocalPath(cwdParam) } : resolveWorkspace(ctx, url)
   const root = await repositoryRoot(workspace.cwd)
-  if (!root) return { ok: true, cwd: workspace.cwd, branch: '', suggestions: await genericWorkspaceSuggestions(workspace.cwd), refreshAfterMs: 60_000 }
+  if (!root) {
+    const generic = await genericWorkspaceSuggestions(workspace.cwd)
+    const llmSuggestions = await maybeLlmSuggestions(ctx, {
+      cwd: workspace.cwd,
+      gitRepository: false,
+      content: generic.map((item) => ({ title: item.title, detail: item.detail })),
+    })
+    return {
+      ok: true,
+      cwd: workspace.cwd,
+      branch: '',
+      suggestions: llmSuggestions.length > 0 ? decorateSuggestionDetails(llmSuggestions) : generic,
+      refreshAfterMs: 60_000,
+    }
+  }
   const [branchRes, statusRes, logRes, upstreamRes, remoteRes, remoteRefsRes, tagRes] = await Promise.all([
     git(root, ['symbolic-ref', '--short', '-q', 'HEAD'], 8000),
     git(root, ['status', '--porcelain=v1', '-z'], 12000),
@@ -3442,6 +3518,28 @@ async function workspaceSuggestions(ctx, url) {
       prompt: '请审查当前工作区最近的改动，重点检查 ' + (filesText || '核心文件') + ' 附近的边界条件、错误处理、兼容性和测试覆盖；逐项指出风险、给出修改建议，并补充能覆盖这些风险的测试用例。',
     },
   )
+  const llmSuggestions = await maybeLlmSuggestions(ctx, {
+    cwd: workspace.cwd,
+    branch,
+    recentCommits: localCommits.slice(0, 5),
+    dirtyCount: dirty,
+    dirtyFiles: changedNames,
+    remote,
+    remoteTrackingBranch: remoteRef,
+    remoteRecentCommits: remoteCommits.slice(0, 5),
+    remoteBranches: remoteRefs.length,
+    tags: tags.slice(0, 10),
+    content: contentSuggestions.map((item) => ({ title: item.title, detail: item.detail })),
+  })
+  if (llmSuggestions.length > 0) {
+    return {
+      ok: true,
+      cwd: workspace.cwd,
+      branch,
+      suggestions: decorateSuggestionDetails(llmSuggestions),
+      refreshAfterMs: 45_000 + Math.floor(Math.random() * 45_000),
+    }
+  }
   return {
     ok: true,
     cwd: workspace.cwd,
