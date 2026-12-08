@@ -12,7 +12,7 @@ import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readFile, mkdtemp, writeFile, rm as rmPath, chmod, mkdir, readdir, stat } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
-import { request as httpsRequest } from 'node:https'
+import { Agent as HttpsAgent, request as httpsRequest } from 'node:https'
 import { tmpdir, homedir } from 'node:os'
 import { isAbsolute, join, resolve as resolvePath } from 'node:path'
 import { connect as tlsConnect } from 'node:tls'
@@ -2192,6 +2192,8 @@ export function dechunkBody(raw) {
  * `github.com` keeps the OAuth device flow on a working route.
  */
 const GITHUB_WEB_IPS = ['20.205.243.166', '20.205.243.168', '140.82.112.3', '140.82.113.3']
+/** Reuse the TLS connection across device start → poll → token exchange. */
+const githubWebAgent = new HttpsAgent({ keepAlive: true, keepAliveMsecs: 30_000, maxSockets: 2 })
 
 /** Node `lookup` hook that pins one hostname to a known IP. */
 function githubWebLookup(ip) {
@@ -2235,6 +2237,7 @@ async function directGithubWebRequest(urlString, options = {}) {
           servername: target.hostname,
           headers,
           lookup: githubWebLookup(ip),
+          agent: githubWebAgent,
           timeout: timeoutMs,
         },
         (response) => {

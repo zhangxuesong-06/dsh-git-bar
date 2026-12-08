@@ -57,6 +57,7 @@ window.__ModuleLoader__.load({
     var GITHUB_LOGOUT_URL = GITHUB_BASE + '/logout'
     var GITHUB_DEVICE_START_URL = GITHUB_BASE + '/device/start'
     var GITHUB_DEVICE_POLL_URL = GITHUB_BASE + '/device/poll'
+    var GITHUB_DEVICE_PAGE = 'https://github.com/login/device'
     var GITHUB_REPOS_URL = GITHUB_BASE + '/repos'
     var GITHUB_CLONE_URL = GITHUB_BASE + '/clone'
     var GITHUB_CLONE_STATUS_URL = GITHUB_BASE + '/clone/status'
@@ -13063,6 +13064,10 @@ window.__ModuleLoader__.load({
         setPending('device')
         setError('')
         setDeviceState('')
+        // Open the verification page synchronously from the click handler so a
+        // slow device-code request never delays the browser (and popup blockers
+        // still see a user gesture). The code appears in the panel moments later.
+        openDevicePage(GITHUB_DEVICE_PAGE)
         send(githubUrl('/device/start', sessionId), {}, function (result) {
           setPending('')
           if (result.ok !== true) {
@@ -13094,7 +13099,6 @@ window.__ModuleLoader__.load({
           setDeviceState('pending')
           setMode('device')
           if (userCode) copyDeviceCode(userCode)
-          openDevicePage(completeUri || verificationUri)
           schedulePoll()
         })
       }
