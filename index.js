@@ -12,6 +12,7 @@ import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { readFile, mkdtemp, writeFile, rm as rmPath, chmod, mkdir, readdir, stat } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
+import { request as httpsRequest } from 'node:https'
 import { tmpdir, homedir } from 'node:os'
 import { isAbsolute, join, resolve as resolvePath } from 'node:path'
 import { connect as tlsConnect } from 'node:tls'
@@ -2185,6 +2186,86 @@ export function dechunkBody(raw) {
 }
 
 /**
+ * Public GitHub web IPs used only as a DNS fallback. A poisoned or broken
+ * system DNS answer for `github.com` is common on some Windows networks even
+ * when `api.github.com` is fine; connecting to a known edge with SNI
+ * `github.com` keeps the OAuth device flow on a working route.
+ */
+const GITHUB_WEB_IPS = ['20.205.243.166', '20.205.243.168', '140.82.112.3', '140.82.113.3']
+
+/** Node `lookup` hook that pins one hostname to a known IP. */
+function githubWebLookup(ip) {
+  return (_hostname, options, callback) => {
+    if (options && options.all) return callback(null, [{ address: ip, family: 4 }])
+    callback(null, ip, 4)
+  }
+}
+
+/**
+ * Direct HTTPS request to `github.com` with a known-IP DNS fallback.
+ * Returns null when no IP answers, so callers can try the proxy/Electron path.
+ */
+async function directGithubWebRequest(urlString, options = {}) {
+  let target = null
+  try {
+    target = new URL(urlString)
+  } catch {
+    return null
+  }
+  if (target.protocol !== 'https:' || target.hostname !== 'github.com') return null
+  const method = options.method ?? 'GET'
+  const body = options.body ?? ''
+  const timeoutMs = options.timeoutMs ?? 3_000
+  const headers = { host: target.hostname, 'user-agent': GITHUB_USER_AGENT, ...(options.headers ?? {}) }
+  if (body !== '') headers['content-length'] = String(Buffer.byteLength(body))
+  for (const ip of GITHUB_WEB_IPS) {
+    const result = await new Promise((resolve) => {
+      let settled = false
+      const finish = (value) => {
+        if (settled) return
+        settled = true
+        resolve(value)
+      }
+      const request = httpsRequest(
+        {
+          host: target.hostname,
+          port: 443,
+          path: `${target.pathname}${target.search}`,
+          method,
+          servername: target.hostname,
+          headers,
+          lookup: githubWebLookup(ip),
+          timeout: timeoutMs,
+        },
+        (response) => {
+          let text = ''
+          response.setEncoding('utf8')
+          response.on('data', (chunk) => {
+            text += chunk
+          })
+          response.on('end', () => {
+            const responseHeaders = {}
+            for (const [key, value] of Object.entries(response.headers)) {
+              responseHeaders[key.toLowerCase()] = Array.isArray(value) ? value.join(', ') : String(value ?? '')
+            }
+            finish({ status: response.statusCode || 0, headers: responseHeaders, text })
+          })
+        },
+      )
+      request.on('timeout', () => {
+        request.destroy()
+        finish(null)
+      })
+      request.on('error', () => finish(null))
+      if (body !== '') request.write(body)
+      request.end()
+    })
+    if (result) return result
+  }
+  return null
+}
+
+/**
  * One HTTPS request through the system proxy's CONNECT tunnel, hand-rolled on
  * node:http + node:tls.
  *
@@ -2280,12 +2361,20 @@ async function proxyTunnelRequest(urlString, options = {}) {
   })
 }
 
-/** POST to a github.com OAuth endpoint: proxy tunnel first, Electron fetch second. */
+/** POST to a github.com OAuth endpoint: direct IP fallback, proxy tunnel, Electron fetch. */
 export async function githubOauthPost(path, params) {
   const body = new URLSearchParams(params).toString()
   const headers = { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' }
+  // Direct first: a broken system proxy or a poisoned DNS answer must not make
+  // the browser sign-in wait for the 10s proxy timeout and the 12s fetch timeout.
+  // Tests replace globalThis.fetch with an offline queue; skip real sockets there.
+  const direct =
+    typeof globalThis.fetch === 'function' && globalThis.fetch !== nodeFetch
+      ? null
+      : await directGithubWebRequest(`${GITHUB_WEB}${path}`, { method: 'POST', headers, body, timeoutMs: 3_000 })
+  if (direct) return { ok: true, status: direct.status, text: direct.text }
   try {
-    const tunneled = await proxyTunnelRequest(`${GITHUB_WEB}${path}`, { method: 'POST', headers, body, timeoutMs: 10_000 })
+    const tunneled = await proxyTunnelRequest(`${GITHUB_WEB}${path}`, { method: 'POST', headers, body, timeoutMs: 6_000 })
     if (tunneled) return { ok: true, status: tunneled.status, text: tunneled.text }
   } catch {
     // Fall through to the app's own fetch.
@@ -2295,7 +2384,7 @@ export async function githubOauthPost(path, params) {
       method: 'POST',
       headers,
       body,
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(10_000),
     })
     return { ok: true, status: response.status, text: await response.text() }
   } catch (error) {
