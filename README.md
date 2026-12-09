@@ -27,6 +27,7 @@
 | **从 GitHub 新建工作区** | 卡片里可搜索自己的仓库（或手填 `owner/repo`），点「克隆并打开」：Host 克隆到 `~/dsh-workspaces/<owner>-<repo>`（根目录可在卡片里改），随后自动建工作区并打开一个新会话 |
 | **GitHub MCP** | 登录后把 token 写进 Harness 家目录的 `.env`，随包附带的 `dsh-mcp-client` 行会连接 GitHub 官方远程 MCP（`https://api.githubcopilot.com/mcp/`），会话里出现 `mcp__github__*` 工具；**重启 DSH 后生效**，退出登录会清掉变量与连接 |
 | 右侧栏「开始」页 | 一张「代码审查」卡片：没选文件时列出现有改动，点一条即审查 |
+| 新会话的建议行 | 输入框上方一行建议（来自当前工作区的 Git 状态与远端仓库）：悬停显示详细解释，点击把提示词填入对话框。位置锚定在输入区布局里——输入框变高、左右侧栏开合、窗口缩放时**同一帧跟着走**，不会滞后或停在原地 |
 
 所有过渡（展开/收起、`最近提交` 展开、进入提交详情、进入/退出图谱、图谱行入场、确认条、悬停、计数变化）都是平滑动画，并且遵守系统 `prefers-reduced-motion`；只有「进入审查」这一刻是瞬时的。
 
@@ -36,10 +37,10 @@
 
 | 方式 | 输入 |
 | --- | --- |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.4.1` |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.6.2` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.4.1.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.6.2.tgz` |
 
 对应的工具调用：
 

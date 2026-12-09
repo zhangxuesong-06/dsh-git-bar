@@ -73,6 +73,8 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 11-22 | v1.3.0 / v1.3.1 | 图谱搜索（信息/作者/哈希）+ 加载更多 + 触摸常显；搜索词跨详情保留、Esc 清空搜索；GitHub 仓库改名 `dsh-git-bar` 并同步 `repository`/首页/安装地址 |
 | 11-22 | v1.3.2 | **修图谱时间显示 2001 年**：`collectGraph` 曾用 `--date=format:%m/%d %H:%M` 的 `%ad`（无年份）冒充 ISO，`Date.parse` 解析成 2001；改用 `%aI` 严格 ISO，并加回归断言 |
 | 11-23 | v1.4.0 | **GitHub 集成**：PAT + OAuth Device Flow 登录（token 进 DSH 凭据库 grant 记录）、以 GitHub 身份提交、token 经 askpass 推送（SSH 远端单条命令改写 HTTPS）、一键克隆仓库到 `~/dsh-workspaces` 并 `workspaces.create` + `uiWorkspace.openWorkspace` 打开新会话、官方远程 GitHub MCP（`dsh-mcp-client` 行由 `.env` 里的 token 变量 gate）；新增 8 条 `/github/*` 路由与 53 项测试 |
+| 12-04 → 12-07 | v1.5.0–1.6.2 | **新会话建议条**：输入区上方一行建议，工作区/远端 Git 规则 → 内容扫描（README/package/TODO）→ 大模型生成；点击填入对话框、悬停看解释、按工作区缓存 + 后台 LLM 轮询（细节见 CHANGELOG） |
+| 12-09 | 未发布 | **建议条跟随输入区**：从 `position:fixed` + 屏幕坐标（只在 `resize` 重算）改为「钉在工作区行的布局锚定」；输入框长高、侧栏开合、窗口缩放都在同一帧跟随，契约测试新增两条护栏 |
 
 ## 4. 关键决策（含理由）
 
@@ -114,6 +116,10 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
     代价是登录后要重启一次 DSH；好处是 token 从不进入 patch/设置文件，退出登录删一行即可。
 16. **克隆目录名固定 `<owner>-<repo>`**：避免不同 owner 的同名仓库撞车；目标已存在且非空直接 `target-exists`，
     绝不覆盖用户已有目录；根目录可在卡片里改（默认 `~/dsh-workspaces`）。
+17. **建议条用「布局锚定」而不是视口坐标**：它的 slot（`conversation.hero.options`）本来就渲染在
+    `.heroWorkspaceRow` 里面，所以给该行 `position:relative`、建议条 `position:absolute;bottom:calc(100% + 10px)`
+    就够了——位置由浏览器在同一次布局里算好，零测量、零监听、零延迟。之前的 `position:fixed` + `getBoundingClientRect()`
+    只在挂载 / `window.resize` 时重算，草稿长高、侧栏开合、400ms 后的 spacing 调整都不会触发，所以会停在原地或慢一拍。
 
 ## 5. 事故与根因（值得记住的坑）
 
@@ -132,6 +138,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 发布后 409 版本冲突 | 首次发布走 staged publishing：1.0.0 已 staged 但还在处理中，重复发布报 409 | 等处理完成（约 5 分钟）；不要重复发同一版本 |
 | 镜像装不上新版本 | DSH 的 pnpm 会退到 `registry.npmmirror.com`，镜像同步有延迟 | 用官方 registry 的 tarball（`npm pack` 或直接下载 `.tgz`）安装；或用 `install_bundle` 的 `registry` 参数优先官方源 |
 | **别的用户搜到的是旧版本（1.1.x）** | 用户的 DSH 走国内镜像，镜像的 `latest` 当时停在 1.1.2（版本文件有 1.3.0/1.3.1，但 dist-tag 没跟上、也缺 1.3.2），而且镜像索引有 CDN 缓存 | `PUT https://registry.npmmirror.com/-/package/<name>/syncs` 触发同步；约十几分钟后 `latest` 变为 1.3.2、tarball 的 `integrity` 与官方一致。已固化为 `npm run sync-mirror`（发版清单第 6 步），README 加了 FAQ |
+| **建议条在输入框长高 / 侧栏开合后停在原地（慢一拍或"固定"）** | 位置来自 `heroWorkspaceRow.getBoundingClientRect()` 的屏幕坐标，只在挂载和 `window.resize` 时重算；草稿变高、附件预览、左右侧栏改变会话列宽、以及 400ms 后补写的 spacing 都不会触发 `resize`，所以坐标一过期就错位 | 改成布局锚定：行 `position:relative !important`，建议条 `position:absolute;bottom:calc(100% + 10px)`；删掉坐标 state、`resize` 监听与测量 effect；契约测试禁止建议条回到 `position:fixed` 或视口测量 |
 | 用户以为插件会自动更新 | DSH **没有插件自动更新**：`autoUpdate` 只出现在 `electron-updater`（应用自身）里；插件市场的「有更新」只是把**市场索引**里的版本与已安装版本比较（`dsh-plugin-market` 的 `installationOf`），索引本身由第三方维护 | README 里写清「插件升级 = 重新安装 + 重启 DSH」；另外市场索引用的是 format 1 JSON，本机配置的 `https://awesome-dsh-plugin.com/catalog.json` 不是该格式（`plugin_market` 直接报 `$.format must be 1`），所以市场搜索/更新提示本来就不可用 |
 | 市场里有个同名插件 | 第三方目录里存在另一位作者的 GitHub 插件 `mjnhmd/dsh-git-bar`，与本项目无关 | README FAQ 里明确以 npm 包名 / 本仓库地址为准 |
 | 改了 client.js 但界面没变 | 客户端模块已被页面"物化"，`link:` 下改文件不会自动重新加载；刷新页面有时也不够 | 装新版本（或重启 DSH）才会重新物化；README 明确写了"升级后重启一次 DSH" |

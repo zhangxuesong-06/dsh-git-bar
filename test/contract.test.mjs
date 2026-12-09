@@ -134,6 +134,23 @@ check(
 )
 check('client: clone entry lives in a list slot', /conversation\.hero\.options/.test(client), 'hero registration missing')
 
+// The suggestion line rides the composer's own layout. A viewport-fixed line
+// (coordinates refreshed only on resize) fell behind the growing draft, so it
+// stayed put — or moved a beat late — whenever the input shape changed.
+check(
+  'client: suggestion line is layout-anchored, not viewport-fixed',
+  !/\.gitbar-suggest-wrap\s*\{[^}]*position:\s*fixed/.test(client) &&
+    /\[class\*="heroWorkspaceRow"\]\{position:relative/.test(client) &&
+    /\[class\*="heroWorkspaceRow"\] \.gitbar-suggest-wrap\{position:absolute/.test(client),
+  'fixed or unanchored suggestion line',
+)
+check(
+  'client: suggestion line never measures the viewport',
+  !/heroWorkspaceRow[\s\S]{0,200}?getBoundingClientRect/.test(client) &&
+    !/rect\.top - height - 10/.test(client),
+  'viewport measurement left behind',
+)
+
 // ── manifest + locale metadata ───────────────────────────────────────────
 check('manifest: bundle patch declared', pkg.dsh && pkg.dsh.bundle && pkg.dsh.bundle.patch === './cordis.patch.yml', JSON.stringify(pkg.dsh && pkg.dsh.bundle))
 check('manifest: web client declared', pkg.dsh && pkg.dsh.client && pkg.dsh.client.platform === 'web', JSON.stringify(pkg.dsh && pkg.dsh.client))
