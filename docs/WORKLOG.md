@@ -74,7 +74,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 11-22 | v1.3.2 | **修图谱时间显示 2001 年**：`collectGraph` 曾用 `--date=format:%m/%d %H:%M` 的 `%ad`（无年份）冒充 ISO，`Date.parse` 解析成 2001；改用 `%aI` 严格 ISO，并加回归断言 |
 | 11-23 | v1.4.0 | **GitHub 集成**：PAT + OAuth Device Flow 登录（token 进 DSH 凭据库 grant 记录）、以 GitHub 身份提交、token 经 askpass 推送（SSH 远端单条命令改写 HTTPS）、一键克隆仓库到 `~/dsh-workspaces` 并 `workspaces.create` + `uiWorkspace.openWorkspace` 打开新会话、官方远程 GitHub MCP（`dsh-mcp-client` 行由 `.env` 里的 token 变量 gate）；新增 8 条 `/github/*` 路由与 53 项测试 |
 | 12-04 → 12-07 | v1.5.0–1.6.2 | **新会话建议条**：输入区上方一行建议，工作区/远端 Git 规则 → 内容扫描（README/package/TODO）→ 大模型生成；点击填入对话框、悬停看解释、按工作区缓存 + 后台 LLM 轮询（细节见 CHANGELOG） |
-| 12-09 | 未发布 | **建议条跟随输入区**：从 `position:fixed` + 屏幕坐标（只在 `resize` 重算）改为「钉在工作区行的布局锚定」；输入框长高、侧栏开合、窗口缩放都在同一帧跟随，契约测试新增两条护栏 |
+| 12-09 | v1.6.3 | **建议条跟随输入区**：从 `position:fixed` + 屏幕坐标（只在 `resize` 重算）改为「钉在工作区行的布局锚定」；输入框长高、侧栏开合、窗口缩放都在同一帧跟随，契约测试新增两条护栏；同版包含前一阶段未发版的 GitHub 登录修复（DNS 直连兜底、设备页立即打开、CLI 同步） |
 
 ## 4. 关键决策（含理由）
 
