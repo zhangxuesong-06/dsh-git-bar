@@ -376,6 +376,16 @@ window.__ModuleLoader__.load({
       githubMcpOn: '已配置',
       githubMcpOff: '未配置',
       githubMcpHint: '需在进程环境设 DSH_GIT_BAR_GITHUB_TOKEN',
+      githubGhTitle: 'GitHub CLI',
+      githubGhSync: '同步到 GitHub CLI',
+      githubGhSyncing: '同步中…',
+      githubGhSynced: '已同步到 GitHub CLI',
+      githubGhReady: '已登录 {login}',
+      githubGhNotSignedIn: '未登录',
+      githubGhMissing: '未找到 gh',
+      githubGhMissingHint: '安装 GitHub CLI 后即可让「变更请求」面板共用这次登录',
+      githubGhFailed: '同步失败：{detail}',
+      githubGhHint: '变更请求与工作树面板通过 gh 读取 PR；同步后两个插件共用同一登录',
       githubRefresh: '刷新',
       githubRelogin: '重新授权',
       githubLogoutConfirm: '确认退出？',
@@ -844,6 +854,16 @@ window.__ModuleLoader__.load({
       githubMcpOn: 'Configured',
       githubMcpOff: 'Not configured',
       githubMcpHint: 'Set DSH_GIT_BAR_GITHUB_TOKEN in the process environment',
+      githubGhTitle: 'GitHub CLI',
+      githubGhSync: 'Sync to GitHub CLI',
+      githubGhSyncing: 'Syncing…',
+      githubGhSynced: 'Synced to GitHub CLI',
+      githubGhReady: 'Signed in as {login}',
+      githubGhNotSignedIn: 'Not signed in',
+      githubGhMissing: 'gh not found',
+      githubGhMissingHint: 'Install the GitHub CLI so the change-request panel can share this sign-in',
+      githubGhFailed: 'Sync failed: {detail}',
+      githubGhHint: 'The change request & worktree panel reads pull requests through gh; syncing makes both plugins share one sign-in',
       githubRefresh: 'Refresh',
       githubRelogin: 'Re-authorize',
       githubLogoutConfirm: 'Sign out?',
@@ -8007,6 +8027,11 @@ window.__ModuleLoader__.load({
       '.gitbar-github-input{width:100%;box-sizing:border-box;height:24px;padding:0 7px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px}',
       '.gitbar-github-input:focus{outline:none;border-color:var(--dsw-alias-brand-primary)}',
       '.gitbar-github-hint{font-size:10.5px;line-height:1.45;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-github-gh{display:flex;flex-direction:column;gap:3px;padding:5px 7px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-layer-1)}',
+      '.gitbar-github-gh-line{display:flex;align-items:center;gap:6px;min-width:0}',
+      '.gitbar-github-gh-label{flex:0 0 auto;font-size:10.5px;font-weight:600;color:var(--dsw-alias-label-primary)}',
+      '.gitbar-github-gh-state{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-github-gh-state-ok{color:var(--dsw-alias-state-success-primary,var(--dsw-alias-label-secondary))}',
       '.gitbar-github-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}',
       '.gitbar-github-code{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;font-weight:600;letter-spacing:.08em;padding:1px 8px;border:1px dashed var(--dsw-alias-border-l2);border-radius:6px;color:var(--dsw-alias-label-primary)}',
       '.gitbar-github-link{color:var(--dsw-alias-brand-primary);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
@@ -12739,6 +12764,12 @@ window.__ModuleLoader__.load({
       var logoutConfirmHook = useState(false)
       var logoutConfirm = logoutConfirmHook[0]
       var setLogoutConfirm = logoutConfirmHook[1]
+      var ghInfoHook = useState(null)
+      var ghInfo = ghInfoHook[0]
+      var setGhInfo = ghInfoHook[1]
+      var ghPendingHook = useState(false)
+      var ghPending = ghPendingHook[0]
+      var setGhPending = ghPendingHook[1]
       var logoutTimer = useRef(null)
       var countdownTimer = useRef(null)
       var accountOpenHook = useState(false)
@@ -13142,6 +13173,39 @@ window.__ModuleLoader__.load({
         })
       }
 
+      // The change-request panel reads PRs through the host's `gh`. Loading its
+      // status is cheap and read-only; syncing writes this plugin's token into
+      // `gh`'s own credential store, so it only runs when the user asks.
+      function loadGithubCli() {
+        requestJson(githubUrl('/gh', sessionId), null, function (result) {
+          if (!alive.current) return
+          setGhInfo(result && typeof result === 'object' ? result : null)
+        })
+      }
+
+      function syncGithubCli() {
+        if (ghPending) return
+        setGhPending(true)
+        setError('')
+        send(githubUrl('/gh', sessionId), {}, function (result) {
+          if (!alive.current) return
+          setGhPending(false)
+          if (result && result.ok === true) {
+            setGhInfo(result)
+            flash(t('githubGhSynced'))
+            return
+          }
+          if (result && (result.reason === 'gh-missing' || result.reason === 'not-signed-in')) {
+            setGhInfo(result)
+            flash(result.reason === 'gh-missing' ? t('githubGhMissing') : t('githubGhNotSignedIn'))
+            return
+          }
+          var detail = githubDetailText(result && result.detail)
+          setError(toText(t('githubGhFailed')).replace('{detail}', detail || toText(result && result.reason) || t('error')))
+          loadGithubCli()
+        })
+      }
+
       function saveClientId(forceEmpty) {
         if (configPending) return
         var value = forceEmpty === true ? '' : toText(clientId).trim()
@@ -13160,6 +13224,17 @@ window.__ModuleLoader__.load({
           setError(detail || t('githubSettingsFailed'))
         })
       }
+
+      // Ask the Host what `gh` knows once a signed-in panel is shown; the answer
+      // only gates the bridge button, so a failure stays silent.
+      useEffect(function () {
+        if (!signedIn) {
+          setGhInfo(null)
+          return undefined
+        }
+        loadGithubCli()
+        return undefined
+      }, [signedIn])
 
       // 1s tick while the device code is waiting (drives the countdown).
       useEffect(function () {
@@ -13936,6 +14011,60 @@ window.__ModuleLoader__.load({
               )
             }
             content.push(h('div', { className: 'gitbar-github-meta-grid', key: 'meta' }, meta))
+
+            // GitHub CLI bridge: the change-request panel signs in through `gh`,
+            // not through this plugin, so one click copies this grant over.
+            var ghRow = null
+            if (signedIn) {
+              var ghKnown = ghInfo && typeof ghInfo === 'object'
+              var ghAvailable = Boolean(ghKnown && ghInfo.available === true)
+              var ghSignedIn = Boolean(ghKnown && ghInfo.signedIn === true)
+              var ghLogin = toText(ghKnown && ghInfo.login)
+              var ghStateText = !ghKnown
+                ? ''
+                : !ghAvailable
+                  ? t('githubGhMissing')
+                  : ghSignedIn
+                    ? toText(t('githubGhReady')).replace('{login}', ghLogin || 'gh')
+                    : t('githubGhNotSignedIn')
+              ghRow = h(
+                'div',
+                { className: 'gitbar-github-gh', key: 'gh' },
+                h(
+                  'div',
+                  { className: 'gitbar-github-gh-line' },
+                  h('span', { className: 'gitbar-github-gh-label' }, t('githubGhTitle')),
+                  h(
+                    'span',
+                    {
+                      className: 'gitbar-github-gh-state' + (ghSignedIn ? ' gitbar-github-gh-state-ok' : ''),
+                      title: ghKnown && toText(ghInfo.path) ? toText(ghInfo.path) : ''
+                    },
+                    ghStateText || '…'
+                  ),
+                  h('span', { className: 'gitbar-spacer' }),
+                  ghAvailable || !ghKnown
+                    ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'gitbar-btn gitbar-github-btn',
+                        disabled: ghPending || !ghAvailable,
+                        onClick: syncGithubCli
+                      },
+                      ghPending ? h('span', { className: 'gitbar-spin', 'aria-hidden': 'true' }) : null,
+                      ghPending ? t('githubGhSyncing') : t('githubGhSync')
+                    )
+                    : null
+                ),
+                h(
+                  'div',
+                  { className: 'gitbar-github-hint' },
+                  !ghKnown ? '' : !ghAvailable ? t('githubGhMissingHint') : t('githubGhHint')
+                )
+              )
+              content.push(ghRow)
+            }
 
             if (!hasWorkflowScope) {
               content.push(

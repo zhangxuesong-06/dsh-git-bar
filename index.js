@@ -1846,6 +1846,202 @@ function disposeGithubMcp() {
   }
 }
 
+/**
+ * GitHub CLI bridge.
+ *
+ * The change-request panel (`@deepseek-ai/dsh-experimental-forge-github`) reads
+ * pull requests through `gh` on the host, while this plugin keeps its own OAuth
+ * grant. Without a bridge the two sign-ins are unrelated: this plugin is signed
+ * in and the panel still reports "not signed in". These helpers locate `gh`,
+ * report what it knows, and hand it this plugin's token over stdin — never
+ * argv, a file this plugin owns, or a log line — so one sign-in serves both.
+ */
+const GITHUB_HOST = 'github.com'
+const GITHUB_CLI_CACHE_MS = 15_000
+const githubCliCache = { at: 0, value: null }
+/** Variables that would make `gh` ignore its own credential store. */
+const GITHUB_CLI_SECRET_ENV = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']
+
+/** Environment for one `gh` run: non-interactive, colourless, no inherited token. */
+function githubCliEnv() {
+  const env = sanitizeGitEnv()
+  for (const key of GITHUB_CLI_SECRET_ENV) delete env[key]
+  return { ...env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1', GH_PAGER: '', NO_COLOR: '1', CLICOLOR: '0' }
+}
+
+/** Where `gh` keeps its own credentials, for the diagnostics line. */
+function githubCliConfigDir() {
+  const explicit = process.env.GH_CONFIG_DIR
+  if (typeof explicit === 'string' && explicit.trim() !== '') return explicit.trim()
+  const xdg = process.env.XDG_CONFIG_HOME
+  if (process.platform === 'win32') return join(process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'), 'GitHub CLI')
+  if (typeof xdg === 'string' && xdg.trim() !== '') return join(xdg.trim(), 'gh')
+  return join(homedir(), '.config', 'gh')
+}
+
+/**
+ * Run one `gh` invocation without a shell. `input` is written to stdin and then
+ * closed, which is how `gh auth login --with-token` consumes a token.
+ */
+function runGithubCli(executable, args, input = null, timeoutMs = 10_000) {
+  return new Promise((done) => {
+    let child = null
+    try {
+      child = spawn(executable, args, {
+        env: githubCliEnv(),
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      })
+    } catch (error) {
+      done({ code: -1, failed: true, timedOut: false, out: '', err: String(error && error.message ? error.message : error) })
+      return
+    }
+    let out = ''
+    let err = ''
+    let settled = false
+    const finish = (value) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      done(value)
+    }
+    const timer = setTimeout(() => {
+      try {
+        child.kill()
+      } catch {
+        /* the process may already be gone */
+      }
+      finish({ code: -1, failed: true, timedOut: true, out, err })
+    }, timeoutMs)
+    if (child.stdout) {
+      child.stdout.setEncoding('utf8')
+      child.stdout.on('data', (chunk) => {
+        out += chunk
+      })
+    }
+    if (child.stderr) {
+      child.stderr.setEncoding('utf8')
+      child.stderr.on('data', (chunk) => {
+        err += chunk
+      })
+    }
+    child.on('error', (error) => finish({ code: -1, failed: true, timedOut: false, out, err: String(error && error.message ? error.message : error) }))
+    child.on('close', (code) => finish({ code: typeof code === 'number' ? code : -1, failed: code !== 0, timedOut: false, out, err }))
+    if (child.stdin) {
+      child.stdin.on('error', () => {})
+      child.stdin.end(input === null ? '' : input)
+    }
+  })
+}
+
+/**
+ * Locate a usable `gh`: the operator override, then PATH, then the copy the
+ * Copilot desktop app ships (the only one on some machines).
+ */
+async function resolveGithubCli() {
+  if (githubCliCache.at !== 0 && Date.now() - githubCliCache.at < GITHUB_CLI_CACHE_MS) return githubCliCache.value
+  const candidates = []
+  const explicit = process.env.DSH_GIT_BAR_GH
+  if (typeof explicit === 'string' && explicit.trim() !== '') candidates.push(explicit.trim())
+  candidates.push('gh')
+  if (process.platform === 'win32') {
+    const local = process.env.LOCALAPPDATA
+    if (typeof local === 'string' && local !== '') {
+      try {
+        for (const name of await readdir(local)) {
+          if (/^copilot-desktop-gh-/i.test(name)) candidates.push(join(local, name, 'gh.exe'))
+        }
+      } catch {
+        // An unreadable %LOCALAPPDATA% only removes one candidate.
+      }
+      candidates.push(join(local, 'GitHubCLI', 'gh.exe'))
+    }
+    candidates.push('C:\\Program Files\\GitHub CLI\\gh.exe')
+  } else {
+    candidates.push('/usr/local/bin/gh', '/opt/homebrew/bin/gh', '/usr/bin/gh')
+  }
+  let resolved = null
+  for (const candidate of candidates) {
+    const probe = await runGithubCli(candidate, ['--version'], null, 5_000)
+    if (probe.failed) continue
+    const version = String(probe.out).split('\n')[0].trim()
+    resolved = { path: candidate, version }
+    break
+  }
+  githubCliCache.at = Date.now()
+  githubCliCache.value = resolved
+  return resolved
+}
+
+/** What `gh` currently knows about github.com, without ever echoing the token. */
+async function githubCliStatus() {
+  const cli = await resolveGithubCli()
+  const base = {
+    ok: true,
+    available: cli !== null,
+    path: cli ? cli.path : '',
+    version: cli ? cli.version : '',
+    host: GITHUB_HOST,
+    configDir: githubCliConfigDir(),
+    signedIn: false,
+    login: '',
+    scopes: [],
+    tokenSource: '',
+    gitProtocol: '',
+  }
+  if (cli === null) return base
+  let probe = await runGithubCli(cli.path, ['auth', 'status', '--hostname', GITHUB_HOST, '--json', 'hosts'], null, 10_000)
+  if (!probe.failed) {
+    try {
+      const parsed = JSON.parse(String(probe.out))
+      const accounts = parsed && parsed.hosts && Array.isArray(parsed.hosts[GITHUB_HOST]) ? parsed.hosts[GITHUB_HOST] : []
+      const active = accounts.find((entry) => entry && entry.active === true) ?? accounts[0] ?? null
+      if (active && active.state === 'success') {
+        return {
+          ...base,
+          signedIn: true,
+          login: asText(active.login),
+          scopes: asText(active.scopes)
+            .split(/[\s,]+/)
+            .filter((entry) => entry !== ''),
+          tokenSource: asText(active.tokenSource),
+          gitProtocol: asText(active.gitProtocol),
+        }
+      }
+      return base
+    } catch {
+      // An older `gh` without `--json` falls through to the plain probe.
+    }
+  }
+  probe = await runGithubCli(cli.path, ['auth', 'status', '--hostname', GITHUB_HOST], null, 10_000)
+  if (probe.failed) return base
+  const login = String(probe.out).match(/account\s+([A-Za-z0-9-]+)/)
+  return { ...base, signedIn: true, login: login ? login[1] : '' }
+}
+
+/**
+ * Hand this plugin's stored token to `gh` so the change-request panel and this
+ * plugin share one GitHub sign-in. The token travels over stdin only.
+ */
+async function githubCliSync(ctx) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const cli = await resolveGithubCli()
+  if (cli === null) return { ok: false, reason: 'gh-missing' }
+  const result = await runGithubCli(
+    cli.path,
+    ['auth', 'login', '--hostname', GITHUB_HOST, '--git-protocol', 'https', '--with-token'],
+    `${access.token}\n`,
+    20_000,
+  )
+  githubCliCache.at = 0
+  if (result.failed) {
+    return { ok: false, reason: result.timedOut ? 'gh-timeout' : 'gh-login-failed', detail: clipText(result.err || result.out) }
+  }
+  const status = await githubCliStatus()
+  return { ...status, ok: true, synced: true }
+}
+
 /** Harness home, where the boot-time `.env` layer lives. */
 function dshHome() {
   const explicit = process.env.DSH_HOME
@@ -4306,7 +4502,7 @@ async function handle(ctx, req, res) {
         send(200, await githubStatus(ctx))
         return
       }
-      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log') {
+      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh') {
         send(405, { ok: false, reason: 'method-not-allowed' })
         return
       }
@@ -4361,6 +4557,16 @@ async function handle(ctx, req, res) {
       }
       if (step === 'network') {
         send(200, await githubNetwork(ctx, url))
+        return
+      }
+      if (step === 'gh') {
+        // GET reports what `gh` knows; POST hands it this plugin's token.
+        if (req.method === 'POST') {
+          await readPayload(req)
+          send(200, await githubCliSync(ctx))
+        } else {
+          send(200, await githubCliStatus())
+        }
         return
       }
       if (step === 'contributions') {

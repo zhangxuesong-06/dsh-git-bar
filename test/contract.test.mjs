@@ -68,7 +68,7 @@ for (const route of ['state', 'diff', 'branches', 'switch', 'graph', 'commit', '
 }
 
 // ── GitHub half: routes, identity, no secret in argv or patch ────────────
-for (const step of ['status', 'login', 'logout', 'device/start', 'device/poll', 'repos', 'clone', 'config']) {
+for (const step of ['status', 'login', 'logout', 'device/start', 'device/poll', 'repos', 'clone', 'config', 'gh']) {
   check(`host: github "${step}" handled`, new RegExp(`step === '${step}'`).test(host), 'missing branch')
 }
 check('host: identity args derive from the account', /export function githubIdentityArgs/.test(host), 'missing identity helper')
@@ -97,6 +97,23 @@ check(
   'env writer present',
 )
 check('host: git children get a sanitised config env', /sanitizeGitEnv/.test(host), 'git env not sanitised')
+// The GitHub CLI bridge hands the token to `gh auth login --with-token` on
+// stdin; it must never appear in argv, a URL, or an inherited environment.
+check(
+  'host: gh bridge feeds the token over stdin',
+  /'--with-token'/.test(host) && /`\$\{access\.token\}\\n`/.test(host),
+  'token delivery missing',
+)
+check(
+  'host: gh bridge strips inherited tokens',
+  /GITHUB_CLI_SECRET_ENV = \['GH_TOKEN', 'GITHUB_TOKEN'/.test(host) && /delete env\[key\]/.test(host),
+  'inherited token not scrubbed',
+)
+check(
+  'host: gh bridge never puts the token in argv',
+  !/\['auth', 'login'[^\]]*access\.token/.test(host),
+  'token in argv',
+)
 check('client: device flow is rate limited by the host', /device\/poll/.test(client) && /slow-down/.test(client), 'poll handling missing')
 check('client: PAT leaves the input after login', /setPat\(''\)/.test(client), 'token kept in state')
 check('client: clone opens a real workspace', /workspaces[\s\S]{0,200}?create\(\{ path/.test(client) && /openWorkspace\(/.test(client), 'workspace wiring missing')
