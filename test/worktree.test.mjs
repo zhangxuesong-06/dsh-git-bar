@@ -9,7 +9,7 @@ for (const key of Object.keys(process.env)) {
 // a real temporary repository. `ctx.get('worktrees')` stands in for DSH's own
 // forge worktree service so the "official" flag is covered too.
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync, existsSync, rmSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, existsSync, rmSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -116,11 +116,15 @@ const repoBase = (dir) => dir.replace(/\\/g, '/')
   check('list: only the main checkout', empty.worktrees.length === 1 && empty.worktrees[0].main === true, JSON.stringify(empty.worktrees))
   check('list: official flag off in a plain profile', empty.official === false, String(empty.official))
 
+  // GitHub's Windows runner hands out 8.3 short temp paths (RUNNER~1) while Git
+  // reports the long spelling; compare against the canonical directory.
+  const longDir = realpathSync.native ? realpathSync.native(dir) : realpathSync(dir)
+
   const created = await ask(dir, `/dsh-git-bar/worktree/add${Q}`, 'POST', { branch: 'feat/x' })
   check('add: ok', created.ok === true, JSON.stringify(created))
   check(
     'add: default directory under .agents/worktrees',
-    created.ok === true && created.path.toLowerCase() === join(dir, '.agents', 'worktrees', 'feat-x').toLowerCase(),
+    created.ok === true && created.path.toLowerCase() === join(longDir, '.agents', 'worktrees', 'feat-x').toLowerCase(),
     String(created.path),
   )
   check('add: checkout exists', created.ok === true && existsSync(join(created.path, '.git')), String(created.path))
@@ -161,7 +165,7 @@ const repoBase = (dir) => dir.replace(/\\/g, '/')
   const afterRemove = await ask(dir, `/dsh-git-bar/worktrees${Q}`)
   check('remove: registration is gone', afterRemove.worktrees.length === 1, JSON.stringify(afterRemove.worktrees))
 
-  const mainRemove = await ask(dir, `/dsh-git-bar/worktree/remove${Q}`, 'POST', { path: dir })
+  const mainRemove = await ask(dir, `/dsh-git-bar/worktree/remove${Q}`, 'POST', { path: empty.worktrees[0].path })
   check('remove: the main checkout is protected', mainRemove.ok === false && mainRemove.reason === 'main-worktree', JSON.stringify(mainRemove))
 
   const outside = await ask(dir, `/dsh-git-bar/worktree/remove${Q}`, 'POST', { path: join(base, 'elsewhere') })

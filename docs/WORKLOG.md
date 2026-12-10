@@ -76,7 +76,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-04 → 12-07 | v1.5.0–1.6.2 | **新会话建议条**：输入区上方一行建议，工作区/远端 Git 规则 → 内容扫描（README/package/TODO）→ 大模型生成；点击填入对话框、悬停看解释、按工作区缓存 + 后台 LLM 轮询（细节见 CHANGELOG） |
 | 12-09 | v1.6.3 | **建议条跟随输入区**：从 `position:fixed` + 屏幕坐标（只在 `resize` 重算）改为「钉在工作区行的布局锚定」；输入框长高、侧栏开合、窗口缩放都在同一帧跟随，契约测试新增两条护栏；同版包含前一阶段未发版的 GitHub 登录修复（DNS 直连兜底、设备页立即打开、CLI 同步） |
 | 12-10 | v1.6.6 | **克隆根目录与建议条**：克隆前不再对已存在的目录 `mkdir`（修 Windows 盘符根目录 `EPERM ... mkdir 'E:\'`），`E:` 归一化为 `E:\`，预览/保存配置时校验并明确可克隆范围；建议条改为每次进入新会话只显示一条、移除 30–150 秒轮换 |
-| 12-10 | v1.7.0 | **工作树面板**：胶囊头部树形按钮 + 新会话页工作区行入口，共用一个管理器；列路径/分支/HEAD、打开为工作区、手动移除、`prune` 失效登记；Host 用 `ctx.get('worktrees')` 判断官方 forge 套件——有则轻量版（不新建）、没有则完整版（新建表单，默认 `.agents/worktrees/<分支>`，建完直接开新工作区）；Host 新增 4 条路由 + `test/worktree.test.mjs` |
+| 12-10 | v1.7.1 | **工作树面板**：胶囊头部树形按钮 + 新会话页工作区行入口，共用一个管理器；列路径/分支/HEAD、打开为工作区、手动移除、`prune` 失效登记；Host 用 `ctx.get('worktrees')` 判断官方 forge 套件——有则轻量版（不新建）、没有则完整版（新建表单，默认 `.agents/worktrees/<分支>`，建完直接开新工作区）；Host 新增 4 条路由 + `test/worktree.test.mjs`（v1.7.0 因 Windows CI 短路径断言失败未发布，测试修正后顺延） |
 
 ## 4. 关键决策（含理由）
 
@@ -153,6 +153,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | **建议条在输入框长高 / 侧栏开合后停在原地（慢一拍或"固定"）** | 位置来自 `heroWorkspaceRow.getBoundingClientRect()` 的屏幕坐标，只在挂载和 `window.resize` 时重算；草稿变高、附件预览、左右侧栏改变会话列宽、以及 400ms 后补写的 spacing 都不会触发 `resize`，所以坐标一过期就错位 | 改成布局锚定：行 `position:relative !important`，建议条 `position:absolute;bottom:calc(100% + 10px)`；删掉坐标 state、`resize` 监听与测量 effect；契约测试禁止建议条回到 `position:fixed` 或视口测量 |
 | **克隆到 `E:\` 报 `EPERM: operation not permitted, mkdir 'E:\'`** | `githubClone` 每次都无条件 `mkdir(root, {recursive:true})`；Windows 对已存在的盘符根目录也返回 EPERM；而 `E:` 又被 `isAbsolute` 判为相对路径拼到了 home 下 | 先 `stat` 再决定是否创建（存在目录直接使用）；`normaliseCloneRoot` 把 `E:` 归一化为 `E:\`；`inspectCloneRoot` 在预览/保存配置时校验并在 UI 给出明确原因 |
 | **v1.6.5 的 tag 推送后 CI 在 ubuntu 变红** | 新增测试把 Windows 语义当成了跨平台：断言 `/` 可写、`normaliseCloneRoot('E:')` 必得 `E:\`；Linux runner 上 `/` 对 runner 用户不可写，也没有盘符概念 | 测试按 `process.platform` 分平台断言（Windows 校验盘符根目录回归，POSIX 只校验“分类拒绝而不是抛异常”）；版本顺延为 v1.6.6，v1.6.5 是未发布的失败构建（tag 保留，不再移动） |
+| **v1.7.0 的 tag 推送后 CI 在 windows 变红** | GitHub Windows runner 的 `%TEMP%` 是 8.3 短名（`RUNNER~1`），而 `git rev-parse --show-toplevel` / `git worktree list` 返回长名；测试直接对比 `join(dir, …)` 与 Host 返回的长路径，断言失败（本机没有短名，测不出来） | 测试先用 `realpathSync.native` 取规范目录再断言；主检出的“不可删除”断言改传列表返回的注册路径。版本顺延为 v1.7.1，v1.7.0 保留为未发布的失败构建 |
 | 用户以为插件会自动更新 | DSH **没有插件自动更新**：`autoUpdate` 只出现在 `electron-updater`（应用自身）里；插件市场的「有更新」只是把**市场索引**里的版本与已安装版本比较（`dsh-plugin-market` 的 `installationOf`），索引本身由第三方维护 | README 里写清「插件升级 = 重新安装 + 重启 DSH」；另外市场索引用的是 format 1 JSON，本机配置的 `https://awesome-dsh-plugin.com/catalog.json` 不是该格式（`plugin_market` 直接报 `$.format must be 1`），所以市场搜索/更新提示本来就不可用 |
 | 市场里有个同名插件 | 第三方目录里存在另一位作者的 GitHub 插件 `mjnhmd/dsh-git-bar`，与本项目无关 | README FAQ 里明确以 npm 包名 / 本仓库地址为准 |
 | 改了 client.js 但界面没变 | 客户端模块已被页面"物化"，`link:` 下改文件不会自动重新加载；刷新页面有时也不够 | 装新版本（或重启 DSH）才会重新物化；README 明确写了"升级后重启一次 DSH" |
