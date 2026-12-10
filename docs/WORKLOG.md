@@ -75,6 +75,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 11-23 | v1.4.0 | **GitHub 集成**：PAT + OAuth Device Flow 登录（token 进 DSH 凭据库 grant 记录）、以 GitHub 身份提交、token 经 askpass 推送（SSH 远端单条命令改写 HTTPS）、一键克隆仓库到 `~/dsh-workspaces` 并 `workspaces.create` + `uiWorkspace.openWorkspace` 打开新会话、官方远程 GitHub MCP（`dsh-mcp-client` 行由 `.env` 里的 token 变量 gate）；新增 8 条 `/github/*` 路由与 53 项测试 |
 | 12-04 → 12-07 | v1.5.0–1.6.2 | **新会话建议条**：输入区上方一行建议，工作区/远端 Git 规则 → 内容扫描（README/package/TODO）→ 大模型生成；点击填入对话框、悬停看解释、按工作区缓存 + 后台 LLM 轮询（细节见 CHANGELOG） |
 | 12-09 | v1.6.3 | **建议条跟随输入区**：从 `position:fixed` + 屏幕坐标（只在 `resize` 重算）改为「钉在工作区行的布局锚定」；输入框长高、侧栏开合、窗口缩放都在同一帧跟随，契约测试新增两条护栏；同版包含前一阶段未发版的 GitHub 登录修复（DNS 直连兜底、设备页立即打开、CLI 同步） |
+| 12-10 | v1.6.5 | **克隆根目录与建议条**：克隆前不再对已存在的目录 `mkdir`（修 Windows 盘符根目录 `EPERM ... mkdir 'E:\'`），`E:` 归一化为 `E:\`，预览/保存配置时校验并明确可克隆范围；建议条改为每次进入新会话只显示一条、移除 30–150 秒轮换 |
 
 ## 4. 关键决策（含理由）
 
@@ -120,6 +121,12 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
     `.heroWorkspaceRow` 里面，所以给该行 `position:relative`、建议条 `position:absolute;bottom:calc(100% + 10px)`
     就够了——位置由浏览器在同一次布局里算好，零测量、零监听、零延迟。之前的 `position:fixed` + `getBoundingClientRect()`
     只在挂载 / `window.resize` 时重算，草稿长高、侧栏开合、400ms 后的 spacing 调整都不会触发，所以会停在原地或慢一拍。
+18. **克隆根目录「先检查后创建」**：Windows 上 `mkdir('E:\\', { recursive: true })` 即使该盘符根目录已存在也会抛
+    `EPERM`。所以 `prepareCloneRoot` 先 `stat`：已存在的目录直接使用、绝不 `mkdir`；只有缺失目录才递归创建。顺带把
+    `inspectCloneRoot` 的校验前移到克隆预览与配置保存，文件/不可写目录/非法路径在用户点「确认克隆」前就能看到原因。
+    可克隆范围明确为：本机任意可写目录（默认 `~/dsh-workspaces`），盘符根目录可作为父目录，`E:` 等价于 `E:\`。
+19. **建议条不做轮播**：一次会话只展示一条建议（进入/切换会话时挑一条，之后保持不变）。轮播（30–150 秒随机换）会让用户
+    在阅读时看到文字突然变化，也和多条建议“滚动展出”的观感一致；如果后台大模型结果晚到，只在该条 id 仍存在时保留原选择。
 
 ## 5. 事故与根因（值得记住的坑）
 
@@ -139,6 +146,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 镜像装不上新版本 | DSH 的 pnpm 会退到 `registry.npmmirror.com`，镜像同步有延迟 | 用官方 registry 的 tarball（`npm pack` 或直接下载 `.tgz`）安装；或用 `install_bundle` 的 `registry` 参数优先官方源 |
 | **别的用户搜到的是旧版本（1.1.x）** | 用户的 DSH 走国内镜像，镜像的 `latest` 当时停在 1.1.2（版本文件有 1.3.0/1.3.1，但 dist-tag 没跟上、也缺 1.3.2），而且镜像索引有 CDN 缓存 | `PUT https://registry.npmmirror.com/-/package/<name>/syncs` 触发同步；约十几分钟后 `latest` 变为 1.3.2、tarball 的 `integrity` 与官方一致。已固化为 `npm run sync-mirror`（发版清单第 6 步），README 加了 FAQ |
 | **建议条在输入框长高 / 侧栏开合后停在原地（慢一拍或"固定"）** | 位置来自 `heroWorkspaceRow.getBoundingClientRect()` 的屏幕坐标，只在挂载和 `window.resize` 时重算；草稿变高、附件预览、左右侧栏改变会话列宽、以及 400ms 后补写的 spacing 都不会触发 `resize`，所以坐标一过期就错位 | 改成布局锚定：行 `position:relative !important`，建议条 `position:absolute;bottom:calc(100% + 10px)`；删掉坐标 state、`resize` 监听与测量 effect；契约测试禁止建议条回到 `position:fixed` 或视口测量 |
+| **克隆到 `E:\` 报 `EPERM: operation not permitted, mkdir 'E:\'`** | `githubClone` 每次都无条件 `mkdir(root, {recursive:true})`；Windows 对已存在的盘符根目录也返回 EPERM；而 `E:` 又被 `isAbsolute` 判为相对路径拼到了 home 下 | 先 `stat` 再决定是否创建（存在目录直接使用）；`normaliseCloneRoot` 把 `E:` 归一化为 `E:\`；`inspectCloneRoot` 在预览/保存配置时校验并在 UI 给出明确原因 |
 | 用户以为插件会自动更新 | DSH **没有插件自动更新**：`autoUpdate` 只出现在 `electron-updater`（应用自身）里；插件市场的「有更新」只是把**市场索引**里的版本与已安装版本比较（`dsh-plugin-market` 的 `installationOf`），索引本身由第三方维护 | README 里写清「插件升级 = 重新安装 + 重启 DSH」；另外市场索引用的是 format 1 JSON，本机配置的 `https://awesome-dsh-plugin.com/catalog.json` 不是该格式（`plugin_market` 直接报 `$.format must be 1`），所以市场搜索/更新提示本来就不可用 |
 | 市场里有个同名插件 | 第三方目录里存在另一位作者的 GitHub 插件 `mjnhmd/dsh-git-bar`，与本项目无关 | README FAQ 里明确以 npm 包名 / 本仓库地址为准 |
 | 改了 client.js 但界面没变 | 客户端模块已被页面"物化"，`link:` 下改文件不会自动重新加载；刷新页面有时也不够 | 装新版本（或重启 DSH）才会重新物化；README 明确写了"升级后重启一次 DSH" |

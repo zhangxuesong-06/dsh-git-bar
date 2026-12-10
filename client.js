@@ -414,6 +414,10 @@ window.__ModuleLoader__.load({
       githubCloneRoot: '克隆根目录',
       githubCloneRootChange: '修改',
       githubCloneTarget: '将克隆到',
+      githubCloneScope: '可克隆到本机任意可写目录（默认 ~/dsh-workspaces）；盘符根目录（如 E:\\）可直接作为父目录，仓库会克隆到其下的 <owner>-<repo> 文件夹。',
+      githubRootUnwritable: '克隆根目录不可写：{detail}',
+      githubRootNotDirectory: '克隆根目录不是文件夹：{detail}',
+      githubInvalidRoot: '克隆根目录无效：{detail}',
       githubNetwork: '连接',
       githubNetworkChecking: '检测中…',
       githubNetworkOk: 'GitHub：正常',
@@ -892,6 +896,10 @@ window.__ModuleLoader__.load({
       githubCloneRoot: 'Clone root',
       githubCloneRootChange: 'Change',
       githubCloneTarget: 'Will clone to',
+      githubCloneScope: 'Any writable local folder works (default ~/dsh-workspaces); a drive root such as E:\\ can be the parent directly, and the repo lands in <owner>-<repo> under it.',
+      githubRootUnwritable: 'Clone root is not writable: {detail}',
+      githubRootNotDirectory: 'Clone root is not a folder: {detail}',
+      githubInvalidRoot: 'Clone root is invalid: {detail}',
       githubNetwork: 'Connection',
       githubNetworkChecking: 'Checking…',
       githubNetworkOk: 'GitHub: OK',
@@ -2221,9 +2229,12 @@ window.__ModuleLoader__.load({
       var sessionId = toText(props.sessionId)
       var blank = !props.session || props.session.blank === true
       var cached = readWorkspaceSuggestions(sessionId)
-      var dataHook = useState(cached)
-      var data = dataHook[0]
-      var setData = dataHook[1]
+      // Which Session the loaded suggestion list belongs to. Rendering is
+      // gated on this so switching Sessions can never flash the previous
+      // Session's suggestion.
+      var dataSessionHook = useState(cached ? sessionId : '')
+      var dataSession = dataSessionHook[0]
+      var setDataSession = dataSessionHook[1]
       var currentHook = useState(null)
       var current = currentHook[0]
       var setCurrent = currentHook[1]
@@ -2237,38 +2248,58 @@ window.__ModuleLoader__.load({
       var visible = visibleHook[0]
       var setVisible = visibleHook[1]
       var alive = useRef(true)
+      var currentRef = useRef(null)
       var llmPollTimer = useRef(null)
 
-      function pickNext(previous) {
+      /** Show exactly one suggestion — the panel never rotates a list. */
+      function showSuggestion(next) {
+        currentRef.current = next || null
+        setCurrent(next || null)
+      }
+
+      function pickOne(list, previous) {
         try {
-          var list = data && Array.isArray(data.suggestions) ? data.suggestions : []
-          if (list.length === 0) return null
-          var pool = list.filter(function (item) {
+          var items = Array.isArray(list) ? list : []
+          if (items.length === 0) return null
+          var pool = items.filter(function (item) {
             return !previous || item.id !== previous.id
           })
-          if (pool.length === 0) pool = list
+          if (pool.length === 0) pool = items
           return pool[Math.floor(Math.random() * pool.length)]
         } catch (error) {
           return null
         }
       }
 
+      // One suggestion per Session: load the list once when the Session
+      // changes, pick a single item, and keep it until the Session changes
+      // again. There is deliberately no timer and no rotation — the line is a
+      // hint, not a carousel.
       useEffect(function () {
         alive.current = true
         setApplied(false)
+        setVisible(true)
+        showSuggestion(null)
+        setDataSession('')
         if (!blank || !sessionId) return undefined
         var cachedNow = readWorkspaceSuggestions(sessionId)
         if (cachedNow) {
-          setData(cachedNow)
-          setCurrent(pickNext(null))
+          setDataSession(sessionId)
+          showSuggestion(pickOne(cachedNow.suggestions, null))
           return undefined
         }
         var pollAttempts = 0
         function applyResult(result) {
           if (!alive.current) return
           if (!result || result.ok !== true || !Array.isArray(result.suggestions)) return
-          setData(result)
-          setCurrent(pickNext(null))
+          setDataSession(sessionId)
+          // The LLM result replaces the rule-based list moments later: keep
+          // the suggestion already on screen when its id survives, so the
+          // player does not see the line change under their eyes.
+          var kept = currentRef.current && result.suggestions.find
+            ? result.suggestions.find(function (item) { return item.id === currentRef.current.id })
+            : null
+          showSuggestion(kept || pickOne(result.suggestions, null))
           if (result.llmPending === true && pollAttempts < 8) {
             pollAttempts += 1
             if (llmPollTimer.current !== null) clearTimeout(llmPollTimer.current)
@@ -2284,31 +2315,6 @@ window.__ModuleLoader__.load({
           llmPollTimer.current = null
         }
       }, [sessionId, blank])
-
-      useEffect(function () {
-        if (!blank || !data || !Array.isArray(data.suggestions) || data.suggestions.length === 0) return undefined
-        if (!current) setCurrent(pickNext(null))
-        var delay = Math.max(30000, Math.min(150000, toNumber(data.refreshAfterMs) || 60000))
-        var timer = null
-        function scheduleRefresh() {
-          timer = setTimeout(function () {
-            if (!alive.current) return
-            if (Math.random() < 0.65) {
-              var next = pickNext(current)
-              if (next) {
-                setCurrent(next)
-                setApplied(false)
-              }
-            }
-            scheduleRefresh()
-          }, delay + Math.floor(Math.random() * 15000))
-        }
-        scheduleRefresh()
-        return function () {
-          if (timer !== null) clearTimeout(timer)
-          timer = null
-        }
-      }, [data, current, blank])
 
       useEffect(function () {
         function applyHeroSpacing() {
@@ -2367,7 +2373,7 @@ window.__ModuleLoader__.load({
         }
       }
 
-      if (!blank || !current || !visible) return null
+      if (!blank || !current || !visible || dataSession !== sessionId) return null
       return h(
         'div',
         { className: 'gitbar-suggest-wrap' },
@@ -7408,6 +7414,9 @@ window.__ModuleLoader__.load({
       if (safe === 'auth-failed') return t('githubAuthFailed')
       if (safe === 'reauth-required') return t('githubReauth')
       if (safe === 'unknown-job') return t('githubUnknownJob')
+      if (safe === 'root-unwritable') return toText(t('githubRootUnwritable')).replace('{detail}', githubDetailText(detail) || '')
+      if (safe === 'root-not-directory') return toText(t('githubRootNotDirectory')).replace('{detail}', githubDetailText(detail) || '')
+      if (safe === 'invalid-root') return toText(t('githubInvalidRoot')).replace('{detail}', githubDetailText(detail) || '')
       var line = githubDetailText(detail)
       return line ? t('githubCloneFailed') + '：' + line : t('githubCloneFailed')
     }
@@ -12085,7 +12094,37 @@ window.__ModuleLoader__.load({
             )
           )
         )
-        if (error) body.push(h('div', { className: 'gitbar-gp-error', key: 'error', role: 'alert' }, error))
+        if (error) {
+          body.push(h('div', { className: 'gitbar-gp-error', key: 'error', role: 'alert' }, error))
+          // A failed preview (usually an unusable clone root) must still leave
+          // a way to change that root: the preview block that normally owns
+          // "修改" is not rendered when the preview itself failed.
+          if (!preview) {
+            body.push(
+              h(
+                'div',
+                { className: 'gitbar-clone-row', key: 'clone-root' },
+                h('span', { className: 'gitbar-clone-label' }, t('githubCloneRoot')),
+                h('span', { className: 'gitbar-clone-value', title: cloneRoot }, cloneRoot || '—'),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-btn',
+                    onClick: function () {
+                      fallbackRootEdit(toText(address))
+                    }
+                  },
+                  t('githubCloneRootChange')
+                )
+              ),
+              rectRootEditor(t, rootEdit, rootDraft, setRootDraft, pending, setRootEdit, function () {
+                saveRootValue(rootDraft, rePreviewRepo)
+                setRePreviewRepo('')
+              })
+            )
+          }
+        }
         if (notice) body.push(h('div', { className: 'gitbar-gp-hint', key: 'notice', role: 'status' }, notice))
 
         if (statusLoading && !status) {
@@ -12303,8 +12342,9 @@ window.__ModuleLoader__.load({
                   )
                 ),
                 preview.exists ? h('div', { className: 'gitbar-clone-error' }, t('githubCloneExists')) : null,
+                h('div', { className: 'gitbar-gp-hint' }, t('githubCloneScope')),
                 preview.signedIn === false ? h('div', { className: 'gitbar-gp-hint' }, t('githubCloneAnonymous')) : null,
-                rectRootEditor(rootEdit, rootDraft, setRootDraft, pending, setRootEdit, function () {
+                rectRootEditor(t, rootEdit, rootDraft, setRootDraft, pending, setRootEdit, function () {
                   saveRootValue(rootDraft, rePreviewRepo)
                   setRePreviewRepo('')
                 }),

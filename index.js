@@ -10,11 +10,12 @@
  */
 import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readFile, mkdtemp, writeFile, rm as rmPath, chmod, mkdir, readdir, stat } from 'node:fs/promises'
+import { constants as fsConstants } from 'node:fs'
+import { readFile, mkdtemp, writeFile, rm as rmPath, chmod, mkdir, readdir, stat, access } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import { Agent as HttpsAgent, request as httpsRequest } from 'node:https'
 import { tmpdir, homedir } from 'node:os'
-import { isAbsolute, join, resolve as resolvePath } from 'node:path'
+import { isAbsolute, join, resolve as resolvePath, dirname } from 'node:path'
 import { connect as tlsConnect } from 'node:tls'
 
 /**
@@ -1430,7 +1431,7 @@ function githubDefaultConfig() {
 function normaliseGithubConfig(raw) {
   const config = githubDefaultConfig()
   if (!raw || typeof raw !== 'object') return config
-  if (typeof raw.cloneRoot === 'string' && raw.cloneRoot.trim() !== '') config.cloneRoot = raw.cloneRoot.trim()
+  if (typeof raw.cloneRoot === 'string' && raw.cloneRoot.trim() !== '') config.cloneRoot = normaliseCloneRoot(raw.cloneRoot, config.cloneRoot)
   if (typeof raw.deviceClientId === 'string') config.deviceClientId = raw.deviceClientId.trim()
   if (typeof raw.useGithubIdentity === 'boolean') config.useGithubIdentity = raw.useGithubIdentity
   if (raw.uiMode === 'local' || raw.uiMode === 'github') config.uiMode = raw.uiMode
@@ -1462,6 +1463,19 @@ async function writeGithubConfig(patch) {
   const next = normaliseGithubConfig({ ...current, ...(patch && typeof patch === 'object' ? patch : {}) })
   if (next.deviceClientId !== '' && !/^[A-Za-z0-9_-]{8,80}$/.test(next.deviceClientId)) {
     throw new Error('deviceClientId must look like a GitHub OAuth App client id')
+  }
+  if (patch && typeof patch.cloneRoot === 'string' && patch.cloneRoot.trim() !== '') {
+    // Reject an unusable root at save time instead of failing a later clone
+    // with a raw EPERM/EACCES: the panel can then explain what is allowed.
+    const state = await inspectCloneRoot(next.cloneRoot)
+    if (!state.ok) {
+      const labels = {
+        'root-unwritable': 'clone root is not writable',
+        'root-not-directory': 'clone root is not a directory',
+        'invalid-root': 'clone root is not a valid local path',
+      }
+      throw new Error(`${labels[state.reason] || 'clone root is unusable'}: ${state.detail || next.cloneRoot}`)
+    }
   }
   await mkdir(githubDataDir(), { recursive: true })
   await writeFile(join(githubDataDir(), 'github.json'), `${JSON.stringify(next, null, 2)}\n`, 'utf8')
@@ -1659,11 +1673,90 @@ async function uniqueCloneFolder(root, base) {
   return `${start}-${Date.now().toString(36)}`
 }
 
-/** Absolute clone root: the request's, else the profile's, else the default. */
+/**
+ * Absolute clone root: the request's, else the profile's, else the default.
+ * The user may name a drive root (`E:\`) or even just `E:`; both mean the same
+ * parent directory, so normalise before anything touches the filesystem.
+ */
+export function normaliseCloneRoot(raw, fallback = join(homedir(), 'dsh-workspaces')) {
+  let text = String(raw ?? '').trim()
+  if (text.length >= 2) {
+    const first = text.charAt(0)
+    const last = text.charAt(text.length - 1)
+    if ((first === '"' && last === '"') || (first === "'" && last === "'")) text = text.slice(1, -1).trim()
+  }
+  if (text === '') text = String(fallback ?? '').trim()
+  if (text === '') text = join(homedir(), 'dsh-workspaces')
+  // Windows: "E:" is drive-relative ("current directory on E:"), never what the
+  // user means here — they mean the drive root.
+  if (/^[A-Za-z]:$/.test(text)) text += '\\'
+  if (text === '~') return homedir()
+  if (text.startsWith('~/') || text.startsWith('~\\')) return join(homedir(), text.slice(2))
+  return isAbsolute(text) ? resolvePath(text) : join(homedir(), text)
+}
+
 function cloneRootFor(payload, config) {
   const requested =
-    typeof payload.root === 'string' && payload.root.trim() !== '' ? payload.root.trim() : config.cloneRoot
-  return isAbsolute(requested) ? resolvePath(requested) : join(homedir(), requested)
+    typeof payload.root === 'string' && payload.root.trim() !== '' ? payload.root : config.cloneRoot
+  return normaliseCloneRoot(requested, config.cloneRoot)
+}
+
+/**
+ * Read-only check of where a clone would go. It never creates anything, so the
+ * preview can call it before the user confirms. A root that does not exist yet
+ * is fine when its nearest existing ancestor is a writable directory; an
+ * existing root must itself be a directory. This is also what makes drive
+ * roots (`E:\`) legal: the earlier code called `mkdir` on them unconditionally
+ * and Windows answers EPERM even though the drive exists.
+ */
+export async function inspectCloneRoot(root) {
+  const target = normaliseCloneRoot(root, '')
+  if (target === '') return { ok: false, reason: 'invalid-root', detail: String(root ?? '') }
+  let current = target
+  for (let depth = 0; depth < 64; depth += 1) {
+    let info = null
+    try {
+      info = await stat(current)
+    } catch (error) {
+      if (!error || error.code !== 'ENOENT') {
+        return { ok: false, reason: 'root-unwritable', detail: `${current}: ${(error && (error.code || error.message)) || 'stat failed'}` }
+      }
+    }
+    if (info !== null) {
+      if (typeof info.isDirectory === 'function' && !info.isDirectory()) {
+        return { ok: false, reason: 'root-not-directory', detail: current }
+      }
+      const writable = await access(current, fsConstants.W_OK).then(() => true, () => false)
+      if (!writable) return { ok: false, reason: 'root-unwritable', detail: current }
+      return { ok: true, exists: current === target, existing: current }
+    }
+    const parent = dirname(current)
+    if (parent === current) break
+    current = parent
+  }
+  return { ok: false, reason: 'invalid-root', detail: target }
+}
+
+/**
+ * Make sure the clone root exists before git writes into it. Existing
+ * directories are used as-is (never `mkdir`-ed — see {@link inspectCloneRoot});
+ * only a missing root is created, recursively.
+ */
+export async function prepareCloneRoot(root) {
+  const target = normaliseCloneRoot(root, '')
+  const inspection = await inspectCloneRoot(target)
+  if (!inspection.ok) return inspection
+  if (inspection.exists) return { ok: true, created: false, root: target }
+  try {
+    await mkdir(target, { recursive: true })
+  } catch (error) {
+    return {
+      ok: false,
+      reason: 'root-unwritable',
+      detail: `${target}: ${(error && (error.code || error.message)) || 'mkdir failed'}`,
+    }
+  }
+  return { ok: true, created: true, root: target }
 }
 
 /**
@@ -1676,6 +1769,8 @@ async function githubClonePreview(ctx, payload = {}) {
   if (!parsed) return { ok: false, reason: 'bad-repo' }
   const config = await readGithubConfig()
   const root = cloneRootFor(payload, config)
+  const rootState = await inspectCloneRoot(root)
+  if (!rootState.ok) return { ok: false, reason: rootState.reason, detail: rootState.detail }
   const requested = sanitizeCloneFolder(payload.folder)
   const suggested = cloneFolderFor(parsed)
   const folder = requested !== '' ? requested : await uniqueCloneFolder(root, suggested)
@@ -1687,6 +1782,7 @@ async function githubClonePreview(ctx, payload = {}) {
     repo: parsed.kind === 'github' ? `${parsed.owner}/${parsed.name}` : parsed.url,
     kind: parsed.kind,
     root,
+    rootExists: rootState.exists,
     folder,
     suggested,
     folderIsCustom: requested !== '',
@@ -4246,7 +4342,8 @@ async function githubClone(ctx, payload = {}, job = null) {
   const token = typeof access.token === 'string' ? access.token : ''
   const config = await readGithubConfig()
   const root = cloneRootFor(payload, config)
-  await mkdir(root, { recursive: true })
+  const prepared = await prepareCloneRoot(root)
+  if (!prepared.ok) return prepared
 
   const requested = sanitizeCloneFolder(payload.folder)
   const folder = requested !== '' ? requested : await uniqueCloneFolder(root, cloneFolderFor(parsed))

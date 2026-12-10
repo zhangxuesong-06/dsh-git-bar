@@ -7,8 +7,8 @@ for (const key of Object.keys(process.env)) {
 // Offline checks for the GitHub half of the Host routes (index.js).
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { tmpdir, homedir } from 'node:os'
+import { join, parse } from 'node:path'
 import { EventEmitter } from 'node:events'
 import {
   apply,
@@ -19,11 +19,14 @@ import {
   githubRewriteArgs,
   gitProxyArgs,
   gitTransportAttempts,
+  inspectCloneRoot,
   isTransportFailure,
+  normaliseCloneRoot,
   openExternalUrl,
   parseContributionsHtml,
   parseGithubRepo,
   parseProxyResult,
+  prepareCloneRoot,
   resolveDeviceClientId,
   sanitizeGitEnv,
 } from '../index.js'
@@ -480,6 +483,71 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
   check('preview: bad spec', badPreview.ok === false && badPreview.reason === 'bad-repo', JSON.stringify(badPreview))
 }
 
+// ── 5d. clone root scope: drive roots work, unusable roots fail clearly ──
+{
+  const scopeRoot = mkdtempSync(join(tmpdir(), 'dshgit-gh-scope-'))
+  const nested = join(scopeRoot, 'nested', 'clones')
+
+  const inspectMissing = await inspectCloneRoot(nested)
+  check(
+    'root: a missing path under a writable parent is allowed',
+    inspectMissing.ok === true && inspectMissing.exists === false,
+    JSON.stringify(inspectMissing),
+  )
+
+  const prepared = await prepareCloneRoot(nested)
+  check('root: prepare creates a missing clone root', prepared.ok === true && existsSync(nested), JSON.stringify(prepared))
+
+  const inspectExisting = await inspectCloneRoot(scopeRoot)
+  check(
+    'root: an existing writable directory is accepted',
+    inspectExisting.ok === true && inspectExisting.exists === true,
+    JSON.stringify(inspectExisting),
+  )
+
+  const fileRoot = join(scopeRoot, 'not-a-dir.txt')
+  writeFileSync(fileRoot, 'x\n')
+  const inspectFile = await inspectCloneRoot(fileRoot)
+  check(
+    'root: a file is refused as a non-directory',
+    inspectFile.ok === false && inspectFile.reason === 'root-not-directory',
+    JSON.stringify(inspectFile),
+  )
+  const preparedFile = await prepareCloneRoot(fileRoot)
+  check(
+    'root: prepare refuses a file instead of throwing',
+    preparedFile.ok === false && preparedFile.reason === 'root-not-directory',
+    JSON.stringify(preparedFile),
+  )
+
+  // The exact regression: a drive root already exists, and Windows answers
+  // EPERM to mkdir('C:\\'), so it must be accepted without any mkdir call.
+  const driveRoot = parse(scopeRoot).root
+  const drive = await prepareCloneRoot(driveRoot)
+  check(
+    'root: an existing drive root is accepted without mkdir',
+    drive.ok === true && drive.created === false,
+    JSON.stringify(drive),
+  )
+  check(
+    'root: a bare drive letter means the drive root',
+    normaliseCloneRoot('E:') === 'E:\\' || normaliseCloneRoot('E:') === 'E:/',
+    JSON.stringify(normaliseCloneRoot('E:')),
+  )
+  check(
+    'root: tilde paths resolve under the home directory',
+    normaliseCloneRoot('~\\clones') === join(homedir(), 'clones'),
+    JSON.stringify(normaliseCloneRoot('~\\clones')),
+  )
+
+  const filePreview = await ask(repo, '/dsh-git-bar/github/clone/preview', 'POST', { repo: 'octo/alpha', root: fileRoot })
+  check(
+    'preview: an unusable root is reported before cloning',
+    filePreview.ok === false && filePreview.reason === 'root-not-directory',
+    JSON.stringify(filePreview),
+  )
+}
+
 // ── 6. config patch ──────────────────────────────────────────────────────
 {
   const cloneRoot = mkdtempSync(join(tmpdir(), 'dshgit-gh-root-'))
@@ -491,6 +559,14 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
   check('config: patched', patched.ok === true && patched.config.cloneRoot === cloneRoot && patched.config.useGithubIdentity === false, JSON.stringify(patched.config))
   const invalid = await ask(repo, '/dsh-git-bar/github/config', 'POST', { deviceClientId: 'not a client id' })
   check('config: invalid client id refused', invalid.ok === false && invalid.reason === 'invalid-config', JSON.stringify(invalid))
+  const badRootFile = join(cloneRoot, 'not-a-dir.txt')
+  writeFileSync(badRootFile, 'x\n')
+  const badRoot = await ask(repo, '/dsh-git-bar/github/config', 'POST', { cloneRoot: badRootFile })
+  check(
+    'config: unusable clone root refused with a reason',
+    badRoot.ok === false && badRoot.reason === 'invalid-config' && /not a directory/i.test(String(badRoot.detail)),
+    JSON.stringify(badRoot),
+  )
   // Leave a clean slate for the device-flow checks below.
   await ask(repo, '/dsh-git-bar/github/config', 'POST', { deviceClientId: '', useGithubIdentity: true })
 }

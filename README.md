@@ -24,10 +24,10 @@
 | 提交面板 | 底部还有「撤销上次提交」（`reset --soft`，改动退回暂存区，需确认） |
 | **GitHub 登录** | 面板顶部一张 GitHub 卡片：未登录可点「登录 GitHub」，支持 **Personal Access Token 粘贴** 或 **OAuth Device Flow**（显示 8 位码，浏览器授权后自动完成）；登录后显示头像与登录名，可退出 |
 | **以 GitHub 身份提交/推送** | 登录后插件创建的提交使用 `<名字> <id+login@users.noreply.github.com>` 作为作者与提交者；推送用登录 token 通过临时 askpass 助手认证（SSH 远端只在这一次推送里改写成 HTTPS，remote 配置不动）。提交面板显示「将以 `<login>` 身份提交」并可随时关掉 |
-| **从 GitHub 新建工作区** | 卡片里可搜索自己的仓库（或手填 `owner/repo`），点「克隆并打开」：Host 克隆到 `~/dsh-workspaces/<owner>-<repo>`（根目录可在卡片里改），随后自动建工作区并打开一个新会话 |
+| **从 GitHub 新建工作区** | 卡片里可搜索自己的仓库（或手填 `owner/repo`），点「克隆并打开」：Host 克隆到 `~/dsh-workspaces/<owner>-<repo>`（默认；根目录可改成**本机任意可写目录**，盘符根目录如 `E:\` 可直接作为父目录），随后自动建工作区并打开一个新会话 |
 | **GitHub MCP** | 登录后把 token 写进 Harness 家目录的 `.env`，随包附带的 `dsh-mcp-client` 行会连接 GitHub 官方远程 MCP（`https://api.githubcopilot.com/mcp/`），会话里出现 `mcp__github__*` 工具；**重启 DSH 后生效**，退出登录会清掉变量与连接 |
 | 右侧栏「开始」页 | 一张「代码审查」卡片：没选文件时列出现有改动，点一条即审查 |
-| 新会话的建议行 | 输入框上方一行建议（来自当前工作区的 Git 状态与远端仓库）：悬停显示详细解释，点击把提示词填入对话框。位置锚定在输入区布局里——输入框变高、左右侧栏开合、窗口缩放时**同一帧跟着走**，不会滞后或停在原地 |
+| 新会话的建议行 | 输入框上方一行建议（来自当前工作区的 Git 状态与远端仓库）：**每次进入新会话只展示一条**（不轮播），悬停显示详细解释，点击把提示词填入对话框。位置锚定在输入区布局里——输入框变高、左右侧栏开合、窗口缩放时**同一帧跟着走**，不会滞后或停在原地 |
 
 所有过渡（展开/收起、`最近提交` 展开、进入提交详情、进入/退出图谱、图谱行入场、确认条、悬停、计数变化）都是平滑动画，并且遵守系统 `prefers-reduced-motion`；只有「进入审查」这一刻是瞬时的。
 
@@ -104,7 +104,7 @@ conversation.session.header          会话 ID → ctx.sessions.get(id)
 | `POST /dsh-git-bar/github/device/start` | 未配置 `deviceClientId` 时返回 `missing-client-id`；否则向 `github.com/login/device/code` 申请，返回 `userCode`/`verificationUri`/`interval`/`expiresAt`，`device_code` 只留在 Host 内存 |
 | `POST /dsh-git-bar/github/device/poll` | body `{id}`：`state` 为 `pending`（含 `retryAfter`）/`slow-down`/`done`（附 `account`）；`expired`、`denied`、`unknown-flow`、`bad-credentials` 都是错误原因 |
 | `GET /dsh-git-bar/github/repos?q=&limit=` | 登录账户可推送的仓库（`/user/repos`，按更新时间倒序，最多 100 条），可按名称/描述过滤 |
-| `POST /dsh-git-bar/github/clone` | body `{repo, branch?, root?}`：`owner/repo` 或 URL；克隆到 `cloneRoot`（默认 `~/dsh-workspaces`，目录名 `<owner>-<repo>`），token 经临时 askpass 走 HTTPS。错误：`not-signed-in`/`bad-repo`/`target-exists`/`not-found`/`auth-failed`/`clone-failed` |
+| `POST /dsh-git-bar/github/clone` | body `{repo, branch?, root?}`：`owner/repo` 或 URL；克隆到 `cloneRoot`（默认 `~/dsh-workspaces`，目录名 `<owner>-<repo>`），`root` 可以是本机任意可写目录（盘符根目录如 `E:\` 也可以，`E:` 等价于 `E:\`），token 经临时 askpass 走 HTTPS。错误：`not-signed-in`/`bad-repo`/`target-exists`/`not-found`/`auth-failed`/`root-unwritable`/`root-not-directory`/`invalid-root`/`clone-failed` |
 | `POST /dsh-git-bar/github/config` | 改 `cloneRoot` / `deviceClientId` / `useGithubIdentity`；client id 非法时 `invalid-config` |
 | `GET /dsh-git-bar/health` | 存活探针 |
 
@@ -144,6 +144,10 @@ conversation.session.header          会话 ID → ctx.sessions.get(id)
 卡片里搜索仓库（或手填 `owner/repo`）→「克隆并打开」：克隆到 `cloneRoot/<owner>-<repo>`（默认 `~/dsh-workspaces`，
 root 可在卡片里改），然后调用 DSH 的 `workspaces.create({path})` + `uiWorkspace.openWorkspace(id)` 打开一个新会话。
 非空的目标目录会被拒绝（`target-exists`），不会覆盖你已有的文件。
+
+**可克隆范围**：本机任意可写目录都能作为根目录——包括盘符根目录（`E:\` 或只写 `E:`，仓库会落到 `E:\<owner>-<repo>`）。
+不存在的根目录会按需创建，但要求最近的已存在父级可写；文件、不可写目录、非法路径会在预览/保存时直接给出原因，不会等到克隆中途报
+`EPERM`。默认根目录是 `~/dsh-workspaces`。
 
 ### GitHub MCP
 

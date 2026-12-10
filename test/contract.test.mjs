@@ -133,6 +133,9 @@ check(
   'dialog host missing',
 )
 check('client: clone entry lives in a list slot', /conversation\.hero\.options/.test(client), 'hero registration missing')
+// rectRootEditor is a module-scope renderer that takes the translator first;
+// a missing `t` made the root editor unrenderable when the user clicked 修改.
+check('client: clone root editor receives the translator', /rectRootEditor\(t, rootEdit/.test(client), 'root editor call signature drifted')
 
 // The suggestion line rides the composer's own layout. A viewport-fixed line
 // (coordinates refreshed only on resize) fell behind the growing draft, so it
@@ -149,6 +152,20 @@ check(
   !/heroWorkspaceRow[\s\S]{0,200}?getBoundingClientRect/.test(client) &&
     !/rect\.top - height - 10/.test(client),
   'viewport measurement left behind',
+)
+
+// One suggestion per Session: the line is a hint, not a carousel. A timer that
+// swapped suggestions while the user was reading it is the "多条建议滚动展出"
+// behaviour this guard keeps out.
+check(
+  'client: suggestion line never rotates its list',
+  !/Math\.random\(\) < 0\.65/.test(client) && !/refreshAfterMs/.test(client),
+  'rotation timer present',
+)
+check(
+  'client: suggestion list is bound to the current Session',
+  /dataSession !== sessionId/.test(client) && /showSuggestion\(null\)/.test(client),
+  'session gate missing',
 )
 
 // ── manifest + locale metadata ───────────────────────────────────────────
