@@ -66,6 +66,14 @@ check('host: all git arguments are fixed argv', !/git\([^)]*`[^`]*\$\{[^}]*\}`[^
 for (const route of ['state', 'diff', 'branches', 'switch', 'graph', 'commit', 'commit-diff', 'auto-commit', 'push', 'health']) {
   check(`host: route "${route}" exists`, new RegExp(`action === '${route}'`).test(host), 'route missing')
 }
+for (const route of ['worktrees', 'worktree/add', 'worktree/remove', 'worktree/prune']) {
+  check(`host: worktree route "${route}" exists`, new RegExp(`action === '${route}'`).test(host), 'route missing')
+}
+check(
+  'host: worktree list reports the official service',
+  /official: worktreeServiceAvailable\(ctx\)/.test(host),
+  'official flag missing',
+)
 
 // ── GitHub half: routes, identity, no secret in argv or patch ────────────
 for (const step of ['status', 'login', 'logout', 'device/start', 'device/poll', 'repos', 'clone', 'config', 'gh']) {
@@ -166,6 +174,20 @@ check(
   'client: suggestion list is bound to the current Session',
   /dataSession !== sessionId/.test(client) && /showSuggestion\(null\)/.test(client),
   'session gate missing',
+)
+
+// Worktrees: the capsule view is shared by both entries, and the create form
+// only exists when DSH's own worktree service is absent (light vs full mode).
+check(
+  'client: worktree manager view exists',
+  /function WorktreeView/.test(client) && /mode === 'worktrees'/.test(client),
+  'worktree view missing',
+)
+check('client: worktree hero entry is registered', /ENTRY_ID \+ ':worktrees'/.test(client), 'hero worktree entry missing')
+check(
+  'client: worktree creation is gated on the official service',
+  /official = Boolean\(data && data\.official === true\)/.test(client) && /createOpen && !official/.test(client),
+  'light/full gate missing',
 )
 
 // ── manifest + locale metadata ───────────────────────────────────────────

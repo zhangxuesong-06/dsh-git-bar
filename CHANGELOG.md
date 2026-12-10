@@ -3,6 +3,27 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.7.0] - 2026-12-10
+
+### 功能
+
+- **工作树管理**：胶囊头部新增「工作树」入口（新会话页的工作区行也有一枚快捷入口），列出当前仓库的全部
+  `git worktree`（路径、分支/游离 HEAD、短哈希、主检出、锁定、失效登记），并支持：
+  - **打开为工作区**：把任意工作树目录注册成 DSH 工作区并打开一个新会话；
+  - **移除**：只针对非主检出、未锁定的工作树，二次确认；有未提交改动时由 Git 拒绝并翻译成「先提交或丢弃」，
+    分支与提交保留；
+  - **清理失效登记**：目录被手动删除后，用 `git worktree prune -v` 清掉登记。
+- **按官方能力分两种形态**：Host 通过 `ctx.get('worktrees')` 判断 DSH 官方 worktree 服务（forge 套件）是否启用——
+  - **已启用（轻量版）**：只做列表、打开、手动移除、清理失效登记，补官方没有的仓库级管理；新建仍走新会话页的
+    「新建工作树」或 `create_worktree` 工具；
+  - **未启用（完整版）**：额外提供「新建工作树」表单（分支名、起点默认 `HEAD`、目标目录预览），默认建在仓库的
+    `.agents/worktrees/<分支>` 并自动写 `.gitignore`，建好后直接打开为新工作区。
+- Host 新增 4 条路由：`GET /dsh-git-bar/worktrees`、`POST /dsh-git-bar/worktree/add`、`POST /dsh-git-bar/worktree/remove`、
+  `POST /dsh-git-bar/worktree/prune`；全部复用无 shell 的固定 argv，分支名过 `git check-ref-format --branch`，
+  删除只接受当前实际登记的工作树路径。
+- 自测：`test/worktree.test.mjs` 覆盖 porcelain 解析、官方服务探测、新建（默认目录/起点/重名/非法分支/占用路径）、
+  移除（主检出/锁定/未登记/脏工作树/干净工作树）与 prune。
+
 ## [1.6.6] - 2026-12-10
 
 ### 修复

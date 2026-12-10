@@ -77,6 +77,10 @@
 | `POST /dsh-git-bar/clean` | 删除未跟踪文件：`git clean -f -- …`（只删文件）；已跟踪路径返回 `tracked-needs-discard` |
 | `POST /dsh-git-bar/resolve` | 冲突取一边：`{paths, side:'ours'|'theirs'}` → `git checkout --ours/--theirs -- …` 后 `git add`；非冲突路径返回 `not-conflicted`，缺 side 返回 `missing-side` |
 | `POST /dsh-git-bar/undo-commit` | 撤销上一次提交：`git reset --soft HEAD~1`（改动留在暂存区），返回 `{ok, undone:'<标题>', short}`；无父提交返回 `no-previous-commit` |
+| `GET /dsh-git-bar/worktrees` | `git worktree list --porcelain` 的全部检出（路径、分支/游离 HEAD、短哈希、锁定/失效登记、是否主检出、目录是否存在），带 `official`（`ctx.get('worktrees')` 是否存在，决定客户端轻量/完整形态）与 `worktreeDir`（默认新建位置 `<仓库>/.agents/worktrees`） |
+| `POST /dsh-git-bar/worktree/add` | `{branch, from?, path?}`：新分支 + 新检出；默认路径 `<仓库>/.agents/worktrees/<分支>`，首次创建写 `*` 的 `.gitignore`；分支过 `git check-ref-format --branch`，重名 `branch-exists`、占用 `path-exists`、坏起点 `unknown-from`、坏分支 `bad-branch` |
+| `POST /dsh-git-bar/worktree/remove` | `{path}`：只接受当前登记、非主检出、未锁定的工作树；`git worktree remove` 不加 `--force`，脏工作树返回 `dirty`；主检出 `main-worktree`、未登记 `not-listed`、锁定 `locked` |
+| `POST /dsh-git-bar/worktree/prune` | `git worktree prune -v`，返回 `{ok, pruned:[…]}` |
 | `GET /dsh-git-bar/github/status` | 登录状态与配置：`signedIn`、`account{login,name,id,avatarUrl,htmlUrl,email}`、`tokenKind`（`pat`/`device`）、`scopes`、`mcp{configured,envName}`、`config{cloneRoot,deviceClientId,useGithubIdentity}`。**不返回 token** |
 | `POST /dsh-git-bar/github/login` | body `{token}`：`GET /user` 校验 → 以 `{kind:'grant', payload:{token,tokenKind,account,scopes,connectedAt}}` 写入 `ctx.credentials`（key `dsh-git-bar/github-token`），同时把 token 写进 Harness 家目录 `.env` 供 MCP 行使用；坏 token `bad-credentials` |
 | `POST /dsh-git-bar/github/logout` | 删除 grant + 清 `.env` 里的 `DSH_GIT_BAR_GITHUB_TOKEN` |
@@ -87,6 +91,20 @@
 | `POST /dsh-git-bar/github/config` | 改 `cloneRoot`/`deviceClientId`/`useGithubIdentity`（写到插件数据目录 `github.json`）；client id 非法返回 `invalid-config` |
 | `GET /dsh-git-bar/github/network` | 连通状态：`proxy{mode:'direct'\|'proxy'\|'unknown',url}`（Electron `resolveProxy` → Windows 注册表 → `https_proxy`/`DSH_GIT_BAR_HTTP_PROXY`，`none` 强制直连）、`github{reachable,status,latencyMs}`（15s 缓存）、`git{usesProxyForPush}`、`push{transport:'https'\|'ssh'\|'none',remote,url}`。推送与克隆只在**单条 git 命令**上加 `-c http.proxy=… -c https.proxy=…`，不改全局配置 |
 | `GET /dsh-git-bar/health` | 存活探针 |
+
+## 工作树面板
+
+胶囊头部新增的树形图标（以及新会话页工作区行里的「工作树」入口）打开同一个管理器，列出仓库全部 `git worktree`。
+Host 用 `ctx.get('worktrees')` 判断 DSH 官方 forge 套件的 worktree 服务是否挂载：
+
+- **有**：轻量版——列表 / 「打开为工作区」/ 手动「移除」/「清理失效登记」，不渲染新建表单，避免与官方的新会话
+  「新建工作树」和 `create_worktree` 工具产生两套生命周期；
+- **无**：完整版——多一个新建表单（分支名、起点默认 `HEAD`、目标目录预览），默认建在 `.agents/worktrees/<分支>`，
+  首次创建写 `.gitignore`（`*`），建完直接 `workspaces.create` + `uiWorkspace.openWorkspace` 打开新工作区。
+
+所有工作树操作都是用户触发的固定 argv git 子命令：新增用 `git worktree add -b`，删除用 `git worktree remove`（不加
+`--force`，脏工作树会被 Git 拒绝），清理用 `git worktree prune -v`；删除前会与当前 `git worktree list --porcelain`
+交叉核对，主检出与锁定项一律拒绝。
 
 文件操作统一约束：只有 `POST`；`paths` 逐条过 `relativePath` 校验（拒绝绝对路径、盘符、`..`、`-` 开头），
 并与当前 `git status` 交叉核对（未跟踪的只能 `clean`、冲突的只能 `resolve`），所以误用不会毁掉工作区。

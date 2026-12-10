@@ -500,6 +500,198 @@ async function collectTags(root) {
   return tags
 }
 
+// ── worktrees ────────────────────────────────────────────────────────────
+/** Directory under the repository root where plugin-created worktrees live. */
+const WORKTREE_DIR = '.agents/worktrees'
+
+/**
+ * Parse one `git worktree list --porcelain` document. Pure, so the offline
+ * tests can pin the wire format: stanzas are separated by blank lines and each
+ * one carries `worktree`, `HEAD` and either `branch` or `detached`, plus the
+ * optional `bare`/`locked`/`prunable` markers.
+ */
+export function parseWorktrees(raw) {
+  const list = []
+  let current = null
+  const flush = () => {
+    if (current !== null) list.push(current)
+    current = null
+  }
+  for (const line of String(raw ?? '').split('\n')) {
+    if (line === '') {
+      flush()
+      continue
+    }
+    const space = line.indexOf(' ')
+    const key = space === -1 ? line : line.slice(0, space)
+    const value = space === -1 ? '' : line.slice(space + 1)
+    if (key === 'worktree') {
+      flush()
+      current = {
+        path: value,
+        head: '',
+        branch: '',
+        detached: false,
+        bare: false,
+        locked: false,
+        lockReason: '',
+        prunable: false,
+        pruneReason: '',
+      }
+      continue
+    }
+    if (current === null) continue
+    if (key === 'HEAD') current.head = value
+    else if (key === 'branch') current.branch = value.replace(/^refs\/heads\//, '')
+    else if (key === 'detached') current.detached = true
+    else if (key === 'bare') current.bare = true
+    else if (key === 'locked') {
+      current.locked = true
+      current.lockReason = value
+    } else if (key === 'prunable') {
+      current.prunable = true
+      current.pruneReason = value
+    }
+  }
+  flush()
+  return list
+}
+
+/**
+ * Whether DSH's own worktree capability is mounted. The forge bundle registers
+ * its `worktrees` service; when it is present the panel only complements it
+ * (no create form), otherwise the panel carries the whole feature set.
+ */
+export function worktreeServiceAvailable(ctx) {
+  try {
+    return Boolean(ctx && typeof ctx.get === 'function' && ctx.get('worktrees'))
+  } catch {
+    return false
+  }
+}
+
+/** Every worktree of the repository, with which one is the main checkout. */
+async function collectWorktrees(ctx, cwd) {
+  const root = await repositoryRoot(cwd)
+  if (root === null) return { ok: false, reason: 'not-a-repository' }
+  const listing = await git(root, ['worktree', 'list', '--porcelain'])
+  if (listing.failed) return { ok: false, reason: 'git-error', detail: clipText(listing.err || listing.out) }
+  const rootKey = comparablePath(root).toLowerCase()
+  const worktrees = []
+  for (const row of parseWorktrees(listing.out)) {
+    const absolute = resolvePath(row.path)
+    const exists = await stat(absolute).then(() => true, () => false)
+    worktrees.push({
+      path: absolute,
+      branch: row.branch,
+      head: row.head,
+      shortHead: row.head.slice(0, 7),
+      detached: row.detached,
+      bare: row.bare,
+      locked: row.locked,
+      lockReason: row.lockReason,
+      prunable: row.prunable || !exists,
+      pruneReason: row.pruneReason,
+      main: comparablePath(absolute).toLowerCase() === rootKey,
+      exists,
+    })
+  }
+  return {
+    ok: true,
+    root,
+    worktreeDir: join(root, WORKTREE_DIR),
+    official: worktreeServiceAvailable(ctx),
+    worktrees,
+  }
+}
+
+/** Create a new branch + worktree from a local commit; never touches the main checkout. */
+async function addWorktree(cwd, payload = {}) {
+  const root = await repositoryRoot(cwd)
+  if (root === null) return { ok: false, reason: 'not-a-repository' }
+  const branch = String(payload.branch ?? '').trim()
+  if (branch === '' || branch.startsWith('-')) return { ok: false, reason: 'bad-branch' }
+  const valid = await git(root, ['check-ref-format', '--branch', branch])
+  if (valid.failed) return { ok: false, reason: 'bad-branch', detail: clipText(valid.err || valid.out) }
+  const taken = await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])
+  if (!taken.failed) return { ok: false, reason: 'branch-exists', detail: branch }
+  const from = String(payload.from ?? '').trim() || 'HEAD'
+  if (from.startsWith('-')) return { ok: false, reason: 'unknown-from', detail: from }
+  const base = await git(root, ['rev-parse', '--verify', '--quiet', `${from}^{commit}`])
+  if (base.failed) return { ok: false, reason: 'unknown-from', detail: from }
+  const baseCommit = base.out.trim()
+
+  const custom = String(payload.path ?? '').trim()
+  if (custom.startsWith('-')) return { ok: false, reason: 'bad-path', detail: custom }
+  const folder = sanitizeCloneFolder(branch) || 'worktree'
+  const target = custom !== '' ? resolvePath(custom) : join(root, WORKTREE_DIR, folder)
+  if (comparablePath(target).toLowerCase() === comparablePath(root).toLowerCase()) {
+    return { ok: false, reason: 'path-exists', detail: target }
+  }
+  if ((await stat(target).catch(() => null)) !== null) return { ok: false, reason: 'path-exists', detail: target }
+
+  const parent = dirname(target)
+  const parentExisted = await stat(parent).then(() => true, () => false)
+  try {
+    await mkdir(parent, { recursive: true })
+    // Mirror DSH's own worktree directory: a fresh `.agents/worktrees` keeps
+    // its checkouts out of `git status`.
+    if (!parentExisted && comparablePath(parent).toLowerCase() === comparablePath(join(root, WORKTREE_DIR)).toLowerCase()) {
+      await writeFile(join(parent, '.gitignore'), '*\n', 'utf8').catch(() => {})
+    }
+  } catch (error) {
+    return { ok: false, reason: 'mkdir-failed', detail: clipText(error && error.message ? error.message : error) }
+  }
+
+  const added = await git(root, ['worktree', 'add', '-b', branch, target, baseCommit], 120_000)
+  if (added.failed) return { ok: false, reason: 'git-error', detail: clipText(added.err || added.out) }
+  return { ok: true, path: target, branch, baseCommit, shortBase: baseCommit.slice(0, 7) }
+}
+
+/** Remove one registered worktree; refuses the main checkout, locked and dirty ones. */
+async function removeWorktree(cwd, payload = {}) {
+  const root = await repositoryRoot(cwd)
+  if (root === null) return { ok: false, reason: 'not-a-repository' }
+  const requested = String(payload.path ?? '').trim()
+  if (requested === '') return { ok: false, reason: 'missing-path' }
+  const target = resolvePath(requested)
+  const listing = await git(root, ['worktree', 'list', '--porcelain'])
+  if (listing.failed) return { ok: false, reason: 'git-error', detail: clipText(listing.err || listing.out) }
+  const key = comparablePath(target).toLowerCase()
+  const entry = parseWorktrees(listing.out).find(
+    (row) => comparablePath(resolvePath(row.path)).toLowerCase() === key,
+  )
+  if (!entry) return { ok: false, reason: 'not-listed', detail: target }
+  const registered = resolvePath(entry.path)
+  if (comparablePath(registered).toLowerCase() === comparablePath(root).toLowerCase()) {
+    return { ok: false, reason: 'main-worktree', detail: registered }
+  }
+  if (entry.locked) return { ok: false, reason: 'locked', detail: entry.lockReason }
+  const removed = await git(root, ['worktree', 'remove', registered], 120_000)
+  if (removed.failed) {
+    const detail = clipText(removed.err || removed.out)
+    return {
+      ok: false,
+      reason: /modified or untracked|contains modified|is not empty/i.test(detail) ? 'dirty' : 'git-error',
+      detail,
+    }
+  }
+  return { ok: true, path: registered }
+}
+
+/** Forget registrations whose directories no longer exist. */
+async function pruneWorktrees(cwd) {
+  const root = await repositoryRoot(cwd)
+  if (root === null) return { ok: false, reason: 'not-a-repository' }
+  const result = await git(root, ['worktree', 'prune', '-v'])
+  if (result.failed) return { ok: false, reason: 'git-error', detail: clipText(result.err || result.out) }
+  const pruned = `${result.out}\n${result.err}`
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+  return { ok: true, pruned }
+}
+
 /** Switch the work tree to a local branch; every refusal carries its reason. */
 async function switchBranch(root, requested) {
   if (typeof requested !== 'string' || requested.length === 0) return { ok: false, reason: 'missing-branch' }
@@ -4810,6 +5002,46 @@ async function handle(ctx, req, res) {
         return
       }
       send(200, await detachTo(root, payload.detach))
+      return
+    }
+
+    if (action === 'worktrees') {
+      const workspace = resolveWorkspace(ctx, url)
+      if (workspace.pending) {
+        send(200, { ok: false, reason: 'session-pending', detail: 'the Session workspace is not resolved yet' })
+        return
+      }
+      send(200, await collectWorktrees(ctx, workspace.cwd))
+      return
+    }
+
+    if (action === 'worktree/add' || action === 'worktree/remove' || action === 'worktree/prune') {
+      if (req.method !== 'POST') {
+        send(405, { ok: false, reason: 'method-not-allowed' })
+        return
+      }
+      let payload = {}
+      try {
+        const raw = await readBody(req)
+        const parsed = raw.trim() === '' ? {} : JSON.parse(raw)
+        payload = parsed && typeof parsed === 'object' ? parsed : {}
+      } catch {
+        payload = {}
+      }
+      const workspace = resolveWorkspace(ctx, url)
+      if (workspace.pending) {
+        send(200, { ok: false, reason: 'session-pending', detail: 'the Session workspace is not resolved yet' })
+        return
+      }
+      if (action === 'worktree/add') {
+        send(200, await addWorktree(workspace.cwd, payload))
+        return
+      }
+      if (action === 'worktree/remove') {
+        send(200, await removeWorktree(workspace.cwd, payload))
+        return
+      }
+      send(200, await pruneWorktrees(workspace.cwd))
       return
     }
 

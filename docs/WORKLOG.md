@@ -76,6 +76,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-04 → 12-07 | v1.5.0–1.6.2 | **新会话建议条**：输入区上方一行建议，工作区/远端 Git 规则 → 内容扫描（README/package/TODO）→ 大模型生成；点击填入对话框、悬停看解释、按工作区缓存 + 后台 LLM 轮询（细节见 CHANGELOG） |
 | 12-09 | v1.6.3 | **建议条跟随输入区**：从 `position:fixed` + 屏幕坐标（只在 `resize` 重算）改为「钉在工作区行的布局锚定」；输入框长高、侧栏开合、窗口缩放都在同一帧跟随，契约测试新增两条护栏；同版包含前一阶段未发版的 GitHub 登录修复（DNS 直连兜底、设备页立即打开、CLI 同步） |
 | 12-10 | v1.6.6 | **克隆根目录与建议条**：克隆前不再对已存在的目录 `mkdir`（修 Windows 盘符根目录 `EPERM ... mkdir 'E:\'`），`E:` 归一化为 `E:\`，预览/保存配置时校验并明确可克隆范围；建议条改为每次进入新会话只显示一条、移除 30–150 秒轮换 |
+| 12-10 | v1.7.0 | **工作树面板**：胶囊头部树形按钮 + 新会话页工作区行入口，共用一个管理器；列路径/分支/HEAD、打开为工作区、手动移除、`prune` 失效登记；Host 用 `ctx.get('worktrees')` 判断官方 forge 套件——有则轻量版（不新建）、没有则完整版（新建表单，默认 `.agents/worktrees/<分支>`，建完直接开新工作区）；Host 新增 4 条路由 + `test/worktree.test.mjs` |
 
 ## 4. 关键决策（含理由）
 
@@ -127,6 +128,10 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
     可克隆范围明确为：本机任意可写目录（默认 `~/dsh-workspaces`），盘符根目录可作为父目录，`E:` 等价于 `E:\`。
 19. **建议条不做轮播**：一次会话只展示一条建议（进入/切换会话时挑一条，之后保持不变）。轮播（30–150 秒随机换）会让用户
     在阅读时看到文字突然变化，也和多条建议“滚动展出”的观感一致；如果后台大模型结果晚到，只在该条 id 仍存在时保留原选择。
+20. **工作树按官方能力分形态**：Host 用 `ctx.get('worktrees')` 探测 DSH forge 套件的 worktree 服务。有官方服务时，插件只做
+    官方没有的仓库级管理（列表、打开为工作区、手动移除、`prune`），不渲染新建表单——官方的新会话「新建工作树」和
+    `create_worktree` 工具已经负责创建与归档清理，两套生命周期会打架。没有官方服务时才提供完整的新建表单。删除只接受当前
+    `git worktree list --porcelain` 里的路径，主检出与锁定项一律拒绝，且永不加 `--force`。
 
 ## 5. 事故与根因（值得记住的坑）
 
@@ -275,6 +280,7 @@ URL 为准；会话 ID 也会随环境变化。
 | `commit-panel.test.mjs` | 自定义描述、仅提交、游离 HEAD 建分支、`/push` 路由、askpass 特殊字符与临时目录清理 |
 | `graph-search.test.mjs` | 图谱搜索（信息/作者/哈希/大小写/无结果）与 `skip` 分页、`limit` 夹取 |
 | `github.test.mjs` | GitHub：纯函数（仓库规格/身份/SSH 改写）、PAT 登录与坏 token、设备流 pending/slow-down/approved、仓库过滤、本地克隆与 `target-exists`、配置校验、GitHub 身份提交与开关、带 token 的提交+推送、退出登录后的拒绝 |
+| `worktree.test.mjs` | 工作树：porcelain 解析（游离/锁定/prunable）、官方服务探测、新建（默认 `.agents/worktrees` 目录、`.gitignore`、显式起点、重名/坏分支/占用路径/坏起点）、移除（主检出/锁定/未登记/脏工作树/干净工作树）、`prune` 失效登记 |
 | `brief.test.mjs` | `?brief=1` 不返回文件/提交但计数一致、`iso` 格式、干净树计数为 0 |
 | `contract.test.mjs` | 两个半边的静态契约（见上文路线图里的说明） |
 

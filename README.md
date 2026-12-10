@@ -28,6 +28,7 @@
 | **GitHub MCP** | 登录后把 token 写进 Harness 家目录的 `.env`，随包附带的 `dsh-mcp-client` 行会连接 GitHub 官方远程 MCP（`https://api.githubcopilot.com/mcp/`），会话里出现 `mcp__github__*` 工具；**重启 DSH 后生效**，退出登录会清掉变量与连接 |
 | 右侧栏「开始」页 | 一张「代码审查」卡片：没选文件时列出现有改动，点一条即审查 |
 | 新会话的建议行 | 输入框上方一行建议（来自当前工作区的 Git 状态与远端仓库）：**每次进入新会话只展示一条**（不轮播），悬停显示详细解释，点击把提示词填入对话框。位置锚定在输入区布局里——输入框变高、左右侧栏开合、窗口缩放时**同一帧跟着走**，不会滞后或停在原地 |
+| **工作树管理** | 胶囊头部的「工作树」按钮（新会话页工作区行也有入口）列出仓库全部检出：路径、分支/游离 HEAD、短哈希、主检出/锁定/失效登记；可**打开为工作区**、**移除**（非主检出、未锁定，二次确认，脏工作树拒绝）、**清理失效登记**。官方 worktree 已启用时只做这些补全；未启用时还能**新建**（分支 + 起点 + 默认 `.agents/worktrees/<分支>`，建完直接开新工作区） |
 
 所有过渡（展开/收起、`最近提交` 展开、进入提交详情、进入/退出图谱、图谱行入场、确认条、悬停、计数变化）都是平滑动画，并且遵守系统 `prefers-reduced-motion`；只有「进入审查」这一刻是瞬时的。
 
@@ -37,10 +38,10 @@
 
 | 方式 | 输入 |
 | --- | --- |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.6.2` |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.7.0` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.6.2.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.7.0.tgz` |
 
 对应的工具调用：
 
@@ -98,6 +99,10 @@ conversation.session.header          会话 ID → ctx.sessions.get(id)
 | `POST /dsh-git-bar/clean` | 删除未跟踪文件（`git clean -f`，只接受未跟踪路径；已跟踪返回 `tracked-needs-discard`） |
 | `POST /dsh-git-bar/resolve` | 冲突文件取一边：`{paths, side:'ours'\|'theirs'}`，取完自动标记解决；非冲突路径返回 `not-conflicted` |
 | `POST /dsh-git-bar/undo-commit` | 撤销上一次提交（`reset --soft HEAD~1`，改动保留在暂存区）；只有一条提交时返回 `no-previous-commit` |
+| `GET /dsh-git-bar/worktrees` | 列出 `git worktree list --porcelain` 的全部检出：`path`/`branch`/`head`/`shortHead`/`detached`/`locked`/`lockReason`/`prunable`/`main`/`exists`，并带 `official`（DSH 官方 worktree 服务是否启用）与 `worktreeDir`（默认新建位置） |
+| `POST /dsh-git-bar/worktree/add` | body `{branch, from?, path?}`：从 `from`（默认 `HEAD`）建新分支与新检出，默认路径 `<仓库>/.agents/worktrees/<分支>`（首次创建写 `.gitignore`）。分支过 `check-ref-format`，重名返回 `branch-exists`，占用返回 `path-exists`，坏起点 `unknown-from` |
+| `POST /dsh-git-bar/worktree/remove` | body `{path}`：只接受当前登记的非主检出、未锁定工作树；有未提交改动返回 `dirty`（分支与提交保留）；主检出 `main-worktree`、未登记 `not-listed` |
+| `POST /dsh-git-bar/worktree/prune` | 清理目录已不存在的登记（`git worktree prune -v`），返回 `pruned` 行 |
 | `GET /dsh-git-bar/github/status` | 登录状态：`signedIn`、`account`（登录名/名字/ID/头像/主页/邮箱）、`tokenKind`（`pat` / `device`）、`scopes`、`mcp.configured`、`config`（`cloneRoot` / `deviceClientId` / `useGithubIdentity`）。**从不返回 token 本身** |
 | `POST /dsh-git-bar/github/login` | body `{token}`：用 `GET /user` 校验后以 **grant 记录**存进 DSH 凭据库（`dsh-git-bar/github-token`）；坏 token 返回 `bad-credentials`，网络失败返回 `network` |
 | `POST /dsh-git-bar/github/logout` | 删除 grant、清掉 Harness 家目录 `.env` 里的 token 变量 |
@@ -148,6 +153,23 @@ root 可在卡片里改），然后调用 DSH 的 `workspaces.create({path})` + 
 **可克隆范围**：本机任意可写目录都能作为根目录——包括盘符根目录（`E:\` 或只写 `E:`，仓库会落到 `E:\<owner>-<repo>`）。
 不存在的根目录会按需创建，但要求最近的已存在父级可写；文件、不可写目录、非法路径会在预览/保存时直接给出原因，不会等到克隆中途报
 `EPERM`。默认根目录是 `~/dsh-workspaces`。
+
+### 工作树（worktree）
+
+胶囊头部的「工作树」按钮（新会话页的工作区行也有一枚入口）会打开仓库级的工作树面板，列出 `git worktree list` 里的所有检出：
+路径、分支（或游离 HEAD）、短哈希，以及「主检出 / 已锁定 / 失效登记 / 目录不存在」标记。可以：
+
+- **打开为工作区**：把这个目录注册成 DSH 工作区并打开一个新会话（复用 `workspaces.create` + `openWorkspace`）；
+- **移除**：只对非主检出、未锁定的工作树开放，行内二次确认；有未提交改动时 Git 会拒绝，面板翻译成「先提交或丢弃」；
+  分支和提交保留；
+- **清理失效登记**：目录被手删后用 `git worktree prune -v` 清掉登记。
+
+是否显示「新建工作树」取决于 DSH 官方 worktree 服务（forge 套件的 `ctx.get('worktrees')`）：
+
+- **已启用（轻量版）**：只显示列表 / 打开 / 移除 / 清理，补官方没有的仓库级管理；新建仍用新会话页的「新建工作树」
+  或 `create_worktree` 工具，避免两套生命周期打架；
+- **未启用（完整版）**：额外提供新建表单——分支名、起点（默认 `HEAD`，可填分支/标签/哈希）、目标目录预览；
+  默认建在仓库的 `.agents/worktrees/<分支>`，首次创建会写 `.gitignore`（内容 `*`），建好后直接打开为新工作区。
 
 ### GitHub MCP
 
