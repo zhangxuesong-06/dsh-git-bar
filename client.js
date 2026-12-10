@@ -597,6 +597,8 @@ window.__ModuleLoader__.load({
       worktreePruned: '已清理 {count} 条失效登记',
       worktreeCreated: '已创建工作树 {branch}',
       worktreeRemoved: '工作树已移除',
+      worktreeBasedOn: '基于 {branch}',
+      worktreeBasedOnHead: '基于当前 HEAD',
       worktreeEmpty: '这个仓库还没有工作树',
       worktreeOfficialHint: '已启用 DSH 官方工作树：这里负责查看与手动清理；新建请用新会话页的「新建工作树」或 create_worktree 工具。',
       worktreeFullHint: '工作树会建在仓库的 .agents/worktrees 下，创建后直接打开为新工作区。',
@@ -1116,6 +1118,8 @@ window.__ModuleLoader__.load({
       worktreePruned: 'Pruned {count} stale entries',
       worktreeCreated: 'Created worktree {branch}',
       worktreeRemoved: 'Worktree removed',
+      worktreeBasedOn: 'From {branch}',
+      worktreeBasedOnHead: 'From the current HEAD',
       worktreeEmpty: 'This repository has no worktrees yet',
       worktreeOfficialHint: 'DSH’s official worktrees are enabled: this panel lists and cleans them up; create new ones from the new-session “New worktree” option or the create_worktree tool.',
       worktreeFullHint: 'Worktrees live under .agents/worktrees in the repository and open as a new workspace right after creation.',
@@ -1693,15 +1697,20 @@ window.__ModuleLoader__.load({
       return { get: get, set: set, subscribe: subscribe }
     })()
 
-    function openWorktreePanel(sessionId) {
-      gitbarWorktreePanelStore.set({
+    function openWorktreePanel(sessionId, options) {
+      var next = {
         open: true,
         sessionId: toText(sessionId) || lastCapsuleSessionId
-      })
+      }
+      if (options && typeof options === 'object') {
+        if (options.create === true) next.create = true
+        next.from = toText(options.from)
+      }
+      gitbarWorktreePanelStore.set(next)
     }
 
     function closeWorktreePanel() {
-      gitbarWorktreePanelStore.set({ open: false, sessionId: '' })
+      gitbarWorktreePanelStore.set({ open: false, sessionId: '', from: '' })
     }
 
     var GITHUB_PANEL_ID = 'dsh-git-bar-github'
@@ -8606,6 +8615,13 @@ window.__ModuleLoader__.load({
       '.gitbar-clone-done{font-size:11px;color:var(--dsw-alias-state-success-primary)}',
       '.gitbar-clone-error{font-size:11px;color:var(--dsw-alias-state-error-primary);white-space:pre-wrap}',
       '.gitbar-hero-clone{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;cursor:pointer;transition:background-color 120ms ease}',
+      '.gitbar-hero-worktree-root{display:inline-flex;align-items:center;gap:2px;flex:none;min-width:0}',
+      '.gitbar-hero-worktree-branch,.gitbar-hero-worktree-btn{display:inline-flex;align-items:center;gap:6px;min-width:0;height:28px;padding:0 8px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;font-weight:500;line-height:20px;white-space:nowrap;cursor:pointer}',
+      '.gitbar-hero-worktree-branch:hover,.gitbar-hero-worktree-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+      '.gitbar-hero-worktree-branch{gap:4px;max-width:200px;padding-right:4px}',
+      '.gitbar-hero-worktree-btn{gap:4px}',
+      '.gitbar-hero-worktree-icon{display:inline-flex;flex:none;color:var(--dsw-alias-label-tertiary)}',
+      '.gitbar-hero-worktree-label{min-width:0;overflow:hidden;text-overflow:ellipsis}',
       '.gitbar-hero-clone:hover{background:var(--dsw-alias-bg-layer-2)}',
       '.gitbar-hero-clone:focus-visible{outline:none;box-shadow:0 0 0 2px var(--dsw-alias-brand-primary)}',
       '.gitbar-hero-clone-icon{display:inline-flex;color:var(--dsw-alias-label-secondary)}',
@@ -11470,36 +11486,120 @@ window.__ModuleLoader__.load({
 
     // ── GitHub clone panel (independent overlay, opened from the hero slot) ──
     /**
-     * Hero-row entry: asks the capsule (same row) to open its worktree view,
-     * so both entries share one manager instead of rendering a second copy.
+     * Hero-row entry, in the same place the official forge option sits (the
+     * right end of the workspace/mode row). It reads the current branch so the
+     * create button says which branch the worktree will start from — matching
+     * the official "基于 <branch> / 新建工作树" pair. With the official service
+     * mounted it only opens the manager, because creation belongs to DSH there.
      */
     function WorktreeEntry(props) {
       var t = props.t || translate
       var sessionId = toText(props.sessionId)
+      var infoHook = useState(null)
+      var info = infoHook[0]
+      var setInfo = infoHook[1]
+      var aliveRef = useRef(true)
+
+      useEffect(function () {
+        aliveRef.current = true
+        var abort = null
+        if (!sessionId) {
+          setInfo(null)
+          return undefined
+        }
+        abort = requestJson(
+          withQuery(WORKTREES_URL, [{ key: 'session', value: sessionId }]),
+          null,
+          function (result) {
+            abort = null
+            if (!aliveRef.current) return
+            setInfo(result && result.ok === true ? result : null)
+          }
+        )
+        return function () {
+          aliveRef.current = false
+          try {
+            if (abort) abort()
+          } catch (error) {
+            /* ignore */
+          }
+          abort = null
+        }
+      }, [sessionId])
+
       try {
-        return h(
-          'span',
-          { className: 'gitbar-hero-clone-root' },
-          h('style', { key: 'gitbar-dialog-style' }, CSS),
+        if (!info || info.ok !== true) return null
+        var official = info.official === true
+        var branch = toText(info.currentBranch)
+        var baseLabel = branch === ''
+          ? t('worktreeBasedOnHead')
+          : toText(t('worktreeBasedOn')).replace('{branch}', branch)
+        var nodes = [
+          h('style', { key: 'gitbar-worktree-style' }, CSS),
           h(
             'button',
             {
+              key: 'base',
               type: 'button',
-              className: 'gitbar-hero-clone',
-              title: t('openWorktrees'),
-              'aria-label': t('openWorktrees'),
+              className: 'gitbar-hero-worktree-branch',
+              title: baseLabel,
+              'aria-label': baseLabel,
               onClick: function () {
                 try {
-                  openWorktreePanel(sessionId || lastCapsuleSessionId)
+                  openWorktreePanel(sessionId)
                 } catch (error) {
                   /* ignore */
                 }
               }
             },
-            h('span', { className: 'gitbar-hero-clone-icon', 'aria-hidden': 'true' }, worktreeGlyph(13)),
-            t('worktrees')
+            h('span', { className: 'gitbar-hero-worktree-icon', 'aria-hidden': 'true' }, branchGlyph(13)),
+            h('span', { className: 'gitbar-hero-worktree-label' }, baseLabel)
           )
-        )
+        ]
+        if (!official) {
+          nodes.push(
+            h(
+              'button',
+              {
+                key: 'create',
+                type: 'button',
+                className: 'gitbar-hero-worktree-btn',
+                title: t('worktreeCreate'),
+                'aria-label': t('worktreeCreate'),
+                onClick: function () {
+                  try {
+                    openWorktreePanel(sessionId, { create: true, from: branch })
+                  } catch (error) {
+                    /* ignore */
+                  }
+                }
+              },
+              t('worktreeCreate')
+            )
+          )
+        } else {
+          nodes.push(
+            h(
+              'button',
+              {
+                key: 'manage',
+                type: 'button',
+                className: 'gitbar-hero-worktree-btn',
+                title: t('openWorktrees'),
+                'aria-label': t('openWorktrees'),
+                onClick: function () {
+                  try {
+                    openWorktreePanel(sessionId)
+                  } catch (error) {
+                    /* ignore */
+                  }
+                }
+              },
+              t('worktrees')
+            )
+          )
+        }
+        return h('span', { className: 'gitbar-hero-worktree-root' }, nodes)
       } catch (error) {
         return null
       }
@@ -15447,6 +15547,17 @@ window.__ModuleLoader__.load({
         }
       }, [sessionId, props.token])
 
+      // The hero row can open this panel already asking for the create form,
+      // pre-filled with the base branch it showed.
+      useEffect(function () {
+        var request = props.createRequest
+        if (!request || request.create !== true) return
+        setCreateOpen(true)
+        setFrom(toText(request.from) || 'HEAD')
+        setError('')
+        setNotice('')
+      }, [props.createRequest])
+
       function post(url, payload, key, onDone) {
         setPending(key)
         setError('')
@@ -16047,7 +16158,8 @@ window.__ModuleLoader__.load({
           body = h(WorktreeView, {
             t: t,
             sessionId: props.sessionId,
-            token: props.worktreeToken
+            token: props.worktreeToken,
+            createRequest: props.worktreeRequest
           })
         } else if (notRepo) {
           body = h(
@@ -16245,6 +16357,9 @@ window.__ModuleLoader__.load({
       var worktreeTokenHook = useState(0)
       var worktreeToken = worktreeTokenHook[0]
       var setWorktreeToken = worktreeTokenHook[1]
+      var worktreeRequestHook = useState(null)
+      var worktreeRequest = worktreeRequestHook[0]
+      var setWorktreeRequest = worktreeRequestHook[1]
       var wideMode = Boolean(view && (view.mode === 'graph' || view.mode === 'worktrees'))
       var viewMode = view && typeof view.mode === 'string' ? view.mode : 'list'
       var flashHook = useState('')
@@ -16839,6 +16954,7 @@ window.__ModuleLoader__.load({
           containingBlockRef.current = fixedContainingBlock(element)
           setPos(computeAnchor(element, containingBlockRef.current))
           setView(LIST_VIEW)
+          setWorktreeRequest(null)
           setCommitsOpen(false)
           setBodyAnim('')
           setOpen(true)
@@ -16866,6 +16982,13 @@ window.__ModuleLoader__.load({
             setBodyAnim('')
             setBodyKey(function (value) { return value + 1 })
             setWorktreeToken(function (value) { return value + 1 })
+            // The hero row asks for the create form directly; keep the base
+            // branch it showed so the form opens on the same branch.
+            setWorktreeRequest(
+              next.create === true
+                ? { create: true, from: toText(next.from), at: Date.now() }
+                : null
+            )
             setOpen(true)
           } catch (error) {
             /* ignore */
@@ -16910,6 +17033,7 @@ window.__ModuleLoader__.load({
       function onOpenWorktrees() {
         try {
           var leaving = Boolean(view && view.mode === 'worktrees')
+          setWorktreeRequest(null)
           setView(leaving ? LIST_VIEW : { mode: 'worktrees' })
           setBodyAnim(motionMs(DETAIL_MS) === 0 ? '' : leaving ? 'gitbar-body-back' : 'gitbar-body-forward')
           setBodyKey(function (value) { return value + 1 })
@@ -17219,6 +17343,7 @@ window.__ModuleLoader__.load({
             branchesToken: branchesToken,
             graphToken: graphToken,
             worktreeToken: worktreeToken,
+            worktreeRequest: worktreeRequest,
             sessionId: sessionId,
             commitsOpen: commitsOpen,
             flash: flash,

@@ -577,6 +577,12 @@ async function collectWorktrees(ctx, cwd) {
   const listing = await git(root, ['worktree', 'list', '--porcelain'])
   if (listing.failed) return { ok: false, reason: 'git-error', detail: clipText(listing.err || listing.out) }
   const rootKey = comparablePath(root).toLowerCase()
+  const [branchResult, headResult] = await Promise.all([
+    git(root, ['symbolic-ref', '--short', '-q', 'HEAD']),
+    git(root, ['rev-parse', '--short', 'HEAD']),
+  ])
+  const currentBranch = branchResult.failed ? '' : branchResult.out.trim()
+  const currentHead = headResult.failed ? '' : headResult.out.trim()
   const worktrees = []
   for (const row of parseWorktrees(listing.out)) {
     const absolute = resolvePath(row.path)
@@ -600,6 +606,9 @@ async function collectWorktrees(ctx, cwd) {
     ok: true,
     root,
     worktreeDir: join(root, WORKTREE_DIR),
+    currentBranch,
+    currentHead,
+    detached: currentBranch === '',
     official: worktreeServiceAvailable(ctx),
     worktrees,
   }

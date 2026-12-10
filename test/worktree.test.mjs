@@ -115,6 +115,11 @@ const repoBase = (dir) => dir.replace(/\\/g, '/')
   check('list: ok', empty.ok === true, JSON.stringify(empty))
   check('list: only the main checkout', empty.worktrees.length === 1 && empty.worktrees[0].main === true, JSON.stringify(empty.worktrees))
   check('list: official flag off in a plain profile', empty.official === false, String(empty.official))
+  check(
+    'list: current branch and head reported for the base picker',
+    empty.currentBranch === 'main' && empty.detached === false && /^[0-9a-f]{7,}$/.test(String(empty.currentHead)),
+    JSON.stringify({ branch: empty.currentBranch, head: empty.currentHead, detached: empty.detached }),
+  )
 
   // GitHub's Windows runner hands out 8.3 short temp paths (RUNNER~1) while Git
   // reports the long spelling; compare against the canonical directory.

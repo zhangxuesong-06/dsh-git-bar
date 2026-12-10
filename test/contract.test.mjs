@@ -189,6 +189,13 @@ check(
   /official = Boolean\(data && data\.official === true\)/.test(client) && /createOpen && !official/.test(client),
   'light/full gate missing',
 )
+// The hero row mirrors the official option: branch first, then the create button.
+check(
+  'client: hero worktree entry shows the base branch',
+  /worktreeBasedOn/.test(client) && /create: true, from: branch/.test(client),
+  'base branch not surfaced in the hero row',
+)
+check('host: worktree list reports the current branch', /currentBranch,/.test(host), 'currentBranch missing')
 
 // ── manifest + locale metadata ───────────────────────────────────────────
 check('manifest: bundle patch declared', pkg.dsh && pkg.dsh.bundle && pkg.dsh.bundle.patch === './cordis.patch.yml', JSON.stringify(pkg.dsh && pkg.dsh.bundle))
