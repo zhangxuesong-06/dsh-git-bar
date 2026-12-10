@@ -75,7 +75,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 11-23 | v1.4.0 | **GitHub 集成**：PAT + OAuth Device Flow 登录（token 进 DSH 凭据库 grant 记录）、以 GitHub 身份提交、token 经 askpass 推送（SSH 远端单条命令改写 HTTPS）、一键克隆仓库到 `~/dsh-workspaces` 并 `workspaces.create` + `uiWorkspace.openWorkspace` 打开新会话、官方远程 GitHub MCP（`dsh-mcp-client` 行由 `.env` 里的 token 变量 gate）；新增 8 条 `/github/*` 路由与 53 项测试 |
 | 12-04 → 12-07 | v1.5.0–1.6.2 | **新会话建议条**：输入区上方一行建议，工作区/远端 Git 规则 → 内容扫描（README/package/TODO）→ 大模型生成；点击填入对话框、悬停看解释、按工作区缓存 + 后台 LLM 轮询（细节见 CHANGELOG） |
 | 12-09 | v1.6.3 | **建议条跟随输入区**：从 `position:fixed` + 屏幕坐标（只在 `resize` 重算）改为「钉在工作区行的布局锚定」；输入框长高、侧栏开合、窗口缩放都在同一帧跟随，契约测试新增两条护栏；同版包含前一阶段未发版的 GitHub 登录修复（DNS 直连兜底、设备页立即打开、CLI 同步） |
-| 12-10 | v1.6.5 | **克隆根目录与建议条**：克隆前不再对已存在的目录 `mkdir`（修 Windows 盘符根目录 `EPERM ... mkdir 'E:\'`），`E:` 归一化为 `E:\`，预览/保存配置时校验并明确可克隆范围；建议条改为每次进入新会话只显示一条、移除 30–150 秒轮换 |
+| 12-10 | v1.6.6 | **克隆根目录与建议条**：克隆前不再对已存在的目录 `mkdir`（修 Windows 盘符根目录 `EPERM ... mkdir 'E:\'`），`E:` 归一化为 `E:\`，预览/保存配置时校验并明确可克隆范围；建议条改为每次进入新会话只显示一条、移除 30–150 秒轮换 |
 
 ## 4. 关键决策（含理由）
 
@@ -147,6 +147,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | **别的用户搜到的是旧版本（1.1.x）** | 用户的 DSH 走国内镜像，镜像的 `latest` 当时停在 1.1.2（版本文件有 1.3.0/1.3.1，但 dist-tag 没跟上、也缺 1.3.2），而且镜像索引有 CDN 缓存 | `PUT https://registry.npmmirror.com/-/package/<name>/syncs` 触发同步；约十几分钟后 `latest` 变为 1.3.2、tarball 的 `integrity` 与官方一致。已固化为 `npm run sync-mirror`（发版清单第 6 步），README 加了 FAQ |
 | **建议条在输入框长高 / 侧栏开合后停在原地（慢一拍或"固定"）** | 位置来自 `heroWorkspaceRow.getBoundingClientRect()` 的屏幕坐标，只在挂载和 `window.resize` 时重算；草稿变高、附件预览、左右侧栏改变会话列宽、以及 400ms 后补写的 spacing 都不会触发 `resize`，所以坐标一过期就错位 | 改成布局锚定：行 `position:relative !important`，建议条 `position:absolute;bottom:calc(100% + 10px)`；删掉坐标 state、`resize` 监听与测量 effect；契约测试禁止建议条回到 `position:fixed` 或视口测量 |
 | **克隆到 `E:\` 报 `EPERM: operation not permitted, mkdir 'E:\'`** | `githubClone` 每次都无条件 `mkdir(root, {recursive:true})`；Windows 对已存在的盘符根目录也返回 EPERM；而 `E:` 又被 `isAbsolute` 判为相对路径拼到了 home 下 | 先 `stat` 再决定是否创建（存在目录直接使用）；`normaliseCloneRoot` 把 `E:` 归一化为 `E:\`；`inspectCloneRoot` 在预览/保存配置时校验并在 UI 给出明确原因 |
+| **v1.6.5 的 tag 推送后 CI 在 ubuntu 变红** | 新增测试把 Windows 语义当成了跨平台：断言 `/` 可写、`normaliseCloneRoot('E:')` 必得 `E:\`；Linux runner 上 `/` 对 runner 用户不可写，也没有盘符概念 | 测试按 `process.platform` 分平台断言（Windows 校验盘符根目录回归，POSIX 只校验“分类拒绝而不是抛异常”）；版本顺延为 v1.6.6，v1.6.5 是未发布的失败构建（tag 保留，不再移动） |
 | 用户以为插件会自动更新 | DSH **没有插件自动更新**：`autoUpdate` 只出现在 `electron-updater`（应用自身）里；插件市场的「有更新」只是把**市场索引**里的版本与已安装版本比较（`dsh-plugin-market` 的 `installationOf`），索引本身由第三方维护 | README 里写清「插件升级 = 重新安装 + 重启 DSH」；另外市场索引用的是 format 1 JSON，本机配置的 `https://awesome-dsh-plugin.com/catalog.json` 不是该格式（`plugin_market` 直接报 `$.format must be 1`），所以市场搜索/更新提示本来就不可用 |
 | 市场里有个同名插件 | 第三方目录里存在另一位作者的 GitHub 插件 `mjnhmd/dsh-git-bar`，与本项目无关 | README FAQ 里明确以 npm 包名 / 本仓库地址为准 |
 | 改了 client.js 但界面没变 | 客户端模块已被页面"物化"，`link:` 下改文件不会自动重新加载；刷新页面有时也不够 | 装新版本（或重启 DSH）才会重新物化；README 明确写了"升级后重启一次 DSH" |

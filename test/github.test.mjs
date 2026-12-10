@@ -524,16 +524,26 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
   // EPERM to mkdir('C:\\'), so it must be accepted without any mkdir call.
   const driveRoot = parse(scopeRoot).root
   const drive = await prepareCloneRoot(driveRoot)
-  check(
-    'root: an existing drive root is accepted without mkdir',
-    drive.ok === true && drive.created === false,
-    JSON.stringify(drive),
-  )
-  check(
-    'root: a bare drive letter means the drive root',
-    normaliseCloneRoot('E:') === 'E:\\' || normaliseCloneRoot('E:') === 'E:/',
-    JSON.stringify(normaliseCloneRoot('E:')),
-  )
+  if (process.platform === 'win32') {
+    check(
+      'root: an existing drive root is accepted without mkdir',
+      drive.ok === true && drive.created === false,
+      JSON.stringify(drive),
+    )
+    check(
+      'root: a bare drive letter means the drive root',
+      normaliseCloneRoot('E:') === 'E:\\',
+      JSON.stringify(normaliseCloneRoot('E:')),
+    )
+  } else {
+    // POSIX has no drive letters: "/" exists but is usually not writable for
+    // the runner, so a classified refusal (never a thrown EPERM) is correct.
+    check(
+      'root: an existing root is classified, never thrown',
+      drive.ok === true || drive.reason === 'root-unwritable',
+      JSON.stringify(drive),
+    )
+  }
   check(
     'root: tilde paths resolve under the home directory',
     normaliseCloneRoot('~\\clones') === join(homedir(), 'clones'),
