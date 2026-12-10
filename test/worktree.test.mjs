@@ -14,6 +14,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { apply, parseWorktrees, worktreeServiceAvailable } from '../index.js'
+import {
+  cancelSessionWorktree,
+  installWorktreeHooks,
+  requestSessionWorktree,
+  sessionWorktreeState,
+} from '../index.js'
 
 const results = []
 const check = (name, ok, detail) => results.push({ name, ok: Boolean(ok), detail: detail === undefined ? '' : String(detail) })
@@ -229,6 +235,90 @@ const repoBase = (dir) => dir.replace(/\\/g, '/')
   const unknownFrom = await ask(dir, `/dsh-git-bar/worktree/add${Q}`, 'POST', { branch: 'nope', from: 'does-not-exist' })
   check('add: unknown base refused', unknownFrom.ok === false && unknownFrom.reason === 'unknown-from', JSON.stringify(unknownFrom))
   rmSync(repoBaseDir, { recursive: true, force: true })
+}
+
+// ── first-message worktree (New Session checkbox) ─────────────────────────
+{
+  const { base, dir } = makeRepo()
+  const handlers = new Map()
+  const setCalls = []
+  const ctx = {
+    on(name, handler) {
+      if (!handlers.has(name)) handlers.set(name, [])
+      handlers.get(name).push(handler)
+    },
+    get(name) {
+      if (name !== 'workingDirectory') return undefined
+      return { get: () => dir, set: async (agent, path) => setCalls.push(path) }
+    },
+  }
+  installWorktreeHooks(ctx)
+  const waitFor = async (predicate, ms = 5000) => {
+    const start = Date.now()
+    while (Date.now() - start < ms) {
+      if (predicate()) return true
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    return predicate()
+  }
+  const inbox = handlers.get('agent/inbox/inserted')[0]
+  const preStep = handlers.get('agent/pre-step')[0]
+  const agentOf = (id) => ({
+    session: { id },
+    runMaintenance: async (fn) => await fn(new AbortController().signal),
+  })
+
+  const firstId = 'session-test-first-0001'
+  // The New Session row reads the pending request from the worktree listing.
+  requestSessionWorktree('s1', 'main')
+  const withRequest = await ask(dir, `/dsh-git-bar/worktrees${Q}`)
+  check('request: listing carries the pending request', withRequest.request && withRequest.request.pending === true, JSON.stringify(withRequest.request))
+  cancelSessionWorktree('s1')
+  const request = requestSessionWorktree(firstId, 'main')
+  check('request: stored for the Session', request.ok === true && request.from === 'main', JSON.stringify(request))
+  check('request: pending before the first message', sessionWorktreeState(firstId).pending === true, JSON.stringify(sessionWorktreeState(firstId)))
+  inbox({ agent: agentOf(firstId) })
+  check('request: inbox hold creates the worktree', await waitFor(() => sessionWorktreeState(firstId).pending === false), JSON.stringify(sessionWorktreeState(firstId)))
+  check('request: entered the created checkout', setCalls.length === 1 && setCalls[0].replace(/\\/g, '/').includes('.agents/worktrees'), JSON.stringify(setCalls))
+  check('request: worktree registered in git', (await ask(dir, `/dsh-git-bar/worktrees${Q}`)).worktrees.length === 2, 'expected main + created')
+
+  // Withdrawing a request before the first message creates nothing.
+  const secondId = 'session-test-second-0002'
+  requestSessionWorktree(secondId, 'main')
+  cancelSessionWorktree(secondId)
+  check('request: cancel clears the request', sessionWorktreeState(secondId).pending === false, JSON.stringify(sessionWorktreeState(secondId)))
+  const before = setCalls.length
+  inbox({ agent: agentOf(secondId) })
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  check('request: cancelled request creates nothing', setCalls.length === before, JSON.stringify(setCalls))
+
+  // The pre-step fallback covers a message no inbox hold took.
+  const thirdId = 'session-test-third-0003'
+  requestSessionWorktree(thirdId, 'main')
+  const decision = await preStep({ agent: agentOf(thirdId), signal: new AbortController().signal }, () => 'next')
+  check('request: pre-step fallback creates the worktree', decision === 'next' && setCalls.length === before + 1, JSON.stringify({ decision, calls: setCalls.length }))
+  check('request: pre-step fallback clears the request', sessionWorktreeState(thirdId).pending === false, JSON.stringify(sessionWorktreeState(thirdId)))
+
+  // A Session outside a repository falls back to its own checkout instead of blocking.
+  const outside = mkdtempSync(join(tmpdir(), 'dshgit-wt-outside-'))
+  const failingHandlers = new Map()
+  const failingCtx = {
+    on(name, handler) {
+      if (!failingHandlers.has(name)) failingHandlers.set(name, [])
+      failingHandlers.get(name).push(handler)
+    },
+    get(name) {
+      if (name !== 'workingDirectory') return undefined
+      return { get: () => outside, set: async () => {} }
+    },
+  }
+  installWorktreeHooks(failingCtx)
+  const failingId = 'session-test-fail-0004'
+  requestSessionWorktree(failingId, 'main')
+  failingHandlers.get('agent/inbox/inserted')[0]({ agent: agentOf(failingId) })
+  check('request: failure forgets the request', await waitFor(() => sessionWorktreeState(failingId).pending === false), JSON.stringify(sessionWorktreeState(failingId)))
+  rmSync(outside, { recursive: true, force: true })
+  rmSync(base, { recursive: true, force: true })
 }
 
 console.log(JSON.stringify(results, null, 2))

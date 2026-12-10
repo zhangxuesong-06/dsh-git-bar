@@ -701,6 +701,166 @@ async function pruneWorktrees(cwd) {
   return { ok: true, pruned }
 }
 
+// ── worktree on the first message ────────────────────────────────────────
+// The New Session row can ask for a worktree before the Session starts. The
+// request lives in memory until the first message enters the Agent's inbox,
+// then the worktree is created as Agent maintenance: the maintenance latches
+// the delivery's wake, so the first turn already runs in the new checkout.
+
+/** Requests made from the New Session row, keyed by Session id. */
+const worktreeRequests = new Map()
+
+/** The branch DSH generates for an automatic worktree: `dsh-<session>-<4 hex>`. */
+function generatedWorktreeBranch(sessionId) {
+  const clean = String(sessionId || '')
+    .replace(/^session-/, '')
+    .replace(/[^A-Za-z0-9]/g, '')
+    .slice(0, 8) || 'session'
+  const suffix = Math.random().toString(16).slice(2, 6).padEnd(4, '0')
+  return `dsh-${clean}-${suffix}`
+}
+
+/** Remember the worktree a fresh Session should start in. */
+export function requestSessionWorktree(sessionId, from) {
+  const id = String(sessionId ?? '').trim()
+  if (id === '') return { ok: false, reason: 'missing-session' }
+  const base = String(from ?? '').trim()
+  if (base.startsWith('-')) return { ok: false, reason: 'unknown-from', detail: base }
+  worktreeRequests.set(id, { from: base === '' ? null : base, creating: false, created: null, error: '' })
+  return { ok: true, from: base === '' ? null : base }
+}
+
+/** Withdraw the worktree request of a Session. */
+export function cancelSessionWorktree(sessionId) {
+  worktreeRequests.delete(String(sessionId ?? '').trim())
+  return { ok: true }
+}
+
+/** Read the request of a Session for the New Session row. */
+export function sessionWorktreeState(sessionId) {
+  const request = worktreeRequests.get(String(sessionId ?? '').trim())
+  if (!request) return { ok: true, pending: false, creating: false, created: null, error: '' }
+  return { ok: true, pending: true, creating: request.creating, created: request.created, error: request.error }
+}
+
+/** Read the Session id of an Agent. */
+function agentSessionId(agent) {
+  try {
+    const id = agent && agent.session && agent.session.id
+    return typeof id === 'string' ? id : ''
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * Create the requested worktree and enter it. A failure forgets the request so
+ * the message goes on in the original checkout instead of retrying forever.
+ */
+async function createSessionWorktree(ctx, agent, request, signal) {
+  const workingDirectory = ctx.get('workingDirectory')
+  if (!workingDirectory || typeof workingDirectory.set !== 'function') {
+    throw new Error('the working-directory service is not mounted')
+  }
+  const session = agent && agent.session ? agent.session : null
+  const cwd = session ? workingDirectory.get(session) : ''
+  if (typeof cwd !== 'string' || cwd.trim() === '') throw new Error('the Session working directory is unknown')
+  let created = null
+  let failure = 'git-error'
+  for (let attempt = 0; attempt < 3 && created === null; attempt += 1) {
+    const branch = generatedWorktreeBranch(session.id)
+    const result = await addWorktree(cwd, request.from === null ? { branch } : { branch, from: request.from })
+    if (result.ok === true) {
+      created = result
+      break
+    }
+    failure = result.reason || 'git-error'
+    // A name collision is worth another name; anything else is final.
+    if (result.reason !== 'branch-exists' && result.reason !== 'path-exists') break
+  }
+  if (created === null) {
+    request.error = failure
+    worktreeRequests.delete(session.id)
+    return
+  }
+  try {
+    await workingDirectory.set(agent, created.path, signal)
+  } catch (error) {
+    request.error = clipText(error && error.message ? error.message : error)
+    worktreeRequests.delete(session.id)
+    return
+  }
+  request.created = created
+  request.error = ''
+  worktreeRequests.delete(session.id)
+}
+
+/**
+ * Hold the message's turn while the requested worktree is created: the
+ * maintenance starts while the message enters the inbox, before the delivery
+ * wakes the Agent.
+ */
+function holdSessionWorktree(ctx, agent) {
+  const id = agentSessionId(agent)
+  if (id === '') return
+  const request = worktreeRequests.get(id)
+  if (!request || request.creating || request.created) return
+  if (typeof agent.runMaintenance !== 'function') return
+  request.creating = true
+  let task
+  try {
+    task = agent.runMaintenance(async (signal) => {
+      // Leave the inbox mutation that announced the message before touching the Session.
+      await Promise.resolve()
+      await createSessionWorktree(ctx, agent, request, signal)
+    })
+  } catch {
+    request.creating = false
+    return
+  }
+  Promise.resolve(task)
+    .catch(() => {})
+    .finally(() => {
+      request.creating = false
+    })
+}
+
+/** First-step fallback for a message no inbox hold took. */
+async function ensureSessionWorktree(ctx, agent, signal) {
+  const id = agentSessionId(agent)
+  const request = worktreeRequests.get(id)
+  if (!request || request.creating || request.created) return
+  request.creating = true
+  try {
+    await createSessionWorktree(ctx, agent, request, signal)
+  } catch (error) {
+    request.error = clipText(error && error.message ? error.message : error)
+    worktreeRequests.delete(id)
+  } finally {
+    request.creating = false
+  }
+}
+
+/** Register the Session hooks that create a requested worktree before the first turn. */
+export function installWorktreeHooks(ctx) {
+  if (!ctx || typeof ctx.on !== 'function') return
+  ctx.on('agent/inbox/inserted', (event) => {
+    try {
+      holdSessionWorktree(ctx, event && event.agent)
+    } catch {
+      // A worktree request must never break message delivery.
+    }
+  })
+  ctx.on('agent/pre-step', async (event, next) => {
+    try {
+      await ensureSessionWorktree(ctx, event && event.agent, event && event.signal)
+    } catch {
+      // Never block a step because a worktree request could not be prepared.
+    }
+    return typeof next === 'function' ? next() : undefined
+  })
+}
+
 /** Switch the work tree to a local branch; every refusal carries its reason. */
 async function switchBranch(root, requested) {
   if (typeof requested !== 'string' || requested.length === 0) return { ok: false, reason: 'missing-branch' }
@@ -5020,7 +5180,37 @@ async function handle(ctx, req, res) {
         send(200, { ok: false, reason: 'session-pending', detail: 'the Session workspace is not resolved yet' })
         return
       }
-      send(200, await collectWorktrees(ctx, workspace.cwd))
+      const listed = await collectWorktrees(ctx, workspace.cwd)
+      // A reload must show the checkbox the Host still remembers.
+      listed.request = sessionWorktreeState(url.searchParams.get('session') || '')
+      send(200, listed)
+      return
+    }
+    if (action === 'worktree/request' || action === 'worktree/cancel') {
+      if (req.method !== 'POST') {
+        send(405, { ok: false, reason: 'method-not-allowed' })
+        return
+      }
+      let payload = {}
+      try {
+        const raw = await readBody(req)
+        const parsed = raw.trim() === '' ? {} : JSON.parse(raw)
+        payload = parsed && typeof parsed === 'object' ? parsed : {}
+      } catch {
+        payload = {}
+      }
+      const sessionId = url.searchParams.get('session') || payload.session || ''
+      if (action === 'worktree/cancel') {
+        send(200, cancelSessionWorktree(sessionId))
+        return
+      }
+      send(200, requestSessionWorktree(sessionId, payload.from))
+      return
+    }
+
+    if (action === 'worktree/status') {
+      const sessionId = url.searchParams.get('session') || ''
+      send(200, sessionWorktreeState(sessionId))
       return
     }
 
@@ -5295,4 +5485,7 @@ export function apply(ctx) {
       handler: (req, res) => handle(ctx, req, res),
     }),
   )
+  // A New Session row can ask for a worktree before the first message; the
+  // hooks create it as Agent maintenance so the turn starts in the checkout.
+  installWorktreeHooks(ctx)
 }

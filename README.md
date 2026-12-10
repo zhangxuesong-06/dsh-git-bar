@@ -38,10 +38,10 @@
 
 | 方式 | 输入 |
 | --- | --- |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.7.2` |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.7.3` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.7.2.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.7.3.tgz` |
 
 对应的工具调用：
 
@@ -99,7 +99,10 @@ conversation.session.header          会话 ID → ctx.sessions.get(id)
 | `POST /dsh-git-bar/clean` | 删除未跟踪文件（`git clean -f`，只接受未跟踪路径；已跟踪返回 `tracked-needs-discard`） |
 | `POST /dsh-git-bar/resolve` | 冲突文件取一边：`{paths, side:'ours'\|'theirs'}`，取完自动标记解决；非冲突路径返回 `not-conflicted` |
 | `POST /dsh-git-bar/undo-commit` | 撤销上一次提交（`reset --soft HEAD~1`，改动保留在暂存区）；只有一条提交时返回 `no-previous-commit` |
-| `GET /dsh-git-bar/worktrees` | 列出 `git worktree list --porcelain` 的全部检出：`path`/`branch`/`head`/`shortHead`/`detached`/`locked`/`lockReason`/`prunable`/`main`/`exists`，并带 `official`（DSH 官方 worktree 服务是否启用）、`currentBranch`/`currentHead`（新会话行显示基准分支用）与 `worktreeDir`（默认新建位置） |
+| `GET /dsh-git-bar/worktrees` | 列出 `git worktree list --porcelain` 的全部检出：`path`/`branch`/`head`/`shortHead`/`detached`/`locked`/`lockReason`/`prunable`/`main`/`exists`，并带 `official`（DSH 官方 worktree 服务是否启用）、`currentBranch`/`currentHead`（新会话行显示基准分支用）、`request`（当前 Session 的勾选请求）与 `worktreeDir`（默认新建位置） |
+| `POST /dsh-git-bar/worktree/request` | body `{from?}`：登记「本 Session 第一条消息在新工作树里跑」；`from` 为空则基于 HEAD。Host 在 `agent/inbox/inserted` 时创建并切换工作目录，失败则留在原检出 |
+| `POST /dsh-git-bar/worktree/cancel` | 撤回该 Session 的勾选请求；第一条消息之前有效 |
+| `GET /dsh-git-bar/worktree/status` | 返回请求状态 `{pending, creating, created, error}`，供新会话行恢复勾选 |
 | `POST /dsh-git-bar/worktree/add` | body `{branch, from?, path?}`：从 `from`（默认 `HEAD`）建新分支与新检出，默认路径 `<仓库>/.agents/worktrees/<分支>`（首次创建写 `.gitignore`）。分支过 `check-ref-format`，重名返回 `branch-exists`，占用返回 `path-exists`，坏起点 `unknown-from` |
 | `POST /dsh-git-bar/worktree/remove` | body `{path}`：只接受当前登记的非主检出、未锁定工作树；有未提交改动返回 `dirty`（分支与提交保留）；主检出 `main-worktree`、未登记 `not-listed` |
 | `POST /dsh-git-bar/worktree/prune` | 清理目录已不存在的登记（`git worktree prune -v`），返回 `pruned` 行 |
@@ -156,21 +159,17 @@ root 可在卡片里改），然后调用 DSH 的 `workspaces.create({path})` + 
 
 ### 工作树（worktree）
 
-胶囊头部的「工作树」按钮（新会话页的工作区行也有一枚入口）会打开仓库级的工作树面板，列出 `git worktree list` 里的所有检出：
-路径、分支（或游离 HEAD）、短哈希，以及「主检出 / 已锁定 / 失效登记 / 目录不存在」标记。可以：
+新会话页的工作树入口在「从 GitHub 克隆」左边，按 DSH 官方 worktree 服务（forge 套件的 `ctx.get('worktrees')`）分两种形态：
 
-- **打开为工作区**：把这个目录注册成 DSH 工作区并打开一个新会话（复用 `workspaces.create` + `openWorkspace`）；
-- **移除**：只对非主检出、未锁定的工作树开放，行内二次确认；有未提交改动时 Git 会拒绝，面板翻译成「先提交或丢弃」；
-  分支和提交保留；
-- **清理失效登记**：目录被手删后用 `git worktree prune -v` 清掉登记。
+- **完整版（官方服务未挂载）**：显示「☐ 工作树」；勾选后旁边出现 `基于 <当前分支>`（游离 HEAD 时「基于当前 HEAD」），
+  表示本会话的第一条消息会在新工作树里运行。发送第一条消息时 Host 在 Agent inbox 阶段创建 worktree（分支名
+  `dsh-<会话前 8 位>-<4 位随机>`，默认 `.agents/worktrees/<分支>`，首次创建写 `.gitignore`），并把工作目录切到新检出，
+  所以这一轮的工具调用已经在新目录里；创建失败会留在原检出继续，不阻塞消息。取消勾选即撤回请求。
+- **轻量版（官方服务已挂载）**：新会话行不显示单独的工作树按钮，工作树相关内容全部收进胶囊面板——列表 / 打开为工作区 /
+  手动移除 / 清理失效登记，补官方没有的仓库级管理；新建仍用官方的「新建工作树」或 `create_worktree` 工具。
 
-新会话页的「工作树」入口与官方 forge 的「新建工作树」放在同一行的右端：左侧先显示 `基于 <当前分支>`，右侧按钮直接以
-该分支为起点打开创建表单。是否显示「新建工作树」取决于 DSH 官方 worktree 服务（forge 套件的 `ctx.get('worktrees')`）：
-
-- **已启用（轻量版）**：只显示 `基于 <当前分支>` + `工作树` 管理入口（列表 / 打开 / 移除 / 清理），新建仍用新会话页的
-  「新建工作树」或 `create_worktree` 工具，避免两套生命周期打架；
-- **未启用（完整版）**：`基于 <当前分支>` + `新建工作树`——点击打开创建表单（分支名、起点已预填当前分支、目标目录预览）；
-  默认建在仓库的 `.agents/worktrees/<分支>`，首次创建会写 `.gitignore`（内容 `*`），建好后直接打开为新工作区。
+胶囊头部的「工作树」按钮（任何会话都可用）同样打开这个管理面板：列出 `git worktree list` 里的所有检出（路径、分支、
+短哈希、主检出/锁定/失效登记），可打开为工作区、移除（仅非主检出、未锁定，脏工作树拒绝）、`git worktree prune`。
 
 ### GitHub MCP
 

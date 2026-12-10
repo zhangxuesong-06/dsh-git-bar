@@ -3,6 +3,19 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.7.3] - 2026-12-10
+
+### 变更
+
+- **新会话页的工作树改成官方式勾选**：工作树入口移到「从 GitHub 克隆」左边；完整版显示「☐ 工作树」，勾选后显示
+  「基于 <当前分支>」，表示本会话的第一条消息会在新工作树里运行。Host 在消息进入 Agent inbox 时以 maintenance 创建
+  worktree（分支名 `dsh-<会话前 8 位>-<4 位随机>`）并切换工作目录，所以这一轮的工具调用已经在新检出里；创建失败则留在
+  原检出继续，不阻塞消息。
+- **轻量版不再单独显示工作树入口**：官方 worktree 服务挂载时，工作树相关内容全部收进新会话页的胶囊面板（列表 / 打开
+  为工作区 / 手动移除 / 清理失效登记），避免与官方的新建能力重复。
+- Host 新增 `POST /dsh-git-bar/worktree/request`、`POST /dsh-git-bar/worktree/cancel`、`GET /dsh-git-bar/worktree/status`；
+  `GET /dsh-git-bar/worktrees` 额外返回当前 Session 的 `request`，刷新页面后勾选状态不丢。
+
 ## [1.7.2] - 2026-12-10
 
 ### 变更

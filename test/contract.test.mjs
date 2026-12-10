@@ -189,13 +189,29 @@ check(
   /official = Boolean\(data && data\.official === true\)/.test(client) && /createOpen && !official/.test(client),
   'light/full gate missing',
 )
-// The hero row mirrors the official option: branch first, then the create button.
+// The hero row mirrors the official option: a worktree checkbox left of the
+// clone entry, whose first-message request is created before the turn starts.
 check(
-  'client: hero worktree entry shows the base branch',
-  /worktreeBasedOn/.test(client) && /create: true, from: branch/.test(client),
-  'base branch not surfaced in the hero row',
+  'client: hero worktree entry sits left of the clone entry',
+  /id: ENTRY_ID \+ ':worktrees', order: 8/.test(client),
+  'hero worktree order missing',
+)
+check(
+  'client: hero worktree checkbox requests the first-message worktree',
+  /WORKTREE_REQUEST_URL/.test(client) && /WORKTREE_CANCEL_URL/.test(client) && /info\.official === true\) return null/.test(client),
+  'checkbox request or light-mode hiding missing',
 )
 check('host: worktree list reports the current branch', /currentBranch,/.test(host), 'currentBranch missing')
+check(
+  'host: first-message worktree routes exist',
+  /action === 'worktree\/request'/.test(host) && /action === 'worktree\/cancel'/.test(host),
+  'request/cancel routes missing',
+)
+check(
+  'host: first-message worktree hooks are installed',
+  /installWorktreeHooks\(ctx\)/.test(host) && /ctx\.on\('agent\/inbox\/inserted'/.test(host) && /ctx\.on\('agent\/pre-step'/.test(host),
+  'agent hooks missing',
+)
 
 // ── manifest + locale metadata ───────────────────────────────────────────
 check('manifest: bundle patch declared', pkg.dsh && pkg.dsh.bundle && pkg.dsh.bundle.patch === './cordis.patch.yml', JSON.stringify(pkg.dsh && pkg.dsh.bundle))
