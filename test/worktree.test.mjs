@@ -17,6 +17,7 @@ import { apply, parseWorktrees, worktreeServiceAvailable } from '../index.js'
 import {
   cancelSessionWorktree,
   continueSessionWorktree,
+  enterSessionWorktree,
   installWorktreeHooks,
   requestSessionWorktree,
   sessionWorktreeState,
@@ -363,6 +364,23 @@ const repoBase = (dir) => dir.replace(/\\/g, '/')
   )
   const again = await continueSessionWorktree(ctx, 'session-cont')
   check('continue: already-main is refused', again.ok === false && again.reason === 'already-main', JSON.stringify(again))
+  const entered = await enterSessionWorktree(ctx, 'session-cont', added.path)
+  check(
+    'enter: moves the Session into the worktree',
+    entered.ok === true
+      && entered.path.toLowerCase() === added.path.toLowerCase()
+      && moved.length === 2
+      && moved[1].toLowerCase() === added.path.toLowerCase(),
+    JSON.stringify({ entered, moved }),
+  )
+  const againEnter = await enterSessionWorktree(ctx, 'session-cont', added.path)
+  check('enter: already-current is refused', againEnter.ok === false && againEnter.reason === 'already-current', JSON.stringify(againEnter))
+  const unknownEnter = await enterSessionWorktree(ctx, 'session-cont', join(dir, 'no-such-checkout'))
+  check('enter: unregistered path is refused', unknownEnter.ok === false && unknownEnter.reason === 'not-listed', JSON.stringify(unknownEnter))
+  const second = await ask(dir, `/dsh-git-bar/worktree/add${Q}`, 'POST', { branch: 'cont/y' })
+  rmSync(second.path, { recursive: true, force: true })
+  const missingEnter = await enterSessionWorktree(ctx, 'session-cont', second.path)
+  check('enter: a deleted checkout is refused', missingEnter.ok === false && missingEnter.reason === 'path-missing', JSON.stringify(missingEnter))
   const busy = await continueSessionWorktree({
     get(name) {
       if (name === 'workingDirectory') return { get: () => added.path, set: async () => {} }

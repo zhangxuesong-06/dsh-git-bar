@@ -213,11 +213,21 @@ check(
   'agent hooks missing',
 )
 check('host: worktree continue route exists', /action === 'worktree\/continue'/.test(host), 'continue route missing')
+check('host: worktree enter route exists', /action === 'worktree\/enter'/.test(host), 'enter route missing')
 check(
-  'client: worktree rows offer continue in project',
-  /WORKTREE_CONTINUE_URL/.test(client) && /worktreeContinue/.test(client) && /row\.current === true && row\.main !== true/.test(client),
-  'continue action missing',
+  'client: worktree rows switch between checkouts',
+  /WORKTREE_CONTINUE_URL/.test(client)
+    && /WORKTREE_ENTER_URL/.test(client)
+    && /row\.current !== true/.test(client)
+    && /enterWorktree/.test(client)
+    && /continueInProject/.test(client),
+  'checkout switch actions missing',
 )
+// A label added without its zh/en entries silently falls back to English; the
+// dictionaries must both define every worktree key the UI asks for.
+const worktreeKeys = [...new Set([...client.matchAll(/t\('(worktree[^']*)'\)/g)].map((match) => match[1]))]
+const untranslated = worktreeKeys.filter((key) => (client.match(new RegExp(`\\b${key}\\s*:`, 'g')) || []).length < 2)
+check('client: every worktree label is translated in both dictionaries', untranslated.length === 0, untranslated.join(', '))
 
 // ── manifest + locale metadata ───────────────────────────────────────────
 check('manifest: bundle patch declared', pkg.dsh && pkg.dsh.bundle && pkg.dsh.bundle.patch === './cordis.patch.yml', JSON.stringify(pkg.dsh && pkg.dsh.bundle))

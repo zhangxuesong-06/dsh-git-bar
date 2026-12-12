@@ -901,6 +901,51 @@ export async function continueSessionWorktree(ctx, sessionId) {
   return { ok: true, path: primary, from: top }
 }
 
+/**
+ * Move a Session into one of the repository's registered worktrees; the
+ * worktree must already exist and the Session must be idle.
+ */
+export async function enterSessionWorktree(ctx, sessionId, requested) {
+  const id = String(sessionId ?? '').trim()
+  if (id === '') return { ok: false, reason: 'missing-session' }
+  const target = String(requested ?? '').trim()
+  if (target === '') return { ok: false, reason: 'missing-path' }
+  const workingDirectory = ctx.get('workingDirectory')
+  const sessions = ctx.get('sessions')
+  const agents = ctx.get('agents')
+  if (!workingDirectory || !sessions) return { ok: false, reason: 'not-a-repository' }
+  const session = sessions.get(id)
+  if (!session) return { ok: false, reason: 'session-busy' }
+  const cwd = workingDirectory.get(session)
+  const top = await repositoryRoot(cwd)
+  if (top === null) return { ok: false, reason: 'not-a-repository' }
+  const primary = (await primaryWorktreePath(top)) || top
+  const listing = await git(primary, ['worktree', 'list', '--porcelain'])
+  if (listing.failed) return { ok: false, reason: 'git-error', detail: clipText(listing.err || listing.out) }
+  const wanted = resolvePath(target)
+  const entry = parseWorktrees(listing.out).find(
+    (row) => comparablePath(resolvePath(row.path)).toLowerCase() === comparablePath(wanted).toLowerCase(),
+  )
+  if (!entry) return { ok: false, reason: 'not-listed', detail: wanted }
+  const registered = resolvePath(entry.path)
+  if ((await stat(registered).catch(() => null)) === null) return { ok: false, reason: 'path-missing', detail: registered }
+  if (comparablePath(registered).toLowerCase() === comparablePath(top).toLowerCase()) {
+    return { ok: false, reason: 'already-current', detail: registered }
+  }
+  const agent = agents && typeof agents.get === 'function' ? agents.get(id) : undefined
+  if (!agent || typeof agent.runMaintenance !== 'function' || typeof workingDirectory.set !== 'function') {
+    return { ok: false, reason: 'session-busy' }
+  }
+  try {
+    await agent.runMaintenance(async (signal) => {
+      await workingDirectory.set(agent, registered, signal)
+    })
+  } catch {
+    return { ok: false, reason: 'session-busy' }
+  }
+  return { ok: true, path: registered }
+}
+
 /** Register the Session hooks that create a requested worktree before the first turn. */
 export function installWorktreeHooks(ctx) {
   if (!ctx || typeof ctx.on !== 'function') return
@@ -5280,6 +5325,23 @@ async function handle(ctx, req, res) {
         return
       }
       send(200, await continueSessionWorktree(ctx, url.searchParams.get('session') || ''))
+      return
+    }
+
+    if (action === 'worktree/enter') {
+      if (req.method !== 'POST') {
+        send(405, { ok: false, reason: 'method-not-allowed' })
+        return
+      }
+      let payload = {}
+      try {
+        const raw = await readBody(req)
+        const parsed = raw.trim() === '' ? {} : JSON.parse(raw)
+        payload = parsed && typeof parsed === 'object' ? parsed : {}
+      } catch {
+        payload = {}
+      }
+      send(200, await enterSessionWorktree(ctx, url.searchParams.get('session') || '', payload.path))
       return
     }
 
