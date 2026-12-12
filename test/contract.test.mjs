@@ -212,6 +212,12 @@ check(
   /installWorktreeHooks\(ctx\)/.test(host) && /ctx\.on\('agent\/inbox\/inserted'/.test(host) && /ctx\.on\('agent\/pre-step'/.test(host),
   'agent hooks missing',
 )
+check('host: worktree continue route exists', /action === 'worktree\/continue'/.test(host), 'continue route missing')
+check(
+  'client: worktree rows offer continue in project',
+  /WORKTREE_CONTINUE_URL/.test(client) && /worktreeContinue/.test(client) && /row\.current === true && row\.main !== true/.test(client),
+  'continue action missing',
+)
 
 // ── manifest + locale metadata ───────────────────────────────────────────
 check('manifest: bundle patch declared', pkg.dsh && pkg.dsh.bundle && pkg.dsh.bundle.patch === './cordis.patch.yml', JSON.stringify(pkg.dsh && pkg.dsh.bundle))

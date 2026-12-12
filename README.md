@@ -38,10 +38,10 @@
 
 | 方式 | 输入 |
 | --- | --- |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.7.3` |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.7.4` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.7.3.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.7.4.tgz` |
 
 对应的工具调用：
 
@@ -106,6 +106,7 @@ conversation.session.header          会话 ID → ctx.sessions.get(id)
 | `POST /dsh-git-bar/worktree/add` | body `{branch, from?, path?}`：从 `from`（默认 `HEAD`）建新分支与新检出，默认路径 `<仓库>/.agents/worktrees/<分支>`（首次创建写 `.gitignore`）。分支过 `check-ref-format`，重名返回 `branch-exists`，占用返回 `path-exists`，坏起点 `unknown-from` |
 | `POST /dsh-git-bar/worktree/remove` | body `{path}`：只接受当前登记的非主检出、未锁定工作树；有未提交改动返回 `dirty`（分支与提交保留）；主检出 `main-worktree`、未登记 `not-listed` |
 | `POST /dsh-git-bar/worktree/prune` | 清理目录已不存在的登记（`git worktree prune -v`），返回 `pruned` 行 |
+| `POST /dsh-git-bar/worktree/continue` | 把当前 Session 的工作目录从它所在的工作树切回仓库主检出（`workspace.set`，通过 Agent maintenance 执行）；工作树与分支保留，已在主检出返回 `already-main`，会话忙/未加载返回 `session-busy` |
 | `GET /dsh-git-bar/github/status` | 登录状态：`signedIn`、`account`（登录名/名字/ID/头像/主页/邮箱）、`tokenKind`（`pat` / `device`）、`scopes`、`mcp.configured`、`config`（`cloneRoot` / `deviceClientId` / `useGithubIdentity`）。**从不返回 token 本身** |
 | `POST /dsh-git-bar/github/login` | body `{token}`：用 `GET /user` 校验后以 **grant 记录**存进 DSH 凭据库（`dsh-git-bar/github-token`）；坏 token 返回 `bad-credentials`，网络失败返回 `network` |
 | `POST /dsh-git-bar/github/logout` | 删除 grant、清掉 Harness 家目录 `.env` 里的 token 变量 |
@@ -169,7 +170,8 @@ root 可在卡片里改），然后调用 DSH 的 `workspaces.create({path})` + 
   手动移除 / 清理失效登记，补官方没有的仓库级管理；新建仍用官方的「新建工作树」或 `create_worktree` 工具。
 
 胶囊头部的「工作树」按钮（任何会话都可用）同样打开这个管理面板：列出 `git worktree list` 里的所有检出（路径、分支、
-短哈希、主检出/锁定/失效登记），可打开为工作区、移除（仅非主检出、未锁定，脏工作树拒绝）、`git worktree prune`。
+短哈希、主检出/锁定/失效登记），可打开为工作区、移除（仅非主检出、未锁定，脏工作树拒绝）、`git worktree prune`；
+当前会话所在的工作树行还有「回到项目目录」——把会话的工作目录切回主检出，工作树与分支保留（会话忙时不可用）。
 
 ### GitHub MCP
 

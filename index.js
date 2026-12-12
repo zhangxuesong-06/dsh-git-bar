@@ -459,6 +459,14 @@ async function repositoryRoot(cwd) {
   return top.failed ? null : top.out.trim() || cwd
 }
 
+/** The primary checkout of the repository, which `git worktree list` puts first. */
+async function primaryWorktreePath(cwd) {
+  const listing = await git(cwd, ['worktree', 'list', '--porcelain'])
+  if (listing.failed) return null
+  const entries = parseWorktrees(listing.out)
+  return entries.length > 0 ? resolvePath(entries[0].path) : null
+}
+
 /** Local branches, newest commit first, with the current one flagged. */
 async function collectBranches(root) {
   const [currentResult, listResult] = await Promise.all([
@@ -572,14 +580,19 @@ export function worktreeServiceAvailable(ctx) {
 
 /** Every worktree of the repository, with which one is the main checkout. */
 async function collectWorktrees(ctx, cwd) {
-  const root = await repositoryRoot(cwd)
-  if (root === null) return { ok: false, reason: 'not-a-repository' }
-  const listing = await git(root, ['worktree', 'list', '--porcelain'])
+  const top = await repositoryRoot(cwd)
+  if (top === null) return { ok: false, reason: 'not-a-repository' }
+  // `git worktree list` puts the primary checkout first; a Session can live in
+  // any checkout, so "main" and the default new-worktree directory follow the
+  // primary one rather than the Session's current directory.
+  const primary = (await primaryWorktreePath(top)) || top
+  const listing = await git(primary, ['worktree', 'list', '--porcelain'])
   if (listing.failed) return { ok: false, reason: 'git-error', detail: clipText(listing.err || listing.out) }
-  const rootKey = comparablePath(root).toLowerCase()
+  const primaryKey = comparablePath(primary).toLowerCase()
+  const currentKey = comparablePath(top).toLowerCase()
   const [branchResult, headResult] = await Promise.all([
-    git(root, ['symbolic-ref', '--short', '-q', 'HEAD']),
-    git(root, ['rev-parse', '--short', 'HEAD']),
+    git(top, ['symbolic-ref', '--short', '-q', 'HEAD']),
+    git(top, ['rev-parse', '--short', 'HEAD']),
   ])
   const currentBranch = branchResult.failed ? '' : branchResult.out.trim()
   const currentHead = headResult.failed ? '' : headResult.out.trim()
@@ -587,6 +600,7 @@ async function collectWorktrees(ctx, cwd) {
   for (const row of parseWorktrees(listing.out)) {
     const absolute = resolvePath(row.path)
     const exists = await stat(absolute).then(() => true, () => false)
+    const key = comparablePath(absolute).toLowerCase()
     worktrees.push({
       path: absolute,
       branch: row.branch,
@@ -598,14 +612,15 @@ async function collectWorktrees(ctx, cwd) {
       lockReason: row.lockReason,
       prunable: row.prunable || !exists,
       pruneReason: row.pruneReason,
-      main: comparablePath(absolute).toLowerCase() === rootKey,
+      main: key === primaryKey,
+      current: key === currentKey,
       exists,
     })
   }
   return {
     ok: true,
-    root,
-    worktreeDir: join(root, WORKTREE_DIR),
+    root: primary,
+    worktreeDir: join(primary, WORKTREE_DIR),
     currentBranch,
     currentHead,
     detached: currentBranch === '',
@@ -616,8 +631,9 @@ async function collectWorktrees(ctx, cwd) {
 
 /** Create a new branch + worktree from a local commit; never touches the main checkout. */
 async function addWorktree(cwd, payload = {}) {
-  const root = await repositoryRoot(cwd)
-  if (root === null) return { ok: false, reason: 'not-a-repository' }
+  const top = await repositoryRoot(cwd)
+  if (top === null) return { ok: false, reason: 'not-a-repository' }
+  const root = (await primaryWorktreePath(top)) || top
   const branch = String(payload.branch ?? '').trim()
   if (branch === '' || branch.startsWith('-')) return { ok: false, reason: 'bad-branch' }
   const valid = await git(root, ['check-ref-format', '--branch', branch])
@@ -659,8 +675,9 @@ async function addWorktree(cwd, payload = {}) {
 
 /** Remove one registered worktree; refuses the main checkout, locked and dirty ones. */
 async function removeWorktree(cwd, payload = {}) {
-  const root = await repositoryRoot(cwd)
-  if (root === null) return { ok: false, reason: 'not-a-repository' }
+  const top = await repositoryRoot(cwd)
+  if (top === null) return { ok: false, reason: 'not-a-repository' }
+  const root = (await primaryWorktreePath(top)) || top
   const requested = String(payload.path ?? '').trim()
   if (requested === '') return { ok: false, reason: 'missing-path' }
   const target = resolvePath(requested)
@@ -690,8 +707,9 @@ async function removeWorktree(cwd, payload = {}) {
 
 /** Forget registrations whose directories no longer exist. */
 async function pruneWorktrees(cwd) {
-  const root = await repositoryRoot(cwd)
-  if (root === null) return { ok: false, reason: 'not-a-repository' }
+  const top = await repositoryRoot(cwd)
+  if (top === null) return { ok: false, reason: 'not-a-repository' }
+  const root = (await primaryWorktreePath(top)) || top
   const result = await git(root, ['worktree', 'prune', '-v'])
   if (result.failed) return { ok: false, reason: 'git-error', detail: clipText(result.err || result.out) }
   const pruned = `${result.out}\n${result.err}`
@@ -839,6 +857,48 @@ async function ensureSessionWorktree(ctx, agent, signal) {
   } finally {
     request.creating = false
   }
+}
+
+/**
+ * Move a Session from the worktree it works in back to the repository's primary
+ * checkout; the worktree and its branch stay in place.
+ */
+export async function continueSessionWorktree(ctx, sessionId) {
+  const id = String(sessionId ?? '').trim()
+  if (id === '') return { ok: false, reason: 'missing-session' }
+  const workingDirectory = ctx.get('workingDirectory')
+  const sessions = ctx.get('sessions')
+  const agents = ctx.get('agents')
+  if (!workingDirectory || !sessions) return { ok: false, reason: 'not-a-repository' }
+  const session = sessions.get(id)
+  if (!session) return { ok: false, reason: 'session-busy' }
+  const cwd = workingDirectory.get(session)
+  const top = await repositoryRoot(cwd)
+  if (top === null) return { ok: false, reason: 'not-a-repository' }
+  const primary = (await primaryWorktreePath(top)) || top
+  if (comparablePath(top).toLowerCase() === comparablePath(primary).toLowerCase()) {
+    return { ok: false, reason: 'already-main', detail: primary }
+  }
+  // Only a checkout Git actually registers may move; never rewrite an unknown directory.
+  const listing = await git(primary, ['worktree', 'list', '--porcelain'])
+  const entry = listing.failed
+    ? null
+    : parseWorktrees(listing.out).find(
+      (row) => comparablePath(resolvePath(row.path)).toLowerCase() === comparablePath(top).toLowerCase(),
+    )
+  if (!entry) return { ok: false, reason: 'not-listed', detail: top }
+  const agent = agents && typeof agents.get === 'function' ? agents.get(id) : undefined
+  if (!agent || typeof agent.runMaintenance !== 'function' || typeof workingDirectory.set !== 'function') {
+    return { ok: false, reason: 'session-busy' }
+  }
+  try {
+    await agent.runMaintenance(async (signal) => {
+      await workingDirectory.set(agent, primary, signal)
+    })
+  } catch {
+    return { ok: false, reason: 'session-busy' }
+  }
+  return { ok: true, path: primary, from: top }
 }
 
 /** Register the Session hooks that create a requested worktree before the first turn. */
@@ -5211,6 +5271,15 @@ async function handle(ctx, req, res) {
     if (action === 'worktree/status') {
       const sessionId = url.searchParams.get('session') || ''
       send(200, sessionWorktreeState(sessionId))
+      return
+    }
+
+    if (action === 'worktree/continue') {
+      if (req.method !== 'POST') {
+        send(405, { ok: false, reason: 'method-not-allowed' })
+        return
+      }
+      send(200, await continueSessionWorktree(ctx, url.searchParams.get('session') || ''))
       return
     }
 

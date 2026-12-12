@@ -79,6 +79,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-10 | v1.7.1 | **工作树面板**：胶囊头部树形按钮 + 新会话页工作区行入口，共用一个管理器；列路径/分支/HEAD、打开为工作区、手动移除、`prune` 失效登记；Host 用 `ctx.get('worktrees')` 判断官方 forge 套件——有则轻量版（不新建）、没有则完整版（新建表单，默认 `.agents/worktrees/<分支>`，建完直接开新工作区）；Host 新增 4 条路由 + `test/worktree.test.mjs`（v1.7.0 因 Windows CI 短路径断言失败未发布，测试修正后顺延） |
 | 12-10 | v1.7.2 | **新会话页新建工作树对齐官方**：入口留在工作区/模式选择器行右端，左侧显示「基于 <当前分支>」（游离时「基于当前 HEAD」），完整版右侧是「新建工作树」（以该分支为起点打开创建表单），轻量版右侧是「工作树」管理入口；`/worktrees` 增加 `currentBranch`/`currentHead`/`detached` |
 | 12-10 | v1.7.3 | **工作树改成官方式勾选**：入口移到「从 GitHub 克隆」左边；完整版「☐ 工作树」勾选后显示「基于 <当前分支>」，Host 在第一条消息进入 inbox 时以 maintenance 创建 worktree 并切换工作目录（分支名 `dsh-<会话>-<随机>`，失败留在原检出）；轻量版不显示单独入口，全部收进胶囊面板；新增 request/cancel/status 路由 |
+| 12-12 | v1.7.4 | **回到项目目录**：工作树面板里当前检出所在行新增「回到项目目录」，通过 Agent maintenance 把会话工作目录切回主检出，工作树/分支保留；同时修正主检出标记、默认新建目录与删除保护以 `git worktree list` 第一项为准（此前从工作树内部打开面板会把当前工作树误标为主检出） |
 
 ## 4. 关键决策（含理由）
 

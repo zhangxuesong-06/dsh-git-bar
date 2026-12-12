@@ -16,6 +16,7 @@ import { Readable } from 'node:stream'
 import { apply, parseWorktrees, worktreeServiceAvailable } from '../index.js'
 import {
   cancelSessionWorktree,
+  continueSessionWorktree,
   installWorktreeHooks,
   requestSessionWorktree,
   sessionWorktreeState,
@@ -318,6 +319,59 @@ const repoBase = (dir) => dir.replace(/\\/g, '/')
   failingHandlers.get('agent/inbox/inserted')[0]({ agent: agentOf(failingId) })
   check('request: failure forgets the request', await waitFor(() => sessionWorktreeState(failingId).pending === false), JSON.stringify(sessionWorktreeState(failingId)))
   rmSync(outside, { recursive: true, force: true })
+  rmSync(base, { recursive: true, force: true })
+}
+
+// ── continue in project ───────────────────────────────────────────────────
+{
+  const { base, dir } = makeRepo()
+  const longDir = realpathSync.native ? realpathSync.native(dir) : realpathSync(dir)
+  const added = await ask(dir, `/dsh-git-bar/worktree/add${Q}`, 'POST', { branch: 'cont/x' })
+  check('continue: setup creates a worktree', added.ok === true, JSON.stringify(added))
+  let current = added.path
+  const moved = []
+  const ctx = {
+    get(name) {
+      if (name === 'workingDirectory') {
+        return {
+          get: () => current,
+          set: async (agent, path) => {
+            moved.push(path)
+            current = path
+          },
+        }
+      }
+      if (name === 'sessions') return { get: (id) => ({ id }) }
+      if (name === 'agents') {
+        return {
+          get: (id) => (id === 'session-cont'
+            ? { runMaintenance: async (fn) => await fn(new AbortController().signal) }
+            : undefined),
+        }
+      }
+      return undefined
+    },
+  }
+  const result = await continueSessionWorktree(ctx, 'session-cont')
+  check(
+    'continue: moves the Session to the primary checkout',
+    result.ok === true
+      && result.path.toLowerCase() === longDir.toLowerCase()
+      && moved.length === 1
+      && moved[0].toLowerCase() === longDir.toLowerCase(),
+    JSON.stringify({ result, moved }),
+  )
+  const again = await continueSessionWorktree(ctx, 'session-cont')
+  check('continue: already-main is refused', again.ok === false && again.reason === 'already-main', JSON.stringify(again))
+  const busy = await continueSessionWorktree({
+    get(name) {
+      if (name === 'workingDirectory') return { get: () => added.path, set: async () => {} }
+      if (name === 'sessions') return { get: (id) => ({ id }) }
+      if (name === 'agents') return { get: () => undefined }
+      return undefined
+    },
+  }, 'session-busy')
+  check('continue: an unloaded Session is busy', busy.ok === false && busy.reason === 'session-busy', JSON.stringify(busy))
   rmSync(base, { recursive: true, force: true })
 }
 

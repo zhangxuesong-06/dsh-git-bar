@@ -78,6 +78,7 @@ window.__ModuleLoader__.load({
     var WORKTREE_PRUNE_URL = '/dsh-git-bar/worktree/prune'
     var WORKTREE_REQUEST_URL = '/dsh-git-bar/worktree/request'
     var WORKTREE_CANCEL_URL = '/dsh-git-bar/worktree/cancel'
+    var WORKTREE_CONTINUE_URL = '/dsh-git-bar/worktree/continue'
     var GRAPH_URL = '/dsh-git-bar/graph'
     var GRAPH_LIMIT = 120
     var GRAPH_MAX_LIMIT = 500
@@ -602,6 +603,10 @@ window.__ModuleLoader__.load({
       worktreeBasedOn: '基于 {branch}',
       worktreeBasedOnHead: '基于当前 HEAD',
       worktreeCheckHint: '勾选后，本会话的第一条消息会在基于该分支的新工作树中运行',
+      worktreeContinue: '回到项目目录',
+      worktreeContinued: '已切回项目目录',
+      worktreeAlreadyMain: '已经在项目目录中',
+      worktreeSessionBusy: '会话正忙，稍后再试',
       worktreeEmpty: '这个仓库还没有工作树',
       worktreeOfficialHint: '已启用 DSH 官方工作树：这里负责查看与手动清理；新建请用新会话页的「新建工作树」或 create_worktree 工具。',
       worktreeFullHint: '工作树会建在仓库的 .agents/worktrees 下，创建后直接打开为新工作区。',
@@ -1124,6 +1129,10 @@ window.__ModuleLoader__.load({
       worktreeBasedOn: 'From {branch}',
       worktreeBasedOnHead: 'From the current HEAD',
       worktreeCheckHint: 'When checked, the first message of this Session runs in a new worktree based on this branch',
+      worktreeContinue: 'Continue in project',
+      worktreeContinued: 'Continued in the project directory',
+      worktreeAlreadyMain: 'Already in the project directory',
+      worktreeSessionBusy: 'The Session is busy, try again shortly',
       worktreeEmpty: 'This repository has no worktrees yet',
       worktreeOfficialHint: 'DSH’s official worktrees are enabled: this panel lists and cleans them up; create new ones from the new-session “New worktree” option or the create_worktree tool.',
       worktreeFullHint: 'Worktrees live under .agents/worktrees in the repository and open as a new workspace right after creation.',
@@ -15451,6 +15460,8 @@ window.__ModuleLoader__.load({
       if (safe === 'locked') return t('worktreeLockedWorktree')
       if (safe === 'not-listed') return t('worktreeNotListed')
       if (safe === 'not-a-repository') return t('worktreeNotRepo')
+      if (safe === 'already-main') return t('worktreeAlreadyMain')
+      if (safe === 'session-busy') return t('worktreeSessionBusy')
       var line = githubDetailText(detail)
       return line ? toText(t('worktreeFailed')).replace('{detail}', line) : t('error')
     }
@@ -15632,6 +15643,13 @@ window.__ModuleLoader__.load({
         })
       }
 
+      function continueInProject() {
+        post(WORKTREE_CONTINUE_URL, {}, 'continue', function () {
+          setConfirmPath('')
+          setNotice(t('worktreeContinued'))
+        })
+      }
+
       function pruneWorktrees() {
         post(WORKTREE_PRUNE_URL, {}, 'prune', function (result) {
           var count = result && Array.isArray(result.pruned) ? result.pruned.length : 0
@@ -15797,6 +15815,21 @@ window.__ModuleLoader__.load({
                 t('worktreeOpenWorkspace')
               ),
             ]
+            if (row.current === true && row.main !== true) {
+              actions.push(
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-btn',
+                    key: 'continue',
+                    disabled: pending !== '',
+                    onClick: continueInProject
+                  },
+                  t('worktreeContinue')
+                )
+              )
+            }
             if (row.main !== true) {
               actions.push(
                 confirming
