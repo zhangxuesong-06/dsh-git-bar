@@ -215,6 +215,26 @@ check(
 check('host: worktree continue route exists', /action === 'worktree\/continue'/.test(host), 'continue route missing')
 check('host: worktree enter route exists', /action === 'worktree\/enter'/.test(host), 'enter route missing')
 check(
+  'host: worktree create and restore routes exist',
+  /action === 'worktree\/create'/.test(host) && /action === 'worktree\/restore'/.test(host),
+  'create/restore routes missing',
+)
+check(
+  'host: archive cleanup hook is installed',
+  /ctx\.on\('workspace\/archive-notice'/.test(host) && /cleanupArchivedWorktree/.test(host),
+  'archive cleanup hook missing',
+)
+check(
+  'client: composer dock shows worktree progress',
+  /conversation\.input\.dock/.test(client) && /function WorktreeProgressBar/.test(client) && /WORKTREE_CREATE_URL/.test(client),
+  'progress dock missing',
+)
+check(
+  'client: worktree rows offer restore for missing checkouts',
+  /WORKTREE_RESTORE_URL/.test(client) && /row\.exists === false/.test(client),
+  'restore action missing',
+)
+check(
   'client: worktree rows switch between checkouts',
   /WORKTREE_CONTINUE_URL/.test(client)
     && /WORKTREE_ENTER_URL/.test(client)

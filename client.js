@@ -80,6 +80,9 @@ window.__ModuleLoader__.load({
     var WORKTREE_CANCEL_URL = '/dsh-git-bar/worktree/cancel'
     var WORKTREE_CONTINUE_URL = '/dsh-git-bar/worktree/continue'
     var WORKTREE_ENTER_URL = '/dsh-git-bar/worktree/enter'
+    var WORKTREE_STATUS_URL = '/dsh-git-bar/worktree/status'
+    var WORKTREE_CREATE_URL = '/dsh-git-bar/worktree/create'
+    var WORKTREE_RESTORE_URL = '/dsh-git-bar/worktree/restore'
     var GRAPH_URL = '/dsh-git-bar/graph'
     var GRAPH_LIMIT = 120
     var GRAPH_MAX_LIMIT = 500
@@ -612,6 +615,16 @@ window.__ModuleLoader__.load({
       worktreeAlreadyCurrent: '已经在该工作树中',
       worktreeSessionBusy: '会话正忙，稍后再试',
       worktreeOpenWorkspace: '打开为工作区',
+      worktreeFromHead: '当前 HEAD',
+      worktreePhasePrepare: '准备',
+      worktreePhaseCheckout: '创建检出',
+      worktreePhaseEnter: '切换目录',
+      worktreeProgressTitle: '正在创建工作树…',
+      worktreeProgressFailed: '工作树创建失败：{detail}',
+      worktreeRetry: '重试',
+      worktreeRestore: '重建检出',
+      worktreeRestored: '已重建检出 {path}',
+      worktreeBranchMissing: '分支已不存在，无法重建',
       worktreeEmpty: '这个仓库还没有工作树',
       worktreeOfficialHint: '已启用 DSH 官方工作树：这里负责查看与手动清理；新建请用新会话页的「新建工作树」或 create_worktree 工具。',
       worktreeFullHint: '工作树会建在仓库的 .agents/worktrees 下，创建后直接打开为新工作区。',
@@ -1142,6 +1155,16 @@ window.__ModuleLoader__.load({
       worktreeAlreadyCurrent: 'Already in this worktree',
       worktreeSessionBusy: 'The Session is busy, try again shortly',
       worktreeOpenWorkspace: 'Open as workspace',
+      worktreeFromHead: 'Current HEAD',
+      worktreePhasePrepare: 'Preparing',
+      worktreePhaseCheckout: 'Creating checkout',
+      worktreePhaseEnter: 'Entering checkout',
+      worktreeProgressTitle: 'Creating a worktree…',
+      worktreeProgressFailed: 'Worktree creation failed: {detail}',
+      worktreeRetry: 'Retry',
+      worktreeRestore: 'Restore checkout',
+      worktreeRestored: 'Restored checkout {path}',
+      worktreeBranchMissing: 'The branch no longer exists, so it cannot be restored',
       worktreeEmpty: 'This repository has no worktrees yet',
       worktreeOfficialHint: 'DSH’s official worktrees are enabled: this panel lists and cleans them up; create new ones from the new-session “New worktree” option or the create_worktree tool.',
       worktreeFullHint: 'Worktrees live under .agents/worktrees in the repository and open as a new workspace right after creation.',
@@ -8678,6 +8701,10 @@ window.__ModuleLoader__.load({
       '.gitbar-wt-target-path{font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-wt-create-actions{display:flex;align-items:center;gap:6px}',
       '.gitbar-wt-notice{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:6px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-state-success-primary);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-wtp{display:flex;align-items:center;gap:8px;margin:4px 0;padding:5px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);font-size:11.5px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-wtp-failed{border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);color:var(--dsw-alias-state-error-primary)}',
+      '.gitbar-wtp-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-wtp-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary);animation:gitbar-pulse 1200ms ease-in-out infinite}',
       '.gitbar-gp-search{display:flex;align-items:center;gap:6px}',
       '.gitbar-gp-address{display:flex;align-items:center;gap:6px}',
       '.gitbar-gp-label{flex:0 0 auto;font-size:11px;color:var(--dsw-alias-label-secondary)}',
@@ -11510,6 +11537,127 @@ window.__ModuleLoader__.load({
      * the official "基于 <branch> / 新建工作树" pair. With the official service
      * mounted it only opens the manager, because creation belongs to DSH there.
      */
+    /**
+     * Composer-dock progress for the first-message worktree: the current phase
+     * while it is created, then retry/cancel when the attempt failed.
+     */
+    function WorktreeProgressBar(props) {
+      var t = props.t || translate
+      var sessionId = toText(props.sessionId)
+      var stateHook = useState(null)
+      var state = stateHook[0]
+      var setState = stateHook[1]
+      var busyHook = useState(false)
+      var busy = busyHook[0]
+      var setBusy = busyHook[1]
+      var aliveRef = useRef(true)
+      var timerRef = useRef(null)
+
+      useEffect(function () {
+        aliveRef.current = true
+        var abort = null
+        function poll() {
+          if (!sessionId) return
+          try {
+            if (abort) abort()
+          } catch (error2) {
+            /* ignore */
+          }
+          abort = requestJson(
+            withQuery(WORKTREE_STATUS_URL, [{ key: 'session', value: sessionId }]),
+            null,
+            function (result) {
+              abort = null
+              if (!aliveRef.current) return
+              if (result && result.ok === true) setState(result)
+            }
+          )
+        }
+        poll()
+        timerRef.current = setInterval(poll, 1500)
+        return function () {
+          aliveRef.current = false
+          if (timerRef.current) clearInterval(timerRef.current)
+          try {
+            if (abort) abort()
+          } catch (error2) {
+            /* ignore */
+          }
+        }
+      }, [sessionId])
+
+      if (!state || (!state.creating && !state.failed)) return null
+      var phase = state.phase === 'prepare'
+        ? t('worktreePhasePrepare')
+        : state.phase === 'checkout'
+          ? t('worktreePhaseCheckout')
+          : state.phase === 'enter' ? t('worktreePhaseEnter') : ''
+
+      function retry() {
+        if (busy) return
+        setBusy(true)
+        requestJson(
+          withQuery(WORKTREE_CREATE_URL, [{ key: 'session', value: sessionId }]),
+          { method: 'POST', body: '{}' },
+          function (result) {
+            if (!aliveRef.current) return
+            setBusy(false)
+            if (!result || result.ok !== true) {
+              setState({
+                ok: true,
+                creating: false,
+                failed: true,
+                error: result && result.reason ? result.reason : 'git-error'
+              })
+              return
+            }
+            setState({ ok: true, creating: false, failed: false })
+          }
+        )
+      }
+
+      function cancel() {
+        if (busy) return
+        setBusy(true)
+        requestJson(
+          withQuery(WORKTREE_CANCEL_URL, [{ key: 'session', value: sessionId }]),
+          { method: 'POST', body: '{}' },
+          function () {
+            if (!aliveRef.current) return
+            setBusy(false)
+            setState(null)
+          }
+        )
+      }
+
+      try {
+        if (state.creating) {
+          return h(
+            'div',
+            { className: 'gitbar-wtp', role: 'status' },
+            h('span', { className: 'gitbar-wtp-dot', 'aria-hidden': 'true' }),
+            h('span', { className: 'gitbar-wtp-text' }, t('worktreeProgressTitle') + (phase ? ' · ' + phase : ''))
+          )
+        }
+        return h(
+          'div',
+          { className: 'gitbar-wtp gitbar-wtp-failed', role: 'alert' },
+          h(
+            'span',
+            { className: 'gitbar-wtp-text', title: toText(state.error) },
+            toText(t('worktreeProgressFailed')).replace(
+              '{detail}',
+              worktreeReasonText(t, state.error, state.error)
+            )
+          ),
+          h('button', { type: 'button', className: 'gitbar-btn', disabled: busy, onClick: retry }, t('worktreeRetry')),
+          h('button', { type: 'button', className: 'gitbar-btn', disabled: busy, onClick: cancel }, t('cancel'))
+        )
+      } catch (error2) {
+        return null
+      }
+    }
+
     /**
      * New Session row: the official-style worktree checkbox, left of the clone
      * entry. Checking it asks the Host to create a worktree from the current
@@ -15473,6 +15621,7 @@ window.__ModuleLoader__.load({
       if (safe === 'already-main') return t('worktreeAlreadyMain')
       if (safe === 'already-current') return t('worktreeAlreadyCurrent')
       if (safe === 'path-missing') return t('worktreeMissing')
+      if (safe === 'branch-missing') return t('worktreeBranchMissing')
       if (safe === 'session-busy') return t('worktreeSessionBusy')
       var line = githubDetailText(detail)
       return line ? toText(t('worktreeFailed')).replace('{detail}', line) : t('error')
@@ -15528,6 +15677,9 @@ window.__ModuleLoader__.load({
       var fromHook = useState('HEAD')
       var from = fromHook[0]
       var setFrom = fromHook[1]
+      var branchOptionsHook = useState([])
+      var branchOptions = branchOptionsHook[0]
+      var setBranchOptions = branchOptionsHook[1]
       var aliveRef = useRef(true)
       var abortRef = useRef(null)
 
@@ -15571,6 +15723,26 @@ window.__ModuleLoader__.load({
           abortRef.current = null
         }
       }, [sessionId, props.token])
+
+      // The base-branch picker mirrors the official menu: recent local branches,
+      // with the current one marked.
+      useEffect(function () {
+        if (!createOpen) return undefined
+        var abort = requestJson(
+          withQuery(BRANCHES_URL, [{ key: 'session', value: sessionId }]),
+          null,
+          function (result) {
+            if (result && result.ok === true && Array.isArray(result.branches)) setBranchOptions(result.branches)
+          }
+        )
+        return function () {
+          try {
+            abort()
+          } catch (error2) {
+            /* ignore */
+          }
+        }
+      }, [createOpen, sessionId])
 
       function post(url, payload, key, onDone) {
         setPending(key)
@@ -15676,6 +15848,12 @@ window.__ModuleLoader__.load({
         })
       }
 
+      function restoreWorktree(path) {
+        post(WORKTREE_RESTORE_URL, { path: toText(path) }, 'restore', function (result) {
+          setNotice(toText(t('worktreeRestored')).replace('{path}', toText(result && result.path)))
+        })
+      }
+
       var official = Boolean(data && data.official === true)
       var rows = data && Array.isArray(data.worktrees) ? data.worktrees : []
       var prunable = rows.filter(function (row) {
@@ -15683,6 +15861,10 @@ window.__ModuleLoader__.load({
       }).length
       var folder = worktreeFolderOf(branch)
       var targetPreview = data && data.worktreeDir ? worktreeJoin(data.worktreeDir, folder || '<name>') : ''
+      var fromOptions = [{ name: 'HEAD', current: false }].concat(branchOptions)
+      if (from !== '' && !fromOptions.some(function (option) { return option.name === from })) {
+        fromOptions.unshift({ name: from, current: false })
+      }
 
       try {
         var toolbar = h(
@@ -15712,6 +15894,7 @@ window.__ModuleLoader__.load({
                 className: 'gitbar-btn gitbar-github-primary',
                 disabled: pending !== '',
                 onClick: function () {
+                  setFrom(toText(data && data.currentBranch) || 'HEAD')
                   setCreateOpen(function (value) {
                     return !value
                   })
@@ -15758,19 +15941,27 @@ window.__ModuleLoader__.load({
                 'div',
                 { className: 'gitbar-wt-field' },
                 h('span', { className: 'gitbar-gp-label' }, t('worktreeFrom')),
-                h('input', {
-                  type: 'text',
-                  className: 'gitbar-github-input',
-                  value: from,
-                  placeholder: 'HEAD',
-                  'aria-label': t('worktreeFrom'),
-                  autoComplete: 'off',
-                  spellCheck: false,
-                  disabled: pending === 'create',
-                  onChange: function (event) {
-                    setFrom(event && event.target ? event.target.value : '')
-                  }
-                })
+                h(
+                  'select',
+                  {
+                    className: 'gitbar-github-input',
+                    value: from,
+                    'aria-label': t('worktreeFrom'),
+                    disabled: pending === 'create',
+                    onChange: function (event) {
+                      setFrom(event && event.target ? event.target.value : '')
+                    }
+                  },
+                  fromOptions.map(function (option) {
+                    return h(
+                      'option',
+                      { value: option.name, key: option.name },
+                      option.name === 'HEAD'
+                        ? t('worktreeFromHead')
+                        : option.name + (option.current ? ' · ' + t('worktreeCurrent') : '')
+                    )
+                  })
+                )
               ),
               h('div', { className: 'gitbar-gp-hint' }, t('worktreeFromHint')),
               h(
@@ -15834,7 +16025,7 @@ window.__ModuleLoader__.load({
                 t('worktreeOpenWorkspace')
               ),
             ]
-            if (row.current !== true) {
+            if (row.current !== true && row.exists !== false) {
               actions.push(
                 h(
                   'button',
@@ -15866,6 +16057,25 @@ window.__ModuleLoader__.load({
                     onClick: continueInProject
                   },
                   t('worktreeContinue')
+                )
+              )
+            }
+            if (row.exists === false) {
+              actions.push(
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-btn',
+                    key: 'restore',
+                    disabled: pending !== '',
+                    onClick: function (bound) {
+                      return function () {
+                        restoreWorktree(bound)
+                      }
+                    }(row.path)
+                  },
+                  t('worktreeRestore')
                 )
               )
             }
@@ -17634,6 +17844,33 @@ window.__ModuleLoader__.load({
           })
         } catch (error) {
           /* the hero worktree entry is optional */
+        }
+
+        // Composer dock: first-message worktree progress, retry and cancel.
+        try {
+          var DOCK_SLOT = 'conversation.input.dock'
+          ctx.slots.inject(DOCK_SLOT, function () {
+            return ctx.slots.register(
+              { name: DOCK_SLOT, id: ENTRY_ID + ':worktree-progress', order: 6 },
+              function (slotProps) {
+                var dockProps = {}
+                try {
+                  if (slotProps && typeof slotProps === 'object') {
+                    for (var dockKey in slotProps) {
+                      if (Object.prototype.hasOwnProperty.call(slotProps, dockKey)) dockProps[dockKey] = slotProps[dockKey]
+                    }
+                  }
+                } catch (error) {
+                  dockProps = {}
+                }
+                dockProps.t = translate
+                dockProps.sessionId = sessionIdOf(dockProps) || lastCapsuleSessionId
+                return h(WorktreeProgressBar, dockProps)
+              }
+            )
+          })
+        } catch (error) {
+          /* the dock progress is optional */
         }
 
         // Session header: a dedicated GitHub avatar entry (list slot, order 60).

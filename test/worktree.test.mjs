@@ -16,12 +16,17 @@ import { Readable } from 'node:stream'
 import { apply, parseWorktrees, worktreeServiceAvailable } from '../index.js'
 import {
   cancelSessionWorktree,
+  cleanupArchivedWorktree,
   continueSessionWorktree,
+  createSessionWorktreeNow,
   enterSessionWorktree,
   installWorktreeHooks,
   requestSessionWorktree,
   sessionWorktreeState,
 } from '../index.js'
+
+const dataDir = mkdtempSync(join(tmpdir(), 'dshgit-wt-data-'))
+process.env.DSH_GIT_BAR_DATA_DIR = dataDir
 
 const results = []
 const check = (name, ok, detail) => results.push({ name, ok: Boolean(ok), detail: detail === undefined ? '' : String(detail) })
@@ -318,8 +323,40 @@ const repoBase = (dir) => dir.replace(/\\/g, '/')
   const failingId = 'session-test-fail-0004'
   requestSessionWorktree(failingId, 'main')
   failingHandlers.get('agent/inbox/inserted')[0]({ agent: agentOf(failingId) })
-  check('request: failure forgets the request', await waitFor(() => sessionWorktreeState(failingId).pending === false), JSON.stringify(sessionWorktreeState(failingId)))
+  check('request: failure is kept for the dock', await waitFor(() => sessionWorktreeState(failingId).failed === true), JSON.stringify(sessionWorktreeState(failingId)))
+  check(
+    'request: failure records its reason and stops pending',
+    sessionWorktreeState(failingId).pending === false && sessionWorktreeState(failingId).error !== '',
+    JSON.stringify(sessionWorktreeState(failingId)),
+  )
+  cancelSessionWorktree(failingId)
+  check('request: cancel clears a failed request', sessionWorktreeState(failingId).failed === false, JSON.stringify(sessionWorktreeState(failingId)))
   rmSync(outside, { recursive: true, force: true })
+
+  // Archive cleanup removes the checkout recorded for that Session.
+  const createdPath = setCalls[0]
+  const cleaned = await cleanupArchivedWorktree(firstId)
+  check('archive: recorded worktree removed', cleaned.cleaned === true && !existsSync(createdPath), JSON.stringify(cleaned))
+  const afterCleanup = await ask(dir, `/dsh-git-bar/worktrees${Q}`)
+  check(
+    'archive: git no longer lists the removed checkout',
+    !afterCleanup.worktrees.some((row) => row.path.toLowerCase() === createdPath.toLowerCase()),
+    JSON.stringify(afterCleanup.worktrees),
+  )
+
+  // A dirty worktree survives archive cleanup.
+  const dirtyId = 'session-test-dirty-0005'
+  requestSessionWorktree(dirtyId, 'main')
+  inbox({ agent: agentOf(dirtyId) })
+  await waitFor(() => sessionWorktreeState(dirtyId).pending === false)
+  const dirtyPath = setCalls[setCalls.length - 1]
+  writeFileSync(join(dirtyPath, 'dirty.txt'), 'x')
+  const kept = await cleanupArchivedWorktree(dirtyId)
+  check('archive: dirty worktree retained', kept.cleaned === false && kept.reason === 'dirty' && existsSync(dirtyPath), JSON.stringify(kept))
+  rmSync(join(dirtyPath, 'dirty.txt'))
+  const cleanedDirty = await cleanupArchivedWorktree(dirtyId)
+  check('archive: cleaned once the dirty file is gone', cleanedDirty.cleaned === true && !existsSync(dirtyPath), JSON.stringify(cleanedDirty))
+
   rmSync(base, { recursive: true, force: true })
 }
 
@@ -393,7 +430,74 @@ const repoBase = (dir) => dir.replace(/\\/g, '/')
   rmSync(base, { recursive: true, force: true })
 }
 
+// ── progress phases, retry and restore ───────────────────────────────────
+{
+  const { base, dir } = makeRepo()
+
+  const phaseId = 'session-phase-0006'
+  requestSessionWorktree(phaseId, 'main')
+  const slowCtx = {
+    get(name) {
+      if (name === 'workingDirectory') {
+        return {
+          get: () => dir,
+          set: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 80))
+          },
+        }
+      }
+      if (name === 'agents') {
+        return { get: () => ({ session: { id: phaseId }, runMaintenance: async (fn) => await fn(new AbortController().signal) }) }
+      }
+      return undefined
+    },
+  }
+  const running = createSessionWorktreeNow(slowCtx, phaseId)
+  const phaseDeadline = Date.now() + 5000
+  while (Date.now() < phaseDeadline && sessionWorktreeState(phaseId).phase !== 'enter') {
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  const mid = sessionWorktreeState(phaseId)
+  check('phase: reports entering while switching directories', mid.creating === true && mid.phase === 'enter', JSON.stringify(mid))
+  const finished = await running
+  check('phase: finishes and clears the request', finished.ok === true && sessionWorktreeState(phaseId).pending === false, JSON.stringify(finished))
+
+  // A failed attempt stays visible for the dock's retry button.
+  const failId = 'session-phase-fail-0007'
+  const outside = mkdtempSync(join(tmpdir(), 'dshgit-wt-phase-out-'))
+  requestSessionWorktree(failId, 'main')
+  const failCtx = {
+    get(name) {
+      if (name === 'workingDirectory') return { get: () => outside, set: async () => {} }
+      if (name === 'agents') {
+        return { get: () => ({ session: { id: failId }, runMaintenance: async (fn) => await fn(new AbortController().signal) }) }
+      }
+      return undefined
+    },
+  }
+  const failed = await createSessionWorktreeNow(failCtx, failId)
+  const failedState = sessionWorktreeState(failId)
+  check(
+    'retry: failure is visible and not pending',
+    failed.ok === false && failedState.failed === true && failedState.pending === false,
+    JSON.stringify({ failed, failedState }),
+  )
+  cancelSessionWorktree(failId)
+  rmSync(outside, { recursive: true, force: true })
+
+  // Restore re-creates a deleted checkout from its registered branch.
+  const added = await ask(dir, `/dsh-git-bar/worktree/add${Q}`, 'POST', { branch: 'rest/x' })
+  rmSync(added.path, { recursive: true, force: true })
+  const restored = await ask(dir, `/dsh-git-bar/worktree/restore${Q}`, 'POST', { path: added.path })
+  check('restore: missing checkout recreated', restored.ok === true && existsSync(join(restored.path, '.git')), JSON.stringify(restored))
+  const restoredHead = sh(restored.path, ['rev-parse', '--abbrev-ref', 'HEAD']).trim()
+  check('restore: checkout is on the original branch', restoredHead === 'rest/x', restoredHead)
+
+  rmSync(base, { recursive: true, force: true })
+}
+
 console.log(JSON.stringify(results, null, 2))
+rmSync(dataDir, { recursive: true, force: true })
 const failed = results.filter((entry) => !entry.ok)
 console.log(failed.length === 0 ? 'ALL CHECKS PASSED' : `FAILED: ${failed.map((entry) => entry.name).join(', ')}`)
 process.exitCode = failed.length === 0 ? 0 : 1

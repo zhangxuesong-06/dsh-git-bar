@@ -670,7 +670,7 @@ async function addWorktree(cwd, payload = {}) {
 
   const added = await git(root, ['worktree', 'add', '-b', branch, target, baseCommit], 120_000)
   if (added.failed) return { ok: false, reason: 'git-error', detail: clipText(added.err || added.out) }
-  return { ok: true, path: target, branch, baseCommit, shortBase: baseCommit.slice(0, 7) }
+  return { ok: true, path: target, branch, baseCommit, shortBase: baseCommit.slice(0, 7), root }
 }
 
 /** Remove one registered worktree; refuses the main checkout, locked and dirty ones. */
@@ -702,6 +702,8 @@ async function removeWorktree(cwd, payload = {}) {
       detail,
     }
   }
+  // A manually removed checkout no longer needs archive cleanup.
+  await forgetWorktreeByPath(registered).catch(() => {})
   return { ok: true, path: registered }
 }
 
@@ -717,6 +719,55 @@ async function pruneWorktrees(cwd) {
     .map((line) => line.trim())
     .filter((line) => line !== '')
   return { ok: true, pruned }
+}
+
+/** Re-create the checkout of a registered worktree whose directory is gone. */
+async function restoreWorktree(cwd, payload = {}) {
+  const top = await repositoryRoot(cwd)
+  if (top === null) return { ok: false, reason: 'not-a-repository' }
+  const root = (await primaryWorktreePath(top)) || top
+  const requested = String(payload.path ?? '').trim()
+  if (requested === '') return { ok: false, reason: 'missing-path' }
+  const target = resolvePath(requested)
+  const listing = await git(root, ['worktree', 'list', '--porcelain'])
+  if (listing.failed) return { ok: false, reason: 'git-error', detail: clipText(listing.err || listing.out) }
+  const entry = parseWorktrees(listing.out).find(
+    (row) => comparablePath(resolvePath(row.path)).toLowerCase() === comparablePath(target).toLowerCase(),
+  )
+  if (!entry) return { ok: false, reason: 'not-listed', detail: target }
+  const registered = resolvePath(entry.path)
+  if (comparablePath(registered).toLowerCase() === comparablePath(root).toLowerCase()) {
+    return { ok: false, reason: 'main-worktree', detail: registered }
+  }
+  if (entry.locked) return { ok: false, reason: 'locked', detail: entry.lockReason }
+  if ((await stat(registered).catch(() => null)) !== null) return { ok: false, reason: 'path-exists', detail: registered }
+  const branch = String(entry.branch ?? '').trim()
+  const head = String(entry.head ?? '').trim()
+  if (branch === '' && head === '') return { ok: false, reason: 'no-commit', detail: registered }
+  // A missing directory leaves a stale registration that refuses `worktree add`;
+  // prune only forgets missing checkouts, then recreate this one.
+  await git(root, ['worktree', 'prune', '-v'])
+  try {
+    await mkdir(dirname(registered), { recursive: true })
+  } catch (error) {
+    return { ok: false, reason: 'mkdir-failed', detail: clipText(error && error.message ? error.message : error) }
+  }
+  const added = await git(
+    root,
+    branch === '' ? ['worktree', 'add', '--detach', registered, head] : ['worktree', 'add', registered, branch],
+    120_000,
+  )
+  if (added.failed) {
+    const detail = clipText(added.err || added.out)
+    return {
+      ok: false,
+      reason: /invalid reference|not a valid object name|unknown revision/i.test(detail)
+        ? 'branch-missing'
+        : /already exists/i.test(detail) ? 'path-exists' : 'git-error',
+      detail,
+    }
+  }
+  return { ok: true, path: registered, branch, detached: branch === '' }
 }
 
 // ── worktree on the first message ────────────────────────────────────────
@@ -744,7 +795,16 @@ export function requestSessionWorktree(sessionId, from) {
   if (id === '') return { ok: false, reason: 'missing-session' }
   const base = String(from ?? '').trim()
   if (base.startsWith('-')) return { ok: false, reason: 'unknown-from', detail: base }
-  worktreeRequests.set(id, { from: base === '' ? null : base, creating: false, created: null, error: '' })
+  worktreeRequests.set(id, {
+    from: base === '' ? null : base,
+    pending: true,
+    creating: false,
+    failed: false,
+    phase: '',
+    branch: '',
+    created: null,
+    error: '',
+  })
   return { ok: true, from: base === '' ? null : base }
 }
 
@@ -754,11 +814,136 @@ export function cancelSessionWorktree(sessionId) {
   return { ok: true }
 }
 
-/** Read the request of a Session for the New Session row. */
+/** Read the request of a Session for the New Session row and the progress bar. */
 export function sessionWorktreeState(sessionId) {
   const request = worktreeRequests.get(String(sessionId ?? '').trim())
-  if (!request) return { ok: true, pending: false, creating: false, created: null, error: '' }
-  return { ok: true, pending: true, creating: request.creating, created: request.created, error: request.error }
+  if (!request) {
+    return {
+      ok: true,
+      pending: false,
+      creating: false,
+      failed: false,
+      phase: '',
+      branch: '',
+      from: null,
+      created: null,
+      error: '',
+    }
+  }
+  return {
+    ok: true,
+    pending: request.pending === true,
+    creating: request.creating === true,
+    failed: request.failed === true,
+    phase: request.phase,
+    branch: request.branch,
+    from: request.from,
+    created: request.created,
+    error: request.error,
+  }
+}
+
+// ── created-worktree registry (archive cleanup) ──────────────────────────
+// Only the worktrees this plugin created for a Session are recorded; removing
+// an archived Session then removes exactly those, never a checkout the user
+// made by hand.
+
+function worktreeRegistryPath() {
+  return join(githubDataDir(), 'worktrees.json')
+}
+
+async function readWorktreeRegistry() {
+  try {
+    const parsed = JSON.parse(await readFile(worktreeRegistryPath(), 'utf8'))
+    if (parsed && typeof parsed === 'object' && parsed.sessions && typeof parsed.sessions === 'object') return parsed
+  } catch {
+    /* first run or an unreadable file */
+  }
+  return { sessions: {} }
+}
+
+async function writeWorktreeRegistry(registry) {
+  try {
+    await mkdir(githubDataDir(), { recursive: true })
+    await writeFile(worktreeRegistryPath(), `${JSON.stringify(registry, null, 2)}\n`, 'utf8')
+  } catch {
+    /* best effort: a failed record only loses archive cleanup */
+  }
+}
+
+async function recordCreatedWorktree(sessionId, created) {
+  if (!created || typeof created.path !== 'string') return
+  const registry = await readWorktreeRegistry()
+  registry.sessions[sessionId] = {
+    path: created.path,
+    branch: created.branch,
+    from: created.from ?? null,
+    root: created.root ?? '',
+    createdAt: new Date().toISOString(),
+  }
+  await writeWorktreeRegistry(registry)
+}
+
+async function forgetWorktreeRecord(sessionId) {
+  const registry = await readWorktreeRegistry()
+  if (!(sessionId in registry.sessions)) return
+  delete registry.sessions[sessionId]
+  await writeWorktreeRegistry(registry)
+}
+
+async function forgetWorktreeByPath(path) {
+  const wanted = comparablePath(resolvePath(path)).toLowerCase()
+  const registry = await readWorktreeRegistry()
+  let changed = false
+  for (const [sessionId, record] of Object.entries(registry.sessions)) {
+    if (record && typeof record.path === 'string' && comparablePath(resolvePath(record.path)).toLowerCase() === wanted) {
+      delete registry.sessions[sessionId]
+      changed = true
+    }
+  }
+  if (changed) await writeWorktreeRegistry(registry)
+}
+
+/**
+ * Remove the worktree a Session created when that Session is archived. Dirty,
+ * locked and already-missing checkouts are left alone; the record survives a
+ * failure so a later run can still clean up.
+ */
+export async function cleanupArchivedWorktree(sessionId) {
+  const id = String(sessionId ?? '').trim()
+  if (id === '') return { cleaned: false, reason: 'missing-session' }
+  const registry = await readWorktreeRegistry()
+  const record = registry.sessions[id]
+  if (!record || typeof record.path !== 'string') return { cleaned: false, reason: 'not-recorded' }
+  const root = typeof record.root === 'string' && record.root !== ''
+    ? record.root
+    : (await primaryWorktreePath(record.path)) || ''
+  if (root === '') {
+    delete registry.sessions[id]
+    await writeWorktreeRegistry(registry)
+    return { cleaned: false, reason: 'not-listed' }
+  }
+  const listing = await git(root, ['worktree', 'list', '--porcelain'])
+  if (listing.failed) return { cleaned: false, reason: 'git-error' }
+  const entry = parseWorktrees(listing.out).find(
+    (row) => comparablePath(resolvePath(row.path)).toLowerCase() === comparablePath(resolvePath(record.path)).toLowerCase(),
+  )
+  if (!entry) {
+    delete registry.sessions[id]
+    await writeWorktreeRegistry(registry)
+    return { cleaned: false, reason: 'not-listed' }
+  }
+  if (entry.locked) return { cleaned: false, reason: 'locked' }
+  const removed = await git(root, ['worktree', 'remove', resolvePath(entry.path)], 120_000)
+  if (removed.failed) {
+    return {
+      cleaned: false,
+      reason: /modified or untracked|contains modified|is not empty/i.test(removed.err || removed.out) ? 'dirty' : 'git-error',
+    }
+  }
+  delete registry.sessions[id]
+  await writeWorktreeRegistry(registry)
+  return { cleaned: true, path: entry.path }
 }
 
 /** Read the Session id of an Agent. */
@@ -772,8 +957,9 @@ function agentSessionId(agent) {
 }
 
 /**
- * Create the requested worktree and enter it. A failure forgets the request so
- * the message goes on in the original checkout instead of retrying forever.
+ * Create the requested worktree and enter it. The request records its phase
+ * while it runs and keeps a failed attempt so the progress bar can offer a
+ * retry; the message itself goes on in the original checkout.
  */
 async function createSessionWorktree(ctx, agent, request, signal) {
   const workingDirectory = ctx.get('workingDirectory')
@@ -783,34 +969,75 @@ async function createSessionWorktree(ctx, agent, request, signal) {
   const session = agent && agent.session ? agent.session : null
   const cwd = session ? workingDirectory.get(session) : ''
   if (typeof cwd !== 'string' || cwd.trim() === '') throw new Error('the Session working directory is unknown')
-  let created = null
-  let failure = 'git-error'
-  for (let attempt = 0; attempt < 3 && created === null; attempt += 1) {
-    const branch = generatedWorktreeBranch(session.id)
-    const result = await addWorktree(cwd, request.from === null ? { branch } : { branch, from: request.from })
-    if (result.ok === true) {
-      created = result
-      break
-    }
-    failure = result.reason || 'git-error'
-    // A name collision is worth another name; anything else is final.
-    if (result.reason !== 'branch-exists' && result.reason !== 'path-exists') break
-  }
-  if (created === null) {
-    request.error = failure
-    worktreeRequests.delete(session.id)
-    return
-  }
-  try {
-    await workingDirectory.set(agent, created.path, signal)
-  } catch (error) {
-    request.error = clipText(error && error.message ? error.message : error)
-    worktreeRequests.delete(session.id)
-    return
-  }
-  request.created = created
+  request.creating = true
+  request.failed = false
   request.error = ''
-  worktreeRequests.delete(session.id)
+  request.phase = 'prepare'
+  try {
+    let created = null
+    let failure = 'git-error'
+    for (let attempt = 0; attempt < 3 && created === null; attempt += 1) {
+      const branch = generatedWorktreeBranch(session.id)
+      request.branch = branch
+      request.phase = 'checkout'
+      const result = await addWorktree(cwd, request.from === null ? { branch } : { branch, from: request.from })
+      if (result.ok === true) {
+        created = result
+        break
+      }
+      failure = result.reason || 'git-error'
+      // A name collision is worth another name; anything else is final.
+      if (result.reason !== 'branch-exists' && result.reason !== 'path-exists') break
+    }
+    if (created === null) {
+      request.failed = true
+      request.pending = false
+      request.error = failure
+      request.phase = ''
+      return
+    }
+    request.phase = 'enter'
+    await workingDirectory.set(agent, created.path, signal)
+    request.created = created
+    request.pending = false
+    request.phase = 'done'
+    await recordCreatedWorktree(session.id, { ...created, from: request.from }).catch(() => {})
+    worktreeRequests.delete(session.id)
+  } catch (error) {
+    if (signal && signal.aborted) {
+      worktreeRequests.delete(session.id)
+      return
+    }
+    request.failed = true
+    request.pending = false
+    request.error = clipText(error && error.message ? error.message : error)
+    request.phase = ''
+  } finally {
+    request.creating = false
+  }
+}
+
+/**
+ * Create the pending worktree now, for the progress bar's retry button. The
+ * Session must be idle; a running turn reports `session-busy`.
+ */
+export async function createSessionWorktreeNow(ctx, sessionId) {
+  const id = String(sessionId ?? '').trim()
+  const request = worktreeRequests.get(id)
+  if (!request) return { ok: false, reason: 'no-request' }
+  if (request.creating) return { ok: false, reason: 'session-busy' }
+  const agents = ctx.get('agents')
+  const agent = agents && typeof agents.get === 'function' ? agents.get(id) : undefined
+  if (!agent || typeof agent.runMaintenance !== 'function') return { ok: false, reason: 'session-busy' }
+  try {
+    await agent.runMaintenance(async (signal) => {
+      await createSessionWorktree(ctx, agent, request, signal)
+    })
+  } catch {
+    return { ok: false, reason: 'session-busy' }
+  }
+  if (request.failed) return { ok: false, reason: request.error || 'git-error', detail: request.error }
+  return { ok: true, path: request.created && request.created.path, branch: request.created && request.created.branch }
 }
 
 /**
@@ -822,9 +1049,8 @@ function holdSessionWorktree(ctx, agent) {
   const id = agentSessionId(agent)
   if (id === '') return
   const request = worktreeRequests.get(id)
-  if (!request || request.creating || request.created) return
+  if (!request || request.creating || request.created || request.pending !== true || request.failed === true) return
   if (typeof agent.runMaintenance !== 'function') return
-  request.creating = true
   let task
   try {
     task = agent.runMaintenance(async (signal) => {
@@ -847,15 +1073,13 @@ function holdSessionWorktree(ctx, agent) {
 async function ensureSessionWorktree(ctx, agent, signal) {
   const id = agentSessionId(agent)
   const request = worktreeRequests.get(id)
-  if (!request || request.creating || request.created) return
-  request.creating = true
+  if (!request || request.creating || request.created || request.pending !== true || request.failed === true) return
   try {
     await createSessionWorktree(ctx, agent, request, signal)
   } catch (error) {
+    request.failed = true
+    request.pending = false
     request.error = clipText(error && error.message ? error.message : error)
-    worktreeRequests.delete(id)
-  } finally {
-    request.creating = false
   }
 }
 
@@ -963,6 +1187,17 @@ export function installWorktreeHooks(ctx) {
       // Never block a step because a worktree request could not be prepared.
     }
     return typeof next === 'function' ? next() : undefined
+  })
+  // Archiving a Session that got an automatic worktree removes that checkout,
+  // but only when it is clean and unlocked; the fallback notice is preserved.
+  ctx.on('workspace/archive-notice', async (sessionId, next) => {
+    const fallback = typeof next === 'function' ? await next() : undefined
+    try {
+      await cleanupArchivedWorktree(sessionId)
+    } catch {
+      /* cleanup is best effort */
+    }
+    return fallback
   })
 }
 
@@ -5342,6 +5577,37 @@ async function handle(ctx, req, res) {
         payload = {}
       }
       send(200, await enterSessionWorktree(ctx, url.searchParams.get('session') || '', payload.path))
+      return
+    }
+
+    if (action === 'worktree/create') {
+      if (req.method !== 'POST') {
+        send(405, { ok: false, reason: 'method-not-allowed' })
+        return
+      }
+      send(200, await createSessionWorktreeNow(ctx, url.searchParams.get('session') || ''))
+      return
+    }
+
+    if (action === 'worktree/restore') {
+      if (req.method !== 'POST') {
+        send(405, { ok: false, reason: 'method-not-allowed' })
+        return
+      }
+      let payload = {}
+      try {
+        const raw = await readBody(req)
+        const parsed = raw.trim() === '' ? {} : JSON.parse(raw)
+        payload = parsed && typeof parsed === 'object' ? parsed : {}
+      } catch {
+        payload = {}
+      }
+      const workspace = resolveWorkspace(ctx, url)
+      if (workspace.pending) {
+        send(200, { ok: false, reason: 'session-pending', detail: 'the Session workspace is not resolved yet' })
+        return
+      }
+      send(200, await restoreWorktree(workspace.cwd, payload))
       return
     }
 

@@ -38,10 +38,10 @@
 
 | 方式 | 输入 |
 | --- | --- |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.7.5` |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.8.0` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.7.5.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.8.0.tgz` |
 
 对应的工具调用：
 
@@ -108,6 +108,9 @@ conversation.session.header          会话 ID → ctx.sessions.get(id)
 | `POST /dsh-git-bar/worktree/prune` | 清理目录已不存在的登记（`git worktree prune -v`），返回 `pruned` 行 |
 | `POST /dsh-git-bar/worktree/continue` | 把当前 Session 的工作目录从它所在的工作树切回仓库主检出（`workspace.set`，通过 Agent maintenance 执行）；工作树与分支保留，已在主检出返回 `already-main`，会话忙/未加载返回 `session-busy` |
 | `POST /dsh-git-bar/worktree/enter` | body `{path}`：把当前 Session 的工作目录切到一个已登记、目录存在的工作树；已是该检出返回 `already-current`，未登记 `not-listed`，目录不存在 `path-missing`，会话忙 `session-busy` |
+| `POST /dsh-git-bar/worktree/create` | 立即为当前 Session 创建并进入待处理的工作树（进度条的重试按钮）；会话忙返回 `session-busy`，失败返回原因并保留请求 |
+| `POST /dsh-git-bar/worktree/restore` | body `{path}`：为已登记但目录不存在的检出重新 `git worktree add`（按分支或游离 HEAD）；分支已删除 `branch-missing`，目录已存在 `path-exists` |
+| `GET /dsh-git-bar/worktree/status` | 返回 `{pending, creating, failed, phase, branch, from, created, error}`；进度条据此显示阶段与重试 |
 | `GET /dsh-git-bar/github/status` | 登录状态：`signedIn`、`account`（登录名/名字/ID/头像/主页/邮箱）、`tokenKind`（`pat` / `device`）、`scopes`、`mcp.configured`、`config`（`cloneRoot` / `deviceClientId` / `useGithubIdentity`）。**从不返回 token 本身** |
 | `POST /dsh-git-bar/github/login` | body `{token}`：用 `GET /user` 校验后以 **grant 记录**存进 DSH 凭据库（`dsh-git-bar/github-token`）；坏 token 返回 `bad-credentials`，网络失败返回 `network` |
 | `POST /dsh-git-bar/github/logout` | 删除 grant、清掉 Harness 家目录 `.env` 里的 token 变量 |
@@ -166,14 +169,19 @@ root 可在卡片里改），然后调用 DSH 的 `workspaces.create({path})` + 
 - **完整版（官方服务未挂载）**：显示「☐ 工作树」；勾选后旁边出现 `基于 <当前分支>`（游离 HEAD 时「基于当前 HEAD」），
   表示本会话的第一条消息会在新工作树里运行。发送第一条消息时 Host 在 Agent inbox 阶段创建 worktree（分支名
   `dsh-<会话前 8 位>-<4 位随机>`，默认 `.agents/worktrees/<分支>`，首次创建写 `.gitignore`），并把工作目录切到新检出，
-  所以这一轮的工具调用已经在新目录里；创建失败会留在原检出继续，不阻塞消息。取消勾选即撤回请求。
+  所以这一轮的工具调用已经在新目录里；输入框上方会显示「准备 → 创建检出 → 切换目录」的进度。创建失败时进度条保留原因并给出
+  「重试 / 取消」，重试会在会话空闲时立即重新创建；这一轮本身仍留在原检出继续，不阻塞消息。取消勾选即撤回请求。
 - **轻量版（官方服务已挂载）**：新会话行不显示单独的工作树按钮，工作树相关内容全部收进胶囊面板——列表 / 打开为工作区 /
   手动移除 / 清理失效登记，补官方没有的仓库级管理；新建仍用官方的「新建工作树」或 `create_worktree` 工具。
 
 胶囊头部的「工作树」按钮（任何会话都可用）同样打开这个管理面板：列出 `git worktree list` 里的所有检出（路径、分支、
 短哈希、主检出/锁定/失效登记），可打开为工作区、移除（仅非主检出、未锁定，脏工作树拒绝）、`git worktree prune`；
-会话可以在主检出与任意工作树之间来回切换：当前检出所在行显示「回到项目目录」，其他行显示「在此工作树继续」，切换即时
-生效（会话忙时不可用），成功后顶部提示会带上目标路径。
+目录已不存在的登记行可以「重建检出」（按登记的分支或游离 HEAD 重新检出）。会话可以在主检出与任意工作树之间来回切换：
+当前检出所在行显示「回到项目目录」，其他行显示「在此工作树继续」，切换即时生效（会话忙时不可用），成功后顶部提示会带上
+目标路径。新建工作树时「起点」是最近本地分支的下拉菜单，当前分支带标记，也可选「当前 HEAD」。
+
+自动创建的工作树会记录在 `DSH_PROFILE_DIR/data/dsh-git-bar/worktrees.json`（可用 `DSH_GIT_BAR_DATA_DIR` 覆盖）：
+会话归档时只清理该会话对应、干净且未锁定的检出；脏工作树、锁定项和手工创建的检出都不会被碰。
 
 ### GitHub MCP
 

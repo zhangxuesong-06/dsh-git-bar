@@ -81,6 +81,13 @@
 | `POST /dsh-git-bar/worktree/add` | `{branch, from?, path?}`：新分支 + 新检出；默认路径 `<仓库>/.agents/worktrees/<分支>`，首次创建写 `*` 的 `.gitignore`；分支过 `git check-ref-format --branch`，重名 `branch-exists`、占用 `path-exists`、坏起点 `unknown-from`、坏分支 `bad-branch` |
 | `POST /dsh-git-bar/worktree/remove` | `{path}`：只接受当前登记、非主检出、未锁定的工作树；`git worktree remove` 不加 `--force`，脏工作树返回 `dirty`；主检出 `main-worktree`、未登记 `not-listed`、锁定 `locked` |
 | `POST /dsh-git-bar/worktree/prune` | `git worktree prune -v`，返回 `{ok, pruned:[…]}` |
+| `POST /dsh-git-bar/worktree/request` | `{from?}`：登记「本 Session 第一条消息在新工作树里跑」；Host 在 `agent/inbox/inserted` 时创建并切换，失败保留请求供重试 |
+| `POST /dsh-git-bar/worktree/cancel` | 撤回该 Session 的勾选/失败请求 |
+| `GET /dsh-git-bar/worktree/status` | 返回 `{pending, creating, failed, phase, branch, from, created, error}`，进度条据此显示 |
+| `POST /dsh-git-bar/worktree/create` | 立即为当前 Session 创建并进入待处理的工作树（进度条的重试）；会话忙 `session-busy` |
+| `POST /dsh-git-bar/worktree/continue` | 把 Session 从工作树切回主检出；`already-main` / `session-busy` |
+| `POST /dsh-git-bar/worktree/enter` | `{path}`：把 Session 切到另一个已登记的工作树；`already-current` / `not-listed` / `path-missing` / `session-busy` |
+| `POST /dsh-git-bar/worktree/restore` | `{path}`：为目录已丢失的登记重新检出（分支或游离 HEAD）；`branch-missing` / `path-exists` |
 | `GET /dsh-git-bar/github/status` | 登录状态与配置：`signedIn`、`account{login,name,id,avatarUrl,htmlUrl,email}`、`tokenKind`（`pat`/`device`）、`scopes`、`mcp{configured,envName}`、`config{cloneRoot,deviceClientId,useGithubIdentity}`。**不返回 token** |
 | `POST /dsh-git-bar/github/login` | body `{token}`：`GET /user` 校验 → 以 `{kind:'grant', payload:{token,tokenKind,account,scopes,connectedAt}}` 写入 `ctx.credentials`（key `dsh-git-bar/github-token`），同时把 token 写进 Harness 家目录 `.env` 供 MCP 行使用；坏 token `bad-credentials` |
 | `POST /dsh-git-bar/github/logout` | 删除 grant + 清 `.env` 里的 `DSH_GIT_BAR_GITHUB_TOKEN` |
@@ -94,17 +101,23 @@
 
 ## 工作树面板
 
-胶囊头部新增的树形图标（以及新会话页工作区行里的「工作树」入口）打开同一个管理器，列出仓库全部 `git worktree`。
-Host 用 `ctx.get('worktrees')` 判断 DSH 官方 forge 套件的 worktree 服务是否挂载：
+胶囊头部的树形图标打开仓库级管理器，列出仓库全部 `git worktree`。Host 用 `ctx.get('worktrees')` 判断 DSH 官方 forge
+套件的 worktree 服务是否挂载：
 
-- **有**：轻量版——列表 / 「打开为工作区」/ 手动「移除」/「清理失效登记」，不渲染新建表单，避免与官方的新会话
-  「新建工作树」和 `create_worktree` 工具产生两套生命周期；
-- **无**：完整版——多一个新建表单（分支名、起点默认 `HEAD`、目标目录预览），默认建在 `.agents/worktrees/<分支>`，
-  首次创建写 `.gitignore`（`*`），建完直接 `workspaces.create` + `uiWorkspace.openWorkspace` 打开新工作区。
+- **无（完整版）**：新会话页工作区行显示「☐ 工作树」；勾选后显示「基于 <当前分支>」，第一条消息进入 inbox 时由 Host
+  创建并切换工作目录，输入框上方显示「准备 → 创建检出 → 切换目录」的进度；失败保留原因并给出「重试 / 取消」。
+  面板里另有新建表单（分支名、起点为最近本地分支的下拉、目标目录预览），默认 `.agents/worktrees/<分支>`，
+  首次创建写 `.gitignore`（`*`），建完直接打开为新工作区。
+- **有（轻量版）**：新会话行不显示单独入口，列表 / 打开为工作区 / 手动移除 / 清理失效登记全部收进胶囊面板，
+  新建交给官方的「新建工作树」和 `create_worktree`，避免两套生命周期。
+
+面板里的当前检出行可以「回到项目目录」，其他行可以「在此工作树继续」，主检出与任意工作树可双向切换；目录已丢失的
+登记行可以「重建检出」。自动创建的工作树登记在 `DSH_PROFILE_DIR/data/dsh-git-bar/worktrees.json`，会话归档时只清理
+该会话对应、干净且未锁定的检出（脏/锁定/手工创建的都不碰）。
 
 所有工作树操作都是用户触发的固定 argv git 子命令：新增用 `git worktree add -b`，删除用 `git worktree remove`（不加
-`--force`，脏工作树会被 Git 拒绝），清理用 `git worktree prune -v`；删除前会与当前 `git worktree list --porcelain`
-交叉核对，主检出与锁定项一律拒绝。
+`--force`，脏工作树会被 Git 拒绝），清理用 `git worktree prune -v`，重建用 `git worktree add`；删除前会与当前
+`git worktree list --porcelain` 交叉核对，主检出与锁定项一律拒绝。
 
 文件操作统一约束：只有 `POST`；`paths` 逐条过 `relativePath` 校验（拒绝绝对路径、盘符、`..`、`-` 开头），
 并与当前 `git status` 交叉核对（未跟踪的只能 `clean`、冲突的只能 `resolve`），所以误用不会毁掉工作区。
