@@ -346,9 +346,11 @@ const repoBase = (dir) => dir.replace(/\\/g, '/')
 
   // A dirty worktree survives archive cleanup.
   const dirtyId = 'session-test-dirty-0005'
+  const beforeDirty = setCalls.length
   requestSessionWorktree(dirtyId, 'main')
   inbox({ agent: agentOf(dirtyId) })
-  await waitFor(() => sessionWorktreeState(dirtyId).pending === false)
+  await waitFor(() => setCalls.length > beforeDirty && sessionWorktreeState(dirtyId).pending === false)
+  check('archive: dirty setup created a worktree', setCalls.length > beforeDirty && sessionWorktreeState(dirtyId).failed !== true, JSON.stringify(sessionWorktreeState(dirtyId)))
   const dirtyPath = setCalls[setCalls.length - 1]
   writeFileSync(join(dirtyPath, 'dirty.txt'), 'x')
   const kept = await cleanupArchivedWorktree(dirtyId)

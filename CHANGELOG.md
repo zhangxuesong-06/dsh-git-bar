@@ -3,6 +3,13 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.9.1] - 2026-12-12
+
+### 修复
+
+- 自动创建成功后**先写归档登记再清 `pending`**，避免调用方在登记落盘前看到 `pending=false`（v1.9.0 的
+  「archive: dirty worktree retained」测试因此在慢磁盘上抢跑，tag 未发布）。
+
 ## [1.9.0] - 2026-12-12
 
 ### 功能

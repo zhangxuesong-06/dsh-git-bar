@@ -999,9 +999,11 @@ async function createSessionWorktree(ctx, agent, request, signal) {
     request.phase = 'enter'
     await workingDirectory.set(agent, created.path, signal)
     request.created = created
-    request.pending = false
     request.phase = 'done'
+    // Record before clearing `pending`: a caller that waits for pending=false
+    // must find the archive record already on disk.
     await recordCreatedWorktree(session.id, { ...created, from: request.from }).catch(() => {})
+    request.pending = false
     worktreeRequests.delete(session.id)
   } catch (error) {
     if (signal && signal.aborted) {
