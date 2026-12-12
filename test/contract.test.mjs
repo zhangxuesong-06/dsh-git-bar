@@ -234,6 +234,28 @@ check(
   /WORKTREE_RESTORE_URL/.test(client) && /row\.exists === false/.test(client),
   'restore action missing',
 )
+const dailyRoutes = [
+  'branch/create', 'branch/delete', 'branch/rename',
+  'stashes', 'stash/push', 'stash/apply', 'stash/drop',
+  'tags', 'tag/create', 'cherry-pick', 'revert',
+]
+const missingDaily = dailyRoutes.filter((route) => !new RegExp(`action === '${route}'`).test(host))
+check('host: daily Git routes exist', missingDaily.length === 0, missingDaily.join(', '))
+check(
+  'client: stash view is registered',
+  /function StashView/.test(client) && /mode === 'stash'/.test(client) && /STASHES_URL/.test(client),
+  'stash view missing',
+)
+check(
+  'client: branch management UI exists',
+  /BRANCH_CREATE_URL/.test(client) && /branchCreateSwitch/.test(client) && /BRANCH_DELETE_URL/.test(client),
+  'branch management UI missing',
+)
+check(
+  'client: commit detail offers cherry-pick and revert',
+  /CHERRY_PICK_URL/.test(client) && /REVERT_URL/.test(client) && /replay\('cherry-pick'\)/.test(client) && /replay\('revert'\)/.test(client),
+  'commit replay actions missing',
+)
 check(
   'client: worktree rows switch between checkouts',
   /WORKTREE_CONTINUE_URL/.test(client)

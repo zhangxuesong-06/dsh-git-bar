@@ -1,0 +1,153 @@
+process.env.DSH_GIT_BAR_MCP = 'off'
+// Strip a half-populated GIT_CONFIG_* environment (the desktop process can export GIT_CONFIG_COUNT
+// without the matching keys, which breaks every git child).
+for (const key of Object.keys(process.env)) {
+  if (key === 'GIT_CONFIG_COUNT' || /^GIT_CONFIG_(KEY|VALUE)_\d+$/.test(key)) delete process.env[key]
+}
+
+// Offline checks for the daily Git routes: branch create/delete/rename,
+// stash save/list/apply/drop, tags, cherry-pick and revert, against a real
+// temporary repository.
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Readable } from 'node:stream'
+import { apply } from '../index.js'
+
+const results = []
+const check = (name, ok, detail) => results.push({ name, ok: Boolean(ok), detail: detail === undefined ? '' : String(detail) })
+
+function sh(cwd, args, allowFailure = false) {
+  try {
+    return execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } })
+  } catch (error) {
+    if (allowFailure) return `${error.stdout ?? ''}${error.stderr ?? ''}`
+    throw error
+  }
+}
+
+function makeRepo() {
+  const base = mkdtempSync(join(tmpdir(), 'dshgit-daily-'))
+  const dir = join(base, 'work')
+  execFileSync('git', ['init', '-b', 'main', dir], { encoding: 'utf8' })
+  sh(dir, ['config', 'user.name', 'T'])
+  sh(dir, ['config', 'user.email', 't@l'])
+  writeFileSync(join(dir, 'a.js'), 'one\n')
+  sh(dir, ['add', '-A'])
+  sh(dir, ['commit', '-m', 'base'])
+  return { base, dir }
+}
+
+async function ask(repoDir, path, method = 'GET', body = null) {
+  const routes = []
+  const ctx = {
+    get(name) {
+      if (name === 'webServer') return { register: (route) => (routes.push(route), () => {}) }
+      if (name === 'workingDirectory') return { defaultDirectory: repoDir, get: () => repoDir }
+      if (name === 'sessions') return { get: (id) => ({ id }) }
+      return undefined
+    },
+    effect: (fn) => fn(),
+    logger: { info: () => {} },
+  }
+  apply(ctx)
+  return new Promise((done) => {
+    const req = new Readable({ read() {} })
+    req.method = method
+    req.url = path
+    req.push(body === null ? '' : JSON.stringify(body))
+    req.push(null)
+    routes[0].handler(req, { writeHead() {}, end: (raw) => done(JSON.parse(raw)) })
+  })
+}
+
+const Q = '?session=s1'
+
+// ── branches ──────────────────────────────────────────────────────────────
+{
+  const { base, dir } = makeRepo()
+  const created = await ask(dir, `/dsh-git-bar/branch/create${Q}`, 'POST', { name: 'feat/a' })
+  check('branch: create', created.ok === true && created.name === 'feat/a', JSON.stringify(created))
+  check('branch: listed after create', sh(dir, ['branch', '--list', 'feat/a']).includes('feat/a'), 'missing')
+  const duplicate = await ask(dir, `/dsh-git-bar/branch/create${Q}`, 'POST', { name: 'feat/a' })
+  check('branch: duplicate refused', duplicate.ok === false && duplicate.reason === 'branch-exists', JSON.stringify(duplicate))
+  const bad = await ask(dir, `/dsh-git-bar/branch/create${Q}`, 'POST', { name: 'bad..name' })
+  check('branch: invalid name refused', bad.ok === false && bad.reason === 'bad-branch', JSON.stringify(bad))
+  const renamed = await ask(dir, `/dsh-git-bar/branch/rename${Q}`, 'POST', { from: 'feat/a', to: 'feat/b' })
+  check('branch: rename', renamed.ok === true && sh(dir, ['branch', '--list', 'feat/b']).includes('feat/b'), JSON.stringify(renamed))
+  const current = await ask(dir, `/dsh-git-bar/branch/delete${Q}`, 'POST', { name: 'main' })
+  check('branch: current branch refused', current.ok === false && current.reason === 'current-branch', JSON.stringify(current))
+
+  const topic = await ask(dir, `/dsh-git-bar/branch/create${Q}`, 'POST', { name: 'topic', switch: true })
+  check('branch: create and switch', topic.ok === true && sh(dir, ['branch', '--show-current']).trim() === 'topic', JSON.stringify(topic))
+  writeFileSync(join(dir, 'b.js'), 'two\n')
+  sh(dir, ['add', '-A'])
+  sh(dir, ['commit', '-m', 'topic work'])
+  sh(dir, ['switch', 'main'])
+  const unmerged = await ask(dir, `/dsh-git-bar/branch/delete${Q}`, 'POST', { name: 'topic' })
+  check('branch: unmerged refused', unmerged.ok === false && unmerged.reason === 'unmerged', JSON.stringify(unmerged))
+  const forced = await ask(dir, `/dsh-git-bar/branch/delete${Q}`, 'POST', { name: 'topic', force: true })
+  check('branch: force delete', forced.ok === true && sh(dir, ['branch', '--list', 'topic']).trim() === '', JSON.stringify(forced))
+  rmSync(base, { recursive: true, force: true })
+}
+
+// ── stash ─────────────────────────────────────────────────────────────────
+{
+  const { base, dir } = makeRepo()
+  writeFileSync(join(dir, 'a.js'), 'changed\n')
+  const pushed = await ask(dir, `/dsh-git-bar/stash/push${Q}`, 'POST', { message: 'wip' })
+  check('stash: save', pushed.ok === true && pushed.created === true, JSON.stringify(pushed))
+  const list = await ask(dir, `/dsh-git-bar/stashes${Q}`)
+  check('stash: listed', list.ok === true && list.stashes.length === 1 && list.stashes[0].ref === 'stash@{0}', JSON.stringify(list))
+  const applied = await ask(dir, `/dsh-git-bar/stash/apply${Q}`, 'POST', { ref: 'stash@{0}', pop: true })
+  check('stash: pop', applied.ok === true && sh(dir, ['status', '--porcelain']).includes('a.js'), JSON.stringify(applied))
+  sh(dir, ['checkout', '--', 'a.js'])
+  const empty = await ask(dir, `/dsh-git-bar/stash/push${Q}`, 'POST', {})
+  check('stash: nothing to save', empty.ok === true && empty.created === false, JSON.stringify(empty))
+  const badRef = await ask(dir, `/dsh-git-bar/stash/drop${Q}`, 'POST', { ref: 'HEAD' })
+  check('stash: invalid ref refused', badRef.ok === false && badRef.reason === 'bad-ref', JSON.stringify(badRef))
+  rmSync(base, { recursive: true, force: true })
+}
+
+// ── tags ──────────────────────────────────────────────────────────────────
+{
+  const { base, dir } = makeRepo()
+  const created = await ask(dir, `/dsh-git-bar/tag/create${Q}`, 'POST', { name: 'v9.9.9', message: 'release' })
+  check('tag: create annotated', created.ok === true && created.annotated === true, JSON.stringify(created))
+  const duplicate = await ask(dir, `/dsh-git-bar/tag/create${Q}`, 'POST', { name: 'v9.9.9' })
+  check('tag: duplicate refused', duplicate.ok === false && duplicate.reason === 'tag-exists', JSON.stringify(duplicate))
+  const bad = await ask(dir, `/dsh-git-bar/tag/create${Q}`, 'POST', { name: 'bad..tag' })
+  check('tag: invalid name refused', bad.ok === false && bad.reason === 'bad-tag', JSON.stringify(bad))
+  const list = await ask(dir, `/dsh-git-bar/tags${Q}`)
+  check('tag: listed', list.ok === true && list.tags.some((tag) => tag.name === 'v9.9.9'), JSON.stringify(list))
+  rmSync(base, { recursive: true, force: true })
+}
+
+// ── cherry-pick and revert ────────────────────────────────────────────────
+{
+  const { base, dir } = makeRepo()
+  writeFileSync(join(dir, 'c.js'), 'three\n')
+  sh(dir, ['add', '-A'])
+  sh(dir, ['commit', '-m', 'third'])
+  const third = sh(dir, ['rev-parse', 'HEAD']).trim()
+  const reverted = await ask(dir, `/dsh-git-bar/revert${Q}`, 'POST', { hash: third })
+  check('revert: creates a revert commit', reverted.ok === true && sh(dir, ['log', '-1', '--format=%s']).includes('Revert'), JSON.stringify(reverted))
+
+  sh(dir, ['switch', '-c', 'feature', 'HEAD~1'])
+  writeFileSync(join(dir, 'feature.js'), 'feature\n')
+  sh(dir, ['add', '-A'])
+  sh(dir, ['commit', '-m', 'feature work'])
+  const feature = sh(dir, ['rev-parse', 'HEAD']).trim()
+  sh(dir, ['switch', 'main'])
+  const picked = await ask(dir, `/dsh-git-bar/cherry-pick${Q}`, 'POST', { hash: feature })
+  check('cherry-pick: applies the commit', picked.ok === true && sh(dir, ['status', '--porcelain']).trim() === '', JSON.stringify(picked))
+  const badHash = await ask(dir, `/dsh-git-bar/cherry-pick${Q}`, 'POST', { hash: 'zzzz' })
+  check('cherry-pick: invalid hash refused', badHash.ok === false && badHash.reason === 'invalid-hash', JSON.stringify(badHash))
+  rmSync(base, { recursive: true, force: true })
+}
+
+console.log(JSON.stringify(results, null, 2))
+const failed = results.filter((entry) => !entry.ok)
+console.log(failed.length === 0 ? 'ALL CHECKS PASSED' : `FAILED: ${failed.map((entry) => entry.name).join(', ')}`)
+process.exitCode = failed.length === 0 ? 0 : 1

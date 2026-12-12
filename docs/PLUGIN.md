@@ -88,6 +88,16 @@
 | `POST /dsh-git-bar/worktree/continue` | 把 Session 从工作树切回主检出；`already-main` / `session-busy` |
 | `POST /dsh-git-bar/worktree/enter` | `{path}`：把 Session 切到另一个已登记的工作树；`already-current` / `not-listed` / `path-missing` / `session-busy` |
 | `POST /dsh-git-bar/worktree/restore` | `{path}`：为目录已丢失的登记重新检出（分支或游离 HEAD）；`branch-missing` / `path-exists` |
+| `POST /dsh-git-bar/branch/create` | `{name, from?, switch?}`：新建分支，可选切换；`branch-exists` / `bad-branch` |
+| `POST /dsh-git-bar/branch/delete` | `{name, force?}`：删除分支；`current-branch` / `unmerged` / `checked-out` |
+| `POST /dsh-git-bar/branch/rename` | `{from, to}`：重命名分支；`branch-exists` / `unknown-branch` |
+| `GET /dsh-git-bar/stashes` | 列出 stash（ref / 时间 / 说明） |
+| `POST /dsh-git-bar/stash/push` | `{message?, includeUntracked?}`：保存当前改动，无改动 `created:false` |
+| `POST /dsh-git-bar/stash/apply` | `{ref, pop?}`：应用或弹出；冲突 `conflict`（stash 保留） |
+| `POST /dsh-git-bar/stash/drop` | `{ref}`：删除 stash |
+| `GET /dsh-git-bar/tags` | 列出标签 |
+| `POST /dsh-git-bar/tag/create` | `{name, target?, message?}`：轻量或附注标签 |
+| `POST /dsh-git-bar/cherry-pick` / `revert` | `{hash}`：重放提交；冲突 `conflict` |
 | `GET /dsh-git-bar/github/status` | 登录状态与配置：`signedIn`、`account{login,name,id,avatarUrl,htmlUrl,email}`、`tokenKind`（`pat`/`device`）、`scopes`、`mcp{configured,envName}`、`config{cloneRoot,deviceClientId,useGithubIdentity}`。**不返回 token** |
 | `POST /dsh-git-bar/github/login` | body `{token}`：`GET /user` 校验 → 以 `{kind:'grant', payload:{token,tokenKind,account,scopes,connectedAt}}` 写入 `ctx.credentials`（key `dsh-git-bar/github-token`），同时把 token 写进 Harness 家目录 `.env` 供 MCP 行使用；坏 token `bad-credentials` |
 | `POST /dsh-git-bar/github/logout` | 删除 grant + 清 `.env` 里的 `DSH_GIT_BAR_GITHUB_TOKEN` |

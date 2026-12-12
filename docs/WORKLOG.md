@@ -82,6 +82,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-12 | v1.7.4 | **回到项目目录**：工作树面板里当前检出所在行新增「回到项目目录」，通过 Agent maintenance 把会话工作目录切回主检出，工作树/分支保留；同时修正主检出标记、默认新建目录与删除保护以 `git worktree list` 第一项为准（此前从工作树内部打开面板会把当前工作树误标为主检出） |
 | 12-12 | v1.7.5 | **工作树双向切换**：「打开为工作区」补上中英词条（此前漏 key 显示英文）；新增「在此工作树继续」与 `POST /worktree/enter`，主检出与任意工作树可来回切换；切换成功提示带目标路径；契约测试增加 `worktree` 词条完整性检查 |
 | 12-12 | v1.8.0 | **工作树闭环**：输入框上方创建进度（准备/创建检出/切换目录）+ 失败保留与立即重试（`worktree/create`）；归档时按 `worktrees.json` 清理本插件为会话创建且干净未锁定的检出；面板「重建检出」（`worktree/restore`）；新建起点改为最近分支下拉；测试覆盖阶段/失败/归档/重建 |
+| 12-12 | v1.9.0 | **日常 Git**：分支新建（可选切换）/重命名/删除（未合并需强制确认）、Stash 保存/列表/应用/弹出/删除、提交详情 Cherry-pick/Revert；`push` 支持 `followTags`/`forceWithLease`；新增 `test/daily.test.mjs` 覆盖分支/stash/标签/重放 |
 
 ## 4. 关键决策（含理由）
 

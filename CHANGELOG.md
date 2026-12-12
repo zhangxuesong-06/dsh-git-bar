@@ -3,6 +3,20 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.9.0] - 2026-12-12
+
+### 功能
+
+- **分支管理**：分支面板新增「新建分支」（可选创建并切换）、「重命名当前分支」、行内删除（当前分支与被其他工作树占用的
+  分支拒绝；未合并分支需再次确认后强制删除）。
+- **Stash**：胶囊头部新增 stash 入口：保存当前改动（可选包含未跟踪文件）、查看列表、应用 / 弹出 / 删除；有冲突时
+  stash 保留并提示去文件列表解决。
+- **提交重放**：提交详情新增 Cherry-pick / Revert（二次确认；冲突提示去文件列表解决）。
+- **推送选项**：`POST /dsh-git-bar/push` 接受 `followTags`（`--follow-tags`）与 `forceWithLease`
+  （`--force-with-lease`），为下一步的推送选项 UI 准备好 Host 侧。
+- 测试：新增 `test/daily.test.mjs`，覆盖分支创建/重命名/删除（含未合并与强制）、stash 保存/列表/弹出/空改动、
+  标签创建/重名/列表、cherry-pick 与 revert。
+
 ## [1.8.0] - 2026-12-12
 
 ### 功能

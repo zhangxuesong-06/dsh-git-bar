@@ -29,6 +29,9 @@
 | 右侧栏「开始」页 | 一张「代码审查」卡片：没选文件时列出现有改动，点一条即审查 |
 | 新会话的建议行 | 输入框上方一行建议（来自当前工作区的 Git 状态与远端仓库）：**每次进入新会话只展示一条**（不轮播），悬停显示详细解释，点击把提示词填入对话框。位置锚定在输入区布局里——输入框变高、左右侧栏开合、窗口缩放时**同一帧跟着走**，不会滞后或停在原地 |
 | **工作树管理** | 胶囊头部的「工作树」按钮（新会话页工作区行也有入口）列出仓库全部检出：路径、分支/游离 HEAD、短哈希、主检出/锁定/失效登记；可**打开为工作区**、**移除**（非主检出、未锁定，二次确认，脏工作树拒绝）、**清理失效登记**。官方 worktree 已启用时只做这些补全；未启用时还能**新建**（分支 + 起点 + 默认 `.agents/worktrees/<分支>`，建完直接开新工作区） |
+| **分支管理** | 分支面板可新建分支（可选创建并切换）、重命名当前分支、删除分支（当前分支与被其他工作树占用的拒绝；未合并需再次确认后强制删除） |
+| **Stash** | 胶囊头部的 stash 入口：保存当前改动（可选包含未跟踪文件）、查看列表、应用 / 弹出 / 删除；冲突时 stash 保留并提示去文件列表解决 |
+| **提交重放** | 提交详情可 Cherry-pick / Revert（二次确认；冲突提示去文件列表解决） |
 
 所有过渡（展开/收起、`最近提交` 展开、进入提交详情、进入/退出图谱、图谱行入场、确认条、悬停、计数变化）都是平滑动画，并且遵守系统 `prefers-reduced-motion`；只有「进入审查」这一刻是瞬时的。
 
@@ -38,10 +41,10 @@
 
 | 方式 | 输入 |
 | --- | --- |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.8.0` |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.9.0` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.8.0.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.9.0.tgz` |
 
 对应的工具调用：
 
@@ -111,6 +114,17 @@ conversation.session.header          会话 ID → ctx.sessions.get(id)
 | `POST /dsh-git-bar/worktree/create` | 立即为当前 Session 创建并进入待处理的工作树（进度条的重试按钮）；会话忙返回 `session-busy`，失败返回原因并保留请求 |
 | `POST /dsh-git-bar/worktree/restore` | body `{path}`：为已登记但目录不存在的检出重新 `git worktree add`（按分支或游离 HEAD）；分支已删除 `branch-missing`，目录已存在 `path-exists` |
 | `GET /dsh-git-bar/worktree/status` | 返回 `{pending, creating, failed, phase, branch, from, created, error}`；进度条据此显示阶段与重试 |
+| `POST /dsh-git-bar/branch/create` | body `{name, from?, switch?}`：新建本地分支，`switch` 时切过去；重名 `branch-exists`、坏名 `bad-branch` |
+| `POST /dsh-git-bar/branch/delete` | body `{name, force?}`：删除分支；当前分支 `current-branch`、未合并 `unmerged`、被工作树占用 `checked-out` |
+| `POST /dsh-git-bar/branch/rename` | body `{from, to}`：重命名分支；重名 `branch-exists` |
+| `GET /dsh-git-bar/stashes` | 列出 stash（ref / 时间 / 说明） |
+| `POST /dsh-git-bar/stash/push` | body `{message?, includeUntracked?}`：保存当前改动，无改动返回 `created:false` |
+| `POST /dsh-git-bar/stash/apply` | body `{ref, pop?}`：应用或弹出；冲突返回 `conflict`（stash 保留） |
+| `POST /dsh-git-bar/stash/drop` | body `{ref}`：删除 stash |
+| `GET /dsh-git-bar/tags` | 列出标签（名称 / 短哈希） |
+| `POST /dsh-git-bar/tag/create` | body `{name, target?, message?}`：创建轻量或附注标签 |
+| `POST /dsh-git-bar/cherry-pick` | body `{hash}`：cherry-pick 一个提交；冲突 `conflict` |
+| `POST /dsh-git-bar/revert` | body `{hash}`：revert 一个提交；冲突 `conflict` |
 | `GET /dsh-git-bar/github/status` | 登录状态：`signedIn`、`account`（登录名/名字/ID/头像/主页/邮箱）、`tokenKind`（`pat` / `device`）、`scopes`、`mcp.configured`、`config`（`cloneRoot` / `deviceClientId` / `useGithubIdentity`）。**从不返回 token 本身** |
 | `POST /dsh-git-bar/github/login` | body `{token}`：用 `GET /user` 校验后以 **grant 记录**存进 DSH 凭据库（`dsh-git-bar/github-token`）；坏 token 返回 `bad-credentials`，网络失败返回 `network` |
 | `POST /dsh-git-bar/github/logout` | 删除 grant、清掉 Harness 家目录 `.env` 里的 token 变量 |

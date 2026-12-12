@@ -1226,6 +1226,161 @@ async function switchBranch(root, requested) {
   return { ok: true, branch: requested }
 }
 
+/** Create a local branch from a commit-ish, optionally switching to it. */
+async function createBranch(root, payload = {}) {
+  const name = String(payload.name ?? '').trim()
+  if (name === '' || name.startsWith('-')) return { ok: false, reason: 'bad-branch' }
+  const valid = await git(root, ['check-ref-format', '--branch', name])
+  if (valid.failed) return { ok: false, reason: 'bad-branch', detail: clipText(valid.err || valid.out) }
+  const exists = await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`])
+  if (!exists.failed) return { ok: false, reason: 'branch-exists', detail: name }
+  const from = String(payload.from ?? '').trim() || 'HEAD'
+  if (from.startsWith('-')) return { ok: false, reason: 'unknown-from', detail: from }
+  const base = await git(root, ['rev-parse', '--verify', '--quiet', `${from}^{commit}`])
+  if (base.failed) return { ok: false, reason: 'unknown-from', detail: from }
+  const created = await git(root, ['branch', name, base.out.trim()])
+  if (created.failed) return { ok: false, reason: 'git-error', detail: clipText(created.err || created.out) }
+  if (payload.switch === true) {
+    const switched = await git(root, ['switch', name], 60_000)
+    if (switched.failed) {
+      return { ok: false, reason: 'switch-failed', detail: clipText(switched.err || switched.out) }
+    }
+  }
+  return { ok: true, name, from, switched: payload.switch === true }
+}
+
+/** Delete a local branch; unmerged branches need `force`, the current one is refused. */
+async function deleteBranch(root, payload = {}) {
+  const name = String(payload.name ?? '').trim()
+  if (name === '' || name.startsWith('-')) return { ok: false, reason: 'bad-branch' }
+  const current = await git(root, ['symbolic-ref', '--short', '-q', 'HEAD'])
+  if (!current.failed && current.out.trim() === name) return { ok: false, reason: 'current-branch', detail: name }
+  const exists = await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`])
+  if (exists.failed) return { ok: false, reason: 'unknown-branch', detail: name }
+  const force = payload.force === true
+  const deleted = await git(root, ['branch', force ? '-D' : '-d', name])
+  if (deleted.failed) {
+    const detail = clipText(deleted.err || deleted.out)
+    return {
+      ok: false,
+      reason: /not fully merged/i.test(detail)
+        ? 'unmerged'
+        : /checked out at|used by worktree/i.test(detail) ? 'checked-out' : 'git-error',
+      detail,
+    }
+  }
+  return { ok: true, name, force }
+}
+
+/** Rename a local branch. */
+async function renameBranch(root, payload = {}) {
+  const from = String(payload.from ?? '').trim()
+  const to = String(payload.to ?? '').trim()
+  if (from === '' || to === '' || from.startsWith('-') || to.startsWith('-')) return { ok: false, reason: 'bad-branch' }
+  const valid = await git(root, ['check-ref-format', '--branch', to])
+  if (valid.failed) return { ok: false, reason: 'bad-branch', detail: clipText(valid.err || valid.out) }
+  const exists = await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${to}`])
+  if (!exists.failed) return { ok: false, reason: 'branch-exists', detail: to }
+  const source = await git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${from}`])
+  if (source.failed) return { ok: false, reason: 'unknown-branch', detail: from }
+  const renamed = await git(root, ['branch', '-m', from, to])
+  if (renamed.failed) return { ok: false, reason: 'git-error', detail: clipText(renamed.err || renamed.out) }
+  return { ok: true, from, to }
+}
+
+/** The stash list, newest first. */
+async function collectStashes(root) {
+  const result = await git(root, ['stash', 'list', '--format=%gd\u001f%ci\u001f%s'])
+  if (result.failed) return { ok: false, reason: 'git-error', detail: clipText(result.err || result.out) }
+  const stashes = []
+  for (const line of result.out.split('\n')) {
+    if (!line.trim()) continue
+    const cells = line.split('\u001f')
+    if (cells[0]) stashes.push({ ref: cells[0], when: cells[1] ?? '', subject: cells.slice(2).join('\u001f') })
+  }
+  return { ok: true, stashes }
+}
+
+/** Save the working tree to a new stash. */
+async function pushStash(root, payload = {}) {
+  const message = String(payload.message ?? '').trim()
+  if (message.startsWith('-')) return { ok: false, reason: 'bad-message', detail: message }
+  const args = ['stash', 'push']
+  if (payload.includeUntracked === true) args.push('--include-untracked')
+  if (message !== '') args.push('-m', message)
+  const result = await git(root, args, 60_000)
+  if (result.failed) return { ok: false, reason: 'git-error', detail: clipText(result.err || result.out) }
+  const output = `${result.out}\n${result.err}`.trim()
+  if (/No local changes to save/i.test(output)) return { ok: true, created: false }
+  return { ok: true, created: true, detail: clipText(output) }
+}
+
+/** Apply or pop one stash; conflicts leave the stash in place. */
+async function applyStash(root, payload = {}) {
+  const ref = String(payload.ref ?? 'stash@{0}').trim()
+  if (!/^stash@\{\d+\}$/.test(ref)) return { ok: false, reason: 'bad-ref', detail: ref }
+  const pop = payload.pop === true
+  const result = await git(root, ['stash', pop ? 'pop' : 'apply', ref], 60_000)
+  if (result.failed) {
+    const detail = clipText(result.err || result.out)
+    return {
+      ok: false,
+      reason: /conflict/i.test(detail)
+        ? 'conflict'
+        : /not a stash|does not exist|no stash/i.test(detail) ? 'unknown-stash' : 'git-error',
+      detail,
+    }
+  }
+  return { ok: true, ref, pop }
+}
+
+/** Drop one stash. */
+async function dropStash(root, payload = {}) {
+  const ref = String(payload.ref ?? 'stash@{0}').trim()
+  if (!/^stash@\{\d+\}$/.test(ref)) return { ok: false, reason: 'bad-ref', detail: ref }
+  const result = await git(root, ['stash', 'drop', ref])
+  if (result.failed) {
+    const detail = clipText(result.err || result.out)
+    return { ok: false, reason: /not a stash|does not exist|no stash/i.test(detail) ? 'unknown-stash' : 'git-error', detail }
+  }
+  return { ok: true, ref }
+}
+
+/** Create a lightweight or annotated tag at a commit-ish. */
+async function createTag(root, payload = {}) {
+  const name = String(payload.name ?? '').trim()
+  if (name === '' || name.startsWith('-')) return { ok: false, reason: 'bad-tag' }
+  const valid = await git(root, ['check-ref-format', `refs/tags/${name}`])
+  if (valid.failed) return { ok: false, reason: 'bad-tag', detail: clipText(valid.err || valid.out) }
+  const exists = await git(root, ['rev-parse', '--verify', '--quiet', `refs/tags/${name}`])
+  if (!exists.failed) return { ok: false, reason: 'tag-exists', detail: name }
+  const target = String(payload.target ?? '').trim() || 'HEAD'
+  if (target.startsWith('-')) return { ok: false, reason: 'unknown-target', detail: target }
+  const base = await git(root, ['rev-parse', '--verify', '--quiet', `${target}^{commit}`])
+  if (base.failed) return { ok: false, reason: 'unknown-target', detail: target }
+  const message = String(payload.message ?? '').trim()
+  const args = message === ''
+    ? ['tag', name, base.out.trim()]
+    : ['tag', '-a', name, '-m', message, base.out.trim()]
+  const created = await git(root, args)
+  if (created.failed) return { ok: false, reason: 'git-error', detail: clipText(created.err || created.out) }
+  return { ok: true, name, target, annotated: message !== '' }
+}
+
+/** Cherry-pick or revert one commit; a conflict leaves the working tree for the user. */
+async function replayCommit(root, action, requested) {
+  const hash = String(requested ?? '').trim()
+  if (!/^[0-9a-fA-F]{4,64}$/.test(hash)) return { ok: false, reason: 'invalid-hash' }
+  const verify = await git(root, ['rev-parse', '--verify', '--quiet', `${hash}^{commit}`])
+  if (verify.failed) return { ok: false, reason: 'unknown-commit' }
+  const args = action === 'revert' ? ['revert', '--no-edit', hash] : ['cherry-pick', hash]
+  const result = await git(root, args, 60_000)
+  if (result.failed) {
+    const detail = clipText(result.err || result.out)
+    return { ok: false, reason: /conflict/i.test(detail) ? 'conflict' : 'git-error', detail }
+  }
+  return { ok: true, action, hash }
+}
 /** One commit: metadata, per-file stats, and its patch. */
 async function collectCommit(root, requested) {
   const hash = typeof requested === 'string' ? requested.trim() : ''
@@ -1970,7 +2125,12 @@ async function pushCommitted(root, branch, credentials = null, options = {}) {
   const effective = credentials ?? (token !== '' ? { username: 'x-access-token', password: token } : null)
   const transport = token === '' ? [] : await githubTransportArgs(root, target)
   const attempts = gitTransportAttempts(await detectProxy())
-  const pushArgs = target.setTracking ? ['push', '--set-upstream', target.remote, branch] : ['push']
+  const extra = []
+  if (options.forceWithLease === true) extra.push('--force-with-lease')
+  if (options.followTags === true) extra.push('--follow-tags')
+  const pushArgs = target.setTracking
+    ? ['push', '--set-upstream', ...extra, target.remote, branch]
+    : ['push', ...extra]
 
   let helper = null
   try {
@@ -5514,6 +5674,89 @@ async function handle(ctx, req, res) {
       return
     }
 
+    if (action === 'branch/create' || action === 'branch/delete' || action === 'branch/rename') {
+      if (req.method !== 'POST') {
+        send(405, { ok: false, reason: 'method-not-allowed' })
+        return
+      }
+      const root = await repositoryRoot(resolveCwd(ctx, url))
+      if (!root) {
+        send(200, { ok: false, reason: 'not-a-repository' })
+        return
+      }
+      const payload = await readPayload(req)
+      if (action === 'branch/create') send(200, await createBranch(root, payload))
+      else if (action === 'branch/delete') send(200, await deleteBranch(root, payload))
+      else send(200, await renameBranch(root, payload))
+      return
+    }
+
+    if (action === 'stashes') {
+      const root = await repositoryRoot(resolveCwd(ctx, url))
+      if (!root) {
+        send(200, { ok: false, reason: 'not-a-repository' })
+        return
+      }
+      send(200, await collectStashes(root))
+      return
+    }
+
+    if (action === 'stash/push' || action === 'stash/apply' || action === 'stash/drop') {
+      if (req.method !== 'POST') {
+        send(405, { ok: false, reason: 'method-not-allowed' })
+        return
+      }
+      const root = await repositoryRoot(resolveCwd(ctx, url))
+      if (!root) {
+        send(200, { ok: false, reason: 'not-a-repository' })
+        return
+      }
+      const payload = await readPayload(req)
+      if (action === 'stash/push') send(200, await pushStash(root, payload))
+      else if (action === 'stash/apply') send(200, await applyStash(root, payload))
+      else send(200, await dropStash(root, payload))
+      return
+    }
+
+    if (action === 'tags') {
+      const root = await repositoryRoot(resolveCwd(ctx, url))
+      if (!root) {
+        send(200, { ok: false, reason: 'not-a-repository' })
+        return
+      }
+      send(200, { ok: true, tags: await collectTags(root) })
+      return
+    }
+
+    if (action === 'tag/create') {
+      if (req.method !== 'POST') {
+        send(405, { ok: false, reason: 'method-not-allowed' })
+        return
+      }
+      const root = await repositoryRoot(resolveCwd(ctx, url))
+      if (!root) {
+        send(200, { ok: false, reason: 'not-a-repository' })
+        return
+      }
+      send(200, await createTag(root, await readPayload(req)))
+      return
+    }
+
+    if (action === 'cherry-pick' || action === 'revert') {
+      if (req.method !== 'POST') {
+        send(405, { ok: false, reason: 'method-not-allowed' })
+        return
+      }
+      const root = await repositoryRoot(resolveCwd(ctx, url))
+      if (!root) {
+        send(200, { ok: false, reason: 'not-a-repository' })
+        return
+      }
+      const payload = await readPayload(req)
+      send(200, await replayCommit(root, action === 'revert' ? 'revert' : 'cherry-pick', payload.hash))
+      return
+    }
+
     if (action === 'worktrees') {
       const workspace = resolveWorkspace(ctx, url)
       if (workspace.pending) {
@@ -5693,6 +5936,8 @@ async function handle(ctx, req, res) {
       const github = await githubRuntime(ctx)
       const result = await pushCommitted(state.root, state.branch.trim(), normaliseCredentials(payload), {
         token: github.token,
+        forceWithLease: payload.forceWithLease === true,
+        followTags: payload.followTags === true,
       })
       const failed = result.pushed !== true
       send(200, {

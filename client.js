@@ -83,6 +83,17 @@ window.__ModuleLoader__.load({
     var WORKTREE_STATUS_URL = '/dsh-git-bar/worktree/status'
     var WORKTREE_CREATE_URL = '/dsh-git-bar/worktree/create'
     var WORKTREE_RESTORE_URL = '/dsh-git-bar/worktree/restore'
+    var BRANCH_CREATE_URL = '/dsh-git-bar/branch/create'
+    var BRANCH_DELETE_URL = '/dsh-git-bar/branch/delete'
+    var BRANCH_RENAME_URL = '/dsh-git-bar/branch/rename'
+    var STASHES_URL = '/dsh-git-bar/stashes'
+    var STASH_PUSH_URL = '/dsh-git-bar/stash/push'
+    var STASH_APPLY_URL = '/dsh-git-bar/stash/apply'
+    var STASH_DROP_URL = '/dsh-git-bar/stash/drop'
+    var TAGS_URL = '/dsh-git-bar/tags'
+    var TAG_CREATE_URL = '/dsh-git-bar/tag/create'
+    var CHERRY_PICK_URL = '/dsh-git-bar/cherry-pick'
+    var REVERT_URL = '/dsh-git-bar/revert'
     var GRAPH_URL = '/dsh-git-bar/graph'
     var GRAPH_LIMIT = 120
     var GRAPH_MAX_LIMIT = 500
@@ -625,6 +636,47 @@ window.__ModuleLoader__.load({
       worktreeRestore: '重建检出',
       worktreeRestored: '已重建检出 {path}',
       worktreeBranchMissing: '分支已不存在，无法重建',
+      stashes: 'Stash',
+      stashEmpty: '没有 stash',
+      stashMessage: '说明（可选）',
+      stashIncludeUntracked: '包含未跟踪文件',
+      stashSave: '保存当前改动',
+      stashSaved: '已保存到 stash',
+      stashNothing: '没有可保存的改动',
+      stashApply: '应用',
+      stashPop: '弹出',
+      stashDrop: '删除',
+      stashDropConfirm: '再次点击删除',
+      stashApplied: '已应用 {ref}',
+      stashPopped: '已弹出 {ref}',
+      stashDropped: '已删除 {ref}',
+      stashConflict: '有冲突，stash 已保留',
+      stashUnknown: 'stash 不存在',
+      branchCreate: '新建分支',
+      branchNamePlaceholder: '分支名',
+      branchFrom: '起点',
+      branchCreateSwitch: '创建并切换',
+      branchRename: '重命名当前分支',
+      branchRenameAction: '重命名',
+      branchDelete: '删除分支',
+      branchDeleteConfirm: '确认删除',
+      branchForceDelete: '强制删除未合并分支',
+      branchCreated: '已创建分支 {name}',
+      branchDeleted: '已删除分支 {name}',
+      branchRenamed: '已重命名为 {name}',
+      branchBad: '分支名不合法',
+      branchExists: '分支已存在',
+      branchUnmerged: '分支尚未合并',
+      branchCheckedOut: '分支已被其他工作树占用',
+      branchCurrentRefused: '不能删除当前分支',
+      branchUnknown: '分支不存在',
+      branchSwitchFailed: '切换失败',
+      cherryPick: 'Cherry-pick',
+      cherryPickConfirm: '确认 cherry-pick',
+      revert: 'Revert',
+      revertConfirm: '确认 revert',
+      replayConflict: '有冲突，请在文件列表里解决',
+      replayFailed: '操作失败',
       worktreeEmpty: '这个仓库还没有工作树',
       worktreeOfficialHint: '已启用 DSH 官方工作树：这里负责查看与手动清理；新建请用新会话页的「新建工作树」或 create_worktree 工具。',
       worktreeFullHint: '工作树会建在仓库的 .agents/worktrees 下，创建后直接打开为新工作区。',
@@ -1165,6 +1217,47 @@ window.__ModuleLoader__.load({
       worktreeRestore: 'Restore checkout',
       worktreeRestored: 'Restored checkout {path}',
       worktreeBranchMissing: 'The branch no longer exists, so it cannot be restored',
+      stashes: 'Stashes',
+      stashEmpty: 'No stashes',
+      stashMessage: 'Message (optional)',
+      stashIncludeUntracked: 'Include untracked files',
+      stashSave: 'Stash changes',
+      stashSaved: 'Saved to the stash',
+      stashNothing: 'Nothing to stash',
+      stashApply: 'Apply',
+      stashPop: 'Pop',
+      stashDrop: 'Drop',
+      stashDropConfirm: 'Click again to drop',
+      stashApplied: 'Applied {ref}',
+      stashPopped: 'Popped {ref}',
+      stashDropped: 'Dropped {ref}',
+      stashConflict: 'Conflicts detected; the stash was kept',
+      stashUnknown: 'That stash does not exist',
+      branchCreate: 'New branch',
+      branchNamePlaceholder: 'Branch name',
+      branchFrom: 'From',
+      branchCreateSwitch: 'Create and switch',
+      branchRename: 'Rename current branch',
+      branchRenameAction: 'Rename',
+      branchDelete: 'Delete branch',
+      branchDeleteConfirm: 'Confirm delete',
+      branchForceDelete: 'Force delete unmerged branch',
+      branchCreated: 'Created branch {name}',
+      branchDeleted: 'Deleted branch {name}',
+      branchRenamed: 'Renamed to {name}',
+      branchBad: 'Invalid branch name',
+      branchExists: 'That branch already exists',
+      branchUnmerged: 'The branch is not fully merged',
+      branchCheckedOut: 'The branch is checked out in another worktree',
+      branchCurrentRefused: 'The current branch cannot be deleted',
+      branchUnknown: 'That branch does not exist',
+      branchSwitchFailed: 'Switching failed',
+      cherryPick: 'Cherry-pick',
+      cherryPickConfirm: 'Confirm cherry-pick',
+      revert: 'Revert',
+      revertConfirm: 'Confirm revert',
+      replayConflict: 'Conflicts detected; resolve them in the file list',
+      replayFailed: 'The operation failed',
       worktreeEmpty: 'This repository has no worktrees yet',
       worktreeOfficialHint: 'DSH’s official worktrees are enabled: this panel lists and cleans them up; create new ones from the new-session “New worktree” option or the create_worktree tool.',
       worktreeFullHint: 'Worktrees live under .agents/worktrees in the repository and open as a new workspace right after creation.',
@@ -7839,6 +7932,18 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** A stack of shelves: the stash view. */
+    function stashGlyph(size) {
+      var box = size || 13
+      return h(
+        'svg',
+        { width: box, height: box, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true', focusable: 'false' },
+        h('rect', { x: 2, y: 3, width: 12, height: 3.2, rx: 0.9, stroke: 'currentColor', strokeWidth: 1.3 }),
+        h('rect', { x: 2, y: 8, width: 12, height: 3.2, rx: 0.9, stroke: 'currentColor', strokeWidth: 1.3 }),
+        h('path', { d: 'M4.5 13.6h7', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round' })
+      )
+    }
+
     function caretGlyph(open) {
       return h(
         'span',
@@ -8705,6 +8810,30 @@ window.__ModuleLoader__.load({
       '.gitbar-wtp-failed{border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-wtp-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-wtp-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary);animation:gitbar-pulse 1200ms ease-in-out infinite}',
+      '.gitbar-stash{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;gap:6px;padding:8px}',
+      '.gitbar-stash-head{display:flex;align-items:center;gap:6px}',
+      '.gitbar-stash-title{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary)}',
+      '.gitbar-stash-save{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
+      '.gitbar-stash-save .gitbar-github-input{flex:1 1 160px;min-width:0}',
+      '.gitbar-stash-check{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--dsw-alias-label-secondary);white-space:nowrap}',
+      '.gitbar-stash-list{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}',
+      '.gitbar-stash-row{display:flex;flex-direction:column;gap:3px;padding:6px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}',
+      '.gitbar-stash-main{display:flex;align-items:baseline;gap:8px;min-width:0}',
+      '.gitbar-stash-ref{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}',
+      '.gitbar-stash-subject{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--dsw-alias-label-primary)}',
+      '.gitbar-stash-when{flex:none;font-size:10.5px;color:var(--dsw-alias-label-tertiary)}',
+      '.gitbar-stash-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
+      '.gitbar-picker-row{display:flex;align-items:center;gap:4px}',
+      '.gitbar-picker-row .gitbar-branchrow{flex:1 1 auto;min-width:0}',
+      '.gitbar-branchdel{flex:0 0 auto;height:24px;padding:0 6px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;cursor:pointer}',
+      '.gitbar-branchdel:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-state-error-primary)}',
+      '.gitbar-branchdel-confirm{color:var(--dsw-alias-state-error-primary);border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent)}',
+      '.gitbar-branchops{display:flex;flex-direction:column;gap:6px;padding:8px;border-top:1px solid var(--dsw-alias-border-l1)}',
+      '.gitbar-branchops-title{font-size:11px;font-weight:600;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-branchops-row{display:flex;align-items:center;gap:6px}',
+      '.gitbar-branchops-row .gitbar-github-input{flex:1 1 auto;min-width:0}',
+      '.gitbar-branchops-error{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--dsw-alias-state-error-primary)}',
+      '.gitbar-branchops-detail{font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-gp-search{display:flex;align-items:center;gap:6px}',
       '.gitbar-gp-address{display:flex;align-items:center;gap:6px}',
       '.gitbar-gp-label{flex:0 0 auto;font-size:11px;color:var(--dsw-alias-label-secondary)}',
@@ -9188,6 +9317,239 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** Reason text for the branch create/delete/rename actions. */
+    function branchFailureText(t, reason) {
+      var safe = toText(reason)
+      if (safe === 'bad-branch') return t('branchBad')
+      if (safe === 'branch-exists') return t('branchExists')
+      if (safe === 'unmerged') return t('branchUnmerged')
+      if (safe === 'checked-out') return t('branchCheckedOut')
+      if (safe === 'current-branch') return t('branchCurrentRefused')
+      if (safe === 'unknown-branch') return t('branchUnknown')
+      if (safe === 'switch-failed') return t('branchSwitchFailed')
+      if (safe === 'unknown-from') return t('worktreeUnknownFrom')
+      return t('error')
+    }
+
+    /** Reason text for the stash and branch actions. */
+    function stashReasonText(t, reason, detail) {      var safe = toText(reason)
+      if (safe === 'bad-ref' || safe === 'unknown-stash') return t('stashUnknown')
+      if (safe === 'conflict') return t('stashConflict')
+      if (safe === 'not-a-repository') return t('notRepo')
+      var line = githubDetailText(detail)
+      return line || t('error')
+    }
+
+    /** The stash list: save the working tree, apply/pop, drop. */
+    function StashView(props) {
+      var t = props.t || translate
+      var sessionId = toText(props.sessionId)
+      var token = toNumber(props.token) || 0
+      var listingHook = useState(null)
+      var listing = listingHook[0]
+      var setListing = listingHook[1]
+      var pendingHook = useState('')
+      var pending = pendingHook[0]
+      var setPending = pendingHook[1]
+      var messageHook = useState('')
+      var message = messageHook[0]
+      var setMessage = messageHook[1]
+      var untrackedHook = useState(false)
+      var untracked = untrackedHook[0]
+      var setUntracked = untrackedHook[1]
+      var confirmHook = useState('')
+      var confirm = confirmHook[0]
+      var setConfirm = confirmHook[1]
+      var errorHook = useState('')
+      var error = errorHook[0]
+      var setError = errorHook[1]
+      var noticeHook = useState('')
+      var notice = noticeHook[0]
+      var setNotice = noticeHook[1]
+      var alive = useRef(true)
+      var abort = useRef(null)
+
+      function load() {
+        try {
+          if (abort.current) abort.current()
+        } catch (error2) {
+          /* ignore */
+        }
+        abort.current = requestJson(
+          withQuery(STASHES_URL, [{ key: 'session', value: sessionId }]),
+          null,
+          function (result) {
+            abort.current = null
+            if (!alive.current) return
+            if (result && result.ok === true) setListing({ ok: true, stashes: Array.isArray(result.stashes) ? result.stashes : [] })
+            else setListing({ ok: false })
+          }
+        )
+      }
+
+      useEffect(function () {
+        alive.current = true
+        load()
+        return function () {
+          alive.current = false
+          try {
+            if (abort.current) abort.current()
+          } catch (error2) {
+            /* ignore */
+          }
+          abort.current = null
+        }
+      }, [sessionId, token])
+
+      function act(url, body, key, done) {
+        if (pending !== '') return
+        setPending(key)
+        setError('')
+        setNotice('')
+        requestJson(
+          withQuery(url, [{ key: 'session', value: sessionId }]),
+          { method: 'POST', body: JSON.stringify(body || {}) },
+          function (result) {
+            if (!alive.current) return
+            setPending('')
+            if (!result || result.ok !== true) {
+              setError(stashReasonText(t, result && result.reason, result && result.detail))
+              load()
+              return
+            }
+            if (typeof done === 'function') done(result)
+            load()
+          }
+        )
+      }
+
+      function save() {
+        act(STASH_PUSH_URL, { message: message, includeUntracked: untracked }, 'save', function (result) {
+          if (result.created === false) {
+            setNotice(t('stashNothing'))
+            return
+          }
+          setMessage('')
+          setNotice(t('stashSaved'))
+        })
+      }
+
+      function apply(ref, pop) {
+        act(STASH_APPLY_URL, { ref: ref, pop: pop === true }, 'apply:' + ref, function (result) {
+          setNotice(toText(t(pop ? 'stashPopped' : 'stashApplied')).replace('{ref}', toText(result.ref)))
+        })
+      }
+
+      function drop(ref) {
+        if (confirm !== ref) {
+          setConfirm(ref)
+          return
+        }
+        act(STASH_DROP_URL, { ref: ref }, 'drop:' + ref, function (result) {
+          setConfirm('')
+          setNotice(toText(t('stashDropped')).replace('{ref}', toText(result.ref)))
+        })
+      }
+
+      try {
+        var stashes = listing && listing.ok === true ? listing.stashes : []
+        var rows = stashes.map(function (stash, index) {
+          var ref = toText(stash.ref)
+          var busy = pending !== ''
+          return h(
+            'div',
+            { className: 'gitbar-stash-row', key: ref + '-' + index },
+            h(
+              'div',
+              { className: 'gitbar-stash-main' },
+              h('span', { className: 'gitbar-stash-ref' }, ref),
+              h('span', { className: 'gitbar-stash-subject', title: toText(stash.subject) }, toText(stash.subject) || t('stashEmpty')),
+              h('span', { className: 'gitbar-stash-when' }, toText(stash.when))
+            ),
+            h(
+              'div',
+              { className: 'gitbar-stash-actions' },
+              h('button', { type: 'button', className: 'gitbar-btn', disabled: busy, onClick: function () { apply(ref, false) } }, t('stashApply')),
+              h('button', { type: 'button', className: 'gitbar-btn', disabled: busy, onClick: function () { apply(ref, true) } }, t('stashPop')),
+              h(
+                'button',
+                { type: 'button', className: 'gitbar-btn' + (confirm === ref ? ' gitbar-github-danger' : ''), disabled: busy, onClick: function () { drop(ref) } },
+                confirm === ref ? t('stashDropConfirm') : t('stashDrop')
+              )
+            )
+          )
+        })
+        var content
+        if (!listing || listing.loading === true) content = h('div', { className: 'gitbar-empty' }, t('loading'))
+        else if (listing.ok !== true) content = h('div', { className: 'gitbar-empty' }, t('error'))
+        else if (rows.length === 0) content = h('div', { className: 'gitbar-empty' }, t('stashEmpty'))
+        else content = h('div', { className: 'gitbar-stash-list' }, rows)
+
+        return h(
+          'div',
+          { className: 'gitbar-stash', 'aria-busy': pending ? 'true' : 'false' },
+          h(
+            'div',
+            { className: 'gitbar-stash-head' },
+            h('span', { className: 'gitbar-stash-title' }, t('stashes')),
+            h('span', { className: 'gitbar-spacer' }),
+            h(
+              'button',
+              { type: 'button', className: 'gitbar-btn', title: t('refresh'), onClick: load },
+              refreshGlyph()
+            ),
+            h(
+              'button',
+              { type: 'button', className: 'gitbar-btn', title: t('backToList'), onClick: function () { try { if (typeof props.onBack === 'function') props.onBack() } catch (error2) {} } },
+              closeGlyph()
+            )
+          ),
+          h(
+            'div',
+            { className: 'gitbar-stash-save' },
+            h('input', {
+              type: 'text',
+              className: 'gitbar-github-input',
+              value: message,
+              placeholder: t('stashMessage'),
+              'aria-label': t('stashMessage'),
+              disabled: pending === 'save',
+              onChange: function (event) { setMessage(event && event.target ? event.target.value : '') },
+              onKeyDown: function (event) {
+                try {
+                  if (!event) return
+                  if (event.key !== 'Enter' && event.keyCode !== 13) return
+                  if (typeof event.preventDefault === 'function') event.preventDefault()
+                  if (pending === '') save()
+                } catch (error2) { /* ignore */ }
+              }
+            }),
+            h(
+              'label',
+              { className: 'gitbar-stash-check' },
+              h('input', {
+                type: 'checkbox',
+                checked: untracked,
+                disabled: pending === 'save',
+                onChange: function (event) { setUntracked(Boolean(event && event.target && event.target.checked)) }
+              }),
+              t('stashIncludeUntracked')
+            ),
+            h(
+              'button',
+              { type: 'button', className: 'gitbar-btn gitbar-github-primary', disabled: pending === 'save', onClick: save },
+              pending === 'save' ? t('loading') : t('stashSave')
+            )
+          ),
+          error ? h('div', { className: 'gitbar-gp-error', role: 'alert' }, error) : null,
+          notice ? h('div', { className: 'gitbar-wt-notice', role: 'status' }, notice) : null,
+          content
+        )
+      } catch (error2) {
+        return h('div', { className: 'gitbar-empty' }, t('error'))
+      }
+    }
+
     /** The branch picker, replacing the panel body while open. */
     function BranchPicker(props) {
       var t = props.t || translate
@@ -9204,6 +9566,27 @@ window.__ModuleLoader__.load({
       var setFailure = failureHook[1]
       var switchAbort = useRef(null)
       var alive = useRef(true)
+      var newNameHook = useState('')
+      var newName = newNameHook[0]
+      var setNewName = newNameHook[1]
+      var renameNameHook = useState('')
+      var renameName = renameNameHook[0]
+      var setRenameName = renameNameHook[1]
+      var actionBusyHook = useState('')
+      var actionBusy = actionBusyHook[0]
+      var setActionBusy = actionBusyHook[1]
+      var actionErrorHook = useState(null)
+      var actionError = actionErrorHook[0]
+      var setActionError = actionErrorHook[1]
+      var confirmDeleteHook = useState('')
+      var confirmDelete = confirmDeleteHook[0]
+      var setConfirmDelete = confirmDeleteHook[1]
+      var forceTargetHook = useState('')
+      var forceTarget = forceTargetHook[0]
+      var setForceTarget = forceTargetHook[1]
+      var reloadHook = useState(0)
+      var reload = reloadHook[0]
+      var setReload = reloadHook[1]
 
       useEffect(function () {
         alive.current = true
@@ -9227,7 +9610,7 @@ window.__ModuleLoader__.load({
             setListing({ ok: false, reason: toText(payload.reason) })
           }
         })
-      }, [sessionId, token])
+      }, [sessionId, token, reload])
 
       function choose(branchName) {
         var name = toText(branchName)
@@ -9258,6 +9641,69 @@ window.__ModuleLoader__.load({
             setFailure({ reason: toText(payload.reason), detail: toText(payload.detail) })
           }
         )
+      }
+
+      function branchAction(url, body, done) {
+        if (actionBusy !== '') return
+        setActionBusy(url)
+        setActionError(null)
+        requestJson(
+          withQuery(url, [{ key: 'session', value: sessionId }]),
+          { method: 'POST', body: JSON.stringify(body || {}) },
+          function (result) {
+            if (!alive.current) return
+            setActionBusy('')
+            if (!result || result.ok !== true) {
+              setActionError({ reason: toText(result && result.reason), detail: toText(result && result.detail) })
+              if (toText(result && result.reason) === 'unmerged') setForceTarget(toText(body && body.name))
+              return
+            }
+            setForceTarget('')
+            setActionError(null)
+            if (typeof done === 'function') done(result)
+            setReload(function (value) { return value + 1 })
+          }
+        )
+      }
+
+      function createBranch(switchIt) {
+        var name = toText(newName).trim()
+        if (name === '') {
+          setActionError({ reason: 'bad-branch', detail: '' })
+          return
+        }
+        branchAction(
+          BRANCH_CREATE_URL,
+          { name: name, from: listing && listing.ok === true ? toText(listing.current) : 'HEAD', switch: switchIt === true },
+          function (result) {
+            setNewName('')
+            if (switchIt === true) {
+              try {
+                if (typeof props.onSwitched === 'function') props.onSwitched(toText(result.name) || name)
+              } catch (error) {
+                /* ignore */
+              }
+            }
+          }
+        )
+      }
+
+      function renameCurrent() {
+        var to = toText(renameName).trim()
+        if (to === '' || !listing || listing.ok !== true) {
+          setActionError({ reason: 'bad-branch', detail: '' })
+          return
+        }
+        branchAction(BRANCH_RENAME_URL, { from: toText(listing.current), to: to }, function () {
+          setRenameName('')
+        })
+      }
+
+      function deleteBranch(name, force) {
+        branchAction(BRANCH_DELETE_URL, { name: name, force: force === true }, function () {
+          setConfirmDelete('')
+          setForceTarget('')
+        })
       }
 
       try {
@@ -9304,7 +9750,26 @@ window.__ModuleLoader__.load({
                 ),
                 isPending ? h('span', { className: 'gitbar-busy', 'aria-hidden': 'true' }) : null,
                 h('span', { className: 'gitbar-branchrow-when' }, toText(branch.when))
-              )
+              ),
+              !isCurrent
+                ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-branchdel' + (confirmDelete === name ? ' gitbar-branchdel-confirm' : ''),
+                    title: t('branchDelete'),
+                    'aria-label': t('branchDelete'),
+                    disabled: actionBusy !== '',
+                    onClick: function (boundName) {
+                      return function () {
+                        if (confirmDelete === boundName) deleteBranch(boundName, false)
+                        else setConfirmDelete(boundName)
+                      }
+                    }(name)
+                  },
+                  confirmDelete === name ? t('branchDeleteConfirm') : '×'
+                )
+                : null
             )
           )
         }
@@ -9330,6 +9795,82 @@ window.__ModuleLoader__.load({
             )
           )
           : null
+
+        var opsNode = h(
+          'div',
+          { className: 'gitbar-branchops' },
+          h('div', { className: 'gitbar-branchops-title' }, t('branchCreate')),
+          h(
+            'div',
+            { className: 'gitbar-branchops-row' },
+            h('input', {
+              type: 'text',
+              className: 'gitbar-github-input',
+              value: newName,
+              placeholder: t('branchNamePlaceholder'),
+              'aria-label': t('branchCreate'),
+              disabled: actionBusy !== '',
+              onChange: function (event) {
+                setNewName(event && event.target ? event.target.value : '')
+              },
+              onKeyDown: function (event) {
+                try {
+                  if (!event) return
+                  if (event.key !== 'Enter' && event.keyCode !== 13) return
+                  if (typeof event.preventDefault === 'function') event.preventDefault()
+                  if (actionBusy === '') createBranch(false)
+                } catch (error2) {
+                  /* ignore */
+                }
+              }
+            }),
+            h(
+              'button',
+              { type: 'button', className: 'gitbar-btn', disabled: actionBusy !== '' || toText(newName).trim() === '', onClick: function () { createBranch(false) } },
+              t('branchCreate')
+            ),
+            h(
+              'button',
+              { type: 'button', className: 'gitbar-btn gitbar-github-primary', disabled: actionBusy !== '' || toText(newName).trim() === '', onClick: function () { createBranch(true) } },
+              t('branchCreateSwitch')
+            )
+          ),
+          h(
+            'div',
+            { className: 'gitbar-branchops-row' },
+            h('input', {
+              type: 'text',
+              className: 'gitbar-github-input',
+              value: renameName,
+              placeholder: t('branchRename'),
+              'aria-label': t('branchRename'),
+              disabled: actionBusy !== '',
+              onChange: function (event) {
+                setRenameName(event && event.target ? event.target.value : '')
+              }
+            }),
+            h(
+              'button',
+              { type: 'button', className: 'gitbar-btn', disabled: actionBusy !== '' || toText(renameName).trim() === '', onClick: renameCurrent },
+              t('branchRenameAction')
+            )
+          ),
+          actionError
+            ? h(
+              'div',
+              { className: 'gitbar-branchops-error', role: 'alert' },
+              h('span', null, branchFailureText(t, actionError.reason)),
+              actionError.detail ? h('span', { className: 'gitbar-branchops-detail' }, actionError.detail) : null,
+              forceTarget
+                ? h(
+                  'button',
+                  { type: 'button', className: 'gitbar-btn gitbar-github-danger', disabled: actionBusy !== '', onClick: function () { deleteBranch(forceTarget, true) } },
+                  t('branchForceDelete')
+                )
+                : null
+            )
+            : null
+        )
 
         var content
         if (!listing || listing.loading === true) content = h('div', { className: 'gitbar-empty' }, t('loading'))
@@ -9363,7 +9904,8 @@ window.__ModuleLoader__.load({
             )
           ),
           failureNode,
-          content
+          content,
+          opsNode
         )
       } catch (error) {
         return h('div', { className: 'gitbar-empty' }, t('error'))
@@ -9388,6 +9930,15 @@ window.__ModuleLoader__.load({
       var setCopied = copiedHook[1]
       var copiedTimer = useRef(null)
       var alive = useRef(true)
+      var replayBusyHook = useState('')
+      var replayBusy = replayBusyHook[0]
+      var setReplayBusy = replayBusyHook[1]
+      var replayConfirmHook = useState('')
+      var replayConfirm = replayConfirmHook[0]
+      var setReplayConfirm = replayConfirmHook[1]
+      var replayErrorHook = useState('')
+      var replayError = replayErrorHook[0]
+      var setReplayError = replayErrorHook[1]
 
       useEffect(function () {
         alive.current = true
@@ -9462,6 +10013,30 @@ window.__ModuleLoader__.load({
         } catch (error) {
           /* ignore */
         }
+      }
+
+      function replay(action) {
+        if (replayBusy !== '') return
+        if (replayConfirm !== action) {
+          setReplayConfirm(action)
+          return
+        }
+        setReplayConfirm('')
+        setReplayBusy(action)
+        setReplayError('')
+        requestJson(
+          withQuery(action === 'revert' ? REVERT_URL : CHERRY_PICK_URL, [{ key: 'session', value: sessionId }]),
+          { method: 'POST', body: JSON.stringify({ hash: hash }) },
+          function (result) {
+            if (!alive.current) return
+            setReplayBusy('')
+            if (!result || result.ok !== true) {
+              setReplayError(toText(result && result.reason) === 'conflict' ? t('replayConflict') : t('replayFailed'))
+              return
+            }
+            goBack()
+          }
+        )
       }
 
       var backButton = h(
@@ -9554,8 +10129,30 @@ window.__ModuleLoader__.load({
                 onClick: copyHash
               },
               copied ? t('copied') : t('copyHash')
+            ),
+            h('span', { className: 'gitbar-spacer' }),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'gitbar-btn',
+                disabled: replayBusy !== '',
+                onClick: function () { replay('cherry-pick') }
+              },
+              replayBusy === 'cherry-pick' ? t('loading') : replayConfirm === 'cherry-pick' ? t('cherryPickConfirm') : t('cherryPick')
+            ),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'gitbar-btn gitbar-github-danger',
+                disabled: replayBusy !== '',
+                onClick: function () { replay('revert') }
+              },
+              replayBusy === 'revert' ? t('loading') : replayConfirm === 'revert' ? t('revertConfirm') : t('revert')
             )
           ),
+          replayError ? h('div', { className: 'gitbar-gp-error', role: 'alert' }, replayError) : null,
           h('div', { className: 'gitbar-commit-subject' }, toText(commit.subject)),
           h(
             'div',
@@ -16185,7 +16782,7 @@ window.__ModuleLoader__.load({
       var data = props.data
       var view = props.view && typeof props.view === 'object' ? props.view : LIST_VIEW
       var pos = props.pos || { top: 56, right: 12, width: 460, maxHeight: 480 }
-      var mode = view.mode === 'branches' || view.mode === 'commit' || view.mode === 'review' || view.mode === 'graph' || view.mode === 'worktrees' ? view.mode : 'list'
+      var mode = view.mode === 'branches' || view.mode === 'commit' || view.mode === 'review' || view.mode === 'graph' || view.mode === 'worktrees' || view.mode === 'stash' ? view.mode : 'list'
       var state = data && data.ok === true ? data : null
       var briefState = Boolean(state && state.brief === true)
       var notRepo = Boolean(data && data.ok === false)
@@ -16312,6 +16909,23 @@ window.__ModuleLoader__.load({
             },
             worktreeGlyph(13)
           ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-headglyph gitbar-graph-open' + (mode === 'stash' ? ' gitbar-graph-on' : ''),
+              title: mode === 'stash' ? t('backToList') : t('stashes'),
+              'aria-label': mode === 'stash' ? t('backToList') : t('stashes'),
+              onClick: function () {
+                try {
+                  if (typeof props.onOpenStashes === 'function') props.onOpenStashes()
+                } catch (error) {
+                  /* ignore */
+                }
+              }
+            },
+            stashGlyph(13)
+          ),
           branchControl,
           headBits.length > 0 ? h('span', { className: 'gitbar-headmeta' }, headBits) : null,
           h('span', { className: 'gitbar-spacer' }),
@@ -16432,6 +17046,19 @@ window.__ModuleLoader__.load({
             t: t,
             sessionId: props.sessionId,
             token: props.worktreeToken
+          })
+        } else if (mode === 'stash') {
+          body = h(StashView, {
+            t: t,
+            sessionId: props.sessionId,
+            token: props.stashToken,
+            onBack: function () {
+              try {
+                if (typeof props.onBack === 'function') props.onBack()
+              } catch (error) {
+                /* ignore */
+              }
+            }
           })
         } else if (notRepo) {
           body = h(
@@ -16629,6 +17256,9 @@ window.__ModuleLoader__.load({
       var worktreeTokenHook = useState(0)
       var worktreeToken = worktreeTokenHook[0]
       var setWorktreeToken = worktreeTokenHook[1]
+      var stashTokenHook = useState(0)
+      var stashToken = stashTokenHook[0]
+      var setStashToken = stashTokenHook[1]
       var wideMode = Boolean(view && (view.mode === 'graph' || view.mode === 'worktrees'))
       var viewMode = view && typeof view.mode === 'string' ? view.mode : 'list'
       var flashHook = useState('')
@@ -17270,6 +17900,7 @@ window.__ModuleLoader__.load({
         if (view && view.mode === 'branches') setBranchesToken(function (value) { return value + 1 })
         if (view && view.mode === 'graph') setGraphToken(function (value) { return value + 1 })
         if (view && view.mode === 'worktrees') setWorktreeToken(function (value) { return value + 1 })
+        if (view && view.mode === 'stash') setStashToken(function (value) { return value + 1 })
       }
 
       function onTogglePicker() {
@@ -17298,6 +17929,18 @@ window.__ModuleLoader__.load({
           setBodyAnim(motionMs(DETAIL_MS) === 0 ? '' : leaving ? 'gitbar-body-back' : 'gitbar-body-forward')
           setBodyKey(function (value) { return value + 1 })
           if (!leaving) setWorktreeToken(function (value) { return value + 1 })
+        } catch (error) {
+          setView(LIST_VIEW)
+        }
+      }
+
+      function onOpenStashes() {
+        try {
+          var leaving = Boolean(view && view.mode === 'stash')
+          setView(leaving ? LIST_VIEW : { mode: 'stash' })
+          setBodyAnim(motionMs(DETAIL_MS) === 0 ? '' : leaving ? 'gitbar-body-back' : 'gitbar-body-forward')
+          setBodyKey(function (value) { return value + 1 })
+          if (!leaving) setStashToken(function (value) { return value + 1 })
         } catch (error) {
           setView(LIST_VIEW)
         }
@@ -17603,6 +18246,7 @@ window.__ModuleLoader__.load({
             branchesToken: branchesToken,
             graphToken: graphToken,
             worktreeToken: worktreeToken,
+            stashToken: stashToken,
             sessionId: sessionId,
             commitsOpen: commitsOpen,
             flash: flash,
@@ -17622,6 +18266,7 @@ window.__ModuleLoader__.load({
             onTogglePicker: onTogglePicker,
             onOpenGraph: onOpenGraph,
             onOpenWorktrees: onOpenWorktrees,
+            onOpenStashes: onOpenStashes,
             github: githubStatus,
             githubNetwork: githubNetwork,
             onGithubNetworkReload: function () {
