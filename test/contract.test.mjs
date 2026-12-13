@@ -307,6 +307,16 @@ check(
   'adaptive polling missing',
 )
 check(
+  'host: old worktrees can be backfilled by branch prefix',
+  /export async function backfillWorktrees/.test(host) && /worktree\/backfill/.test(host) && /backfilled/.test(host),
+  'backfill missing',
+)
+check(
+  'client: tags accept a message and worktrees offer backfill',
+  /tagMessagePlaceholder/.test(client) && /WORKTREE_BACKFILL_URL/.test(client) && /backfillWorktrees/.test(client),
+  'tag message/backfill UI missing',
+)
+check(
   'client: worktree rows switch between checkouts',
   /WORKTREE_CONTINUE_URL/.test(client)
     && /WORKTREE_ENTER_URL/.test(client)

@@ -495,6 +495,28 @@ const repoBase = (dir) => dir.replace(/\\/g, '/')
   const restoredHead = sh(restored.path, ['rev-parse', '--abbrev-ref', 'HEAD']).trim()
   check('restore: checkout is on the original branch', restoredHead === 'rest/x', restoredHead)
 
+  // Old plugin-created worktrees can be registered by branch prefix, then the
+  // archive hook removes them without a per-session record.
+  {
+    const old = makeRepo()
+    const added = await ask(old.dir, `/dsh-git-bar/worktree/add${Q}`, 'POST', { branch: 'dsh-deadbeef-abcd' })
+    const skipped = await ask(old.dir, `/dsh-git-bar/worktree/add${Q}`, 'POST', { branch: 'feature/plain' })
+    const backfilled = await ask(old.dir, `/dsh-git-bar/worktree/backfill${Q}`, 'POST', {})
+    check(
+      'backfill: only generated branches registered',
+      backfilled.ok === true && backfilled.registered === 1,
+      JSON.stringify(backfilled),
+    )
+    const cleaned = await cleanupArchivedWorktree('session-deadbeef-0001')
+    check(
+      'backfill: archived session cleans by prefix',
+      cleaned.cleaned === true && !existsSync(added.path),
+      JSON.stringify(cleaned),
+    )
+    check('backfill: plain branch left alone', existsSync(join(skipped.path, '.git')), skipped.path)
+    rmSync(old.base, { recursive: true, force: true })
+  }
+
   rmSync(base, { recursive: true, force: true })
 }
 

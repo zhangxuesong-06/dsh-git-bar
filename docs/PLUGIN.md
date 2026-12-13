@@ -87,6 +87,7 @@
 | `POST /dsh-git-bar/worktree/create` | 立即为当前 Session 创建并进入待处理的工作树（进度条的重试）；会话忙 `session-busy` |
 | `POST /dsh-git-bar/worktree/continue` | 把 Session 从工作树切回主检出；`already-main` / `session-busy` |
 | `POST /dsh-git-bar/worktree/enter` | `{path}`：把 Session 切到另一个已登记的工作树；`already-current` / `not-listed` / `path-missing` / `session-busy` |
+| `POST /dsh-git-bar/worktree/backfill` | 扫描 `.agents/worktrees` 下 `dsh-<8位>-<4位>` 分支的旧工作树并按 Session 前缀登记；`registered`/`paths`，不碰普通分支 |
 | `POST /dsh-git-bar/worktree/restore` | `{path}`：为目录已丢失的登记重新检出（分支或游离 HEAD）；`branch-missing` / `path-exists` |
 | `POST /dsh-git-bar/branch/create` | `{name, from?, switch?, mode?}`：新建分支，可选切换；`switch` 且脏工作区时 `mode:'ask'` 返回 `dirty`、`'stash'` 先 stash；`branch-exists` / `bad-branch` |
 | `POST /dsh-git-bar/branch/delete` | `{name, force?}`：删除分支；`current-branch` / `unmerged` / `checked-out` |
@@ -96,7 +97,7 @@
 | `POST /dsh-git-bar/stash/apply` | `{ref, pop?}`：应用或弹出；冲突 `conflict`（stash 保留） |
 | `POST /dsh-git-bar/stash/drop` | `{ref}`：删除 stash |
 | `GET /dsh-git-bar/tags` | 列出标签 |
-| `POST /dsh-git-bar/tag/create` | `{name, target?, message?}`：轻量或附注标签 |
+| `POST /dsh-git-bar/tag/create` | `{name, target?, message?}`：`message` 为空建轻量标签，非空建附注标签 |
 | `POST /dsh-git-bar/cherry-pick` / `revert` | `{hash}`：重放提交；冲突 `conflict` |
 | `POST /dsh-git-bar/push` | 可选 `{followTags, forceWithLease}`：`--follow-tags` / `--force-with-lease`；`auto-commit` 同样透传 |
 | `GET /dsh-git-bar/github/status` | 登录状态与配置：`signedIn`、`account{login,name,id,avatarUrl,htmlUrl,email}`、`tokenKind`（`pat`/`device`）、`scopes`、`mcp{configured,envName}`、`config{cloneRoot,deviceClientId,useGithubIdentity}`。**不返回 token** |

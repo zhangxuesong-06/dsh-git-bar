@@ -855,11 +855,14 @@ function worktreeRegistryPath() {
 async function readWorktreeRegistry() {
   try {
     const parsed = JSON.parse(await readFile(worktreeRegistryPath(), 'utf8'))
-    if (parsed && typeof parsed === 'object' && parsed.sessions && typeof parsed.sessions === 'object') return parsed
+    if (parsed && typeof parsed === 'object' && parsed.sessions && typeof parsed.sessions === 'object') {
+      if (!parsed.backfilled || typeof parsed.backfilled !== 'object') parsed.backfilled = {}
+      return parsed
+    }
   } catch {
     /* first run or an unreadable file */
   }
-  return { sessions: {} }
+  return { sessions: {}, backfilled: {} }
 }
 
 async function writeWorktreeRegistry(registry) {
@@ -901,7 +904,92 @@ async function forgetWorktreeByPath(path) {
       changed = true
     }
   }
+  for (const [key, record] of Object.entries(registry.backfilled ?? {})) {
+    if (record && typeof record.path === 'string' && comparablePath(resolvePath(record.path)).toLowerCase() === wanted) {
+      delete registry.backfilled[key]
+      changed = true
+    }
+  }
   if (changed) await writeWorktreeRegistry(registry)
+}
+
+/** The eight-character Session prefix embedded in a generated worktree branch. */
+function worktreeSessionPrefix(sessionId) {
+  return String(sessionId ?? '')
+    .replace(/^session-/, '')
+    .replace(/[^A-Za-z0-9]/g, '')
+    .slice(0, 8)
+    .toLowerCase()
+}
+
+/**
+ * Register worktrees this plugin created before the registry existed. Only
+ * checkouts under `<root>/.agents/worktrees` whose branch matches the
+ * generated `dsh-<session8>-<4hex>` shape are admitted; archive cleanup then
+ * matches them by that Session prefix.
+ */
+export async function backfillWorktrees(ctx, sessionId) {
+  const id = String(sessionId ?? '').trim()
+  if (id === '') return { ok: false, reason: 'missing-session' }
+  const sessions = ctx.get('sessions')
+  const workingDirectory = ctx.get('workingDirectory')
+  const session = sessions && typeof sessions.get === 'function' ? sessions.get(id) : null
+  if (!session || !workingDirectory) return { ok: false, reason: 'session-busy' }
+  const cwd = workingDirectory.get(session)
+  const top = await repositoryRoot(cwd)
+  if (top === null) return { ok: false, reason: 'not-a-repository' }
+  const primary = (await primaryWorktreePath(top)) || top
+  const listing = await git(primary, ['worktree', 'list', '--porcelain'])
+  if (listing.failed) return { ok: false, reason: 'git-error', detail: clipText(listing.err || listing.out) }
+  const registry = await readWorktreeRegistry()
+  const dir = join(primary, WORKTREE_DIR)
+  const dirKey = comparablePath(dir).toLowerCase()
+  const known = new Set()
+  for (const record of Object.values(registry.sessions)) {
+    if (record && typeof record.path === 'string') known.add(comparablePath(resolvePath(record.path)).toLowerCase())
+  }
+  for (const record of Object.values(registry.backfilled)) {
+    if (record && typeof record.path === 'string') known.add(comparablePath(resolvePath(record.path)).toLowerCase())
+  }
+  const paths = []
+  for (const entry of parseWorktrees(listing.out)) {
+    const absolute = resolvePath(entry.path)
+    const key = comparablePath(absolute).toLowerCase()
+    if (key === dirKey || !key.startsWith(`${dirKey}/`)) continue
+    if (known.has(key)) continue
+    const match = /^dsh-([0-9a-f]{8})-[0-9a-f]{4}$/i.exec(String(entry.branch ?? ''))
+    if (!match) continue
+    registry.backfilled[key] = {
+      path: absolute,
+      branch: entry.branch,
+      root: primary,
+      prefix: match[1].toLowerCase(),
+      createdAt: new Date().toISOString(),
+    }
+    known.add(key)
+    paths.push(absolute)
+  }
+  if (paths.length > 0) await writeWorktreeRegistry(registry)
+  return { ok: true, registered: paths.length, paths }
+}
+
+/** Remove one registered checkout when it is clean and unlocked. */
+async function removeWorktreeIfClean(root, path) {
+  const listing = await git(root, ['worktree', 'list', '--porcelain'])
+  if (listing.failed) return { removed: false, reason: 'git-error' }
+  const entry = parseWorktrees(listing.out).find(
+    (row) => comparablePath(resolvePath(row.path)).toLowerCase() === comparablePath(resolvePath(path)).toLowerCase(),
+  )
+  if (!entry) return { removed: false, reason: 'not-listed' }
+  if (entry.locked) return { removed: false, reason: 'locked' }
+  const removed = await git(root, ['worktree', 'remove', resolvePath(entry.path)], 120_000)
+  if (removed.failed) {
+    return {
+      removed: false,
+      reason: /modified or untracked|contains modified|is not empty/i.test(removed.err || removed.out) ? 'dirty' : 'git-error',
+    }
+  }
+  return { removed: true, path: entry.path }
 }
 
 /**
@@ -913,37 +1001,61 @@ export async function cleanupArchivedWorktree(sessionId) {
   const id = String(sessionId ?? '').trim()
   if (id === '') return { cleaned: false, reason: 'missing-session' }
   const registry = await readWorktreeRegistry()
+  const prefix = worktreeSessionPrefix(id)
+  const cleaned = []
+  let reason = ''
+  let touched = false
+
   const record = registry.sessions[id]
-  if (!record || typeof record.path !== 'string') return { cleaned: false, reason: 'not-recorded' }
-  const root = typeof record.root === 'string' && record.root !== ''
-    ? record.root
-    : (await primaryWorktreePath(record.path)) || ''
-  if (root === '') {
-    delete registry.sessions[id]
-    await writeWorktreeRegistry(registry)
-    return { cleaned: false, reason: 'not-listed' }
-  }
-  const listing = await git(root, ['worktree', 'list', '--porcelain'])
-  if (listing.failed) return { cleaned: false, reason: 'git-error' }
-  const entry = parseWorktrees(listing.out).find(
-    (row) => comparablePath(resolvePath(row.path)).toLowerCase() === comparablePath(resolvePath(record.path)).toLowerCase(),
-  )
-  if (!entry) {
-    delete registry.sessions[id]
-    await writeWorktreeRegistry(registry)
-    return { cleaned: false, reason: 'not-listed' }
-  }
-  if (entry.locked) return { cleaned: false, reason: 'locked' }
-  const removed = await git(root, ['worktree', 'remove', resolvePath(entry.path)], 120_000)
-  if (removed.failed) {
-    return {
-      cleaned: false,
-      reason: /modified or untracked|contains modified|is not empty/i.test(removed.err || removed.out) ? 'dirty' : 'git-error',
+  if (record && typeof record.path === 'string') {
+    const root = typeof record.root === 'string' && record.root !== ''
+      ? record.root
+      : (await primaryWorktreePath(record.path)) || ''
+    if (root === '') {
+      delete registry.sessions[id]
+      touched = true
+      reason = 'not-listed'
+    } else {
+      const result = await removeWorktreeIfClean(root, record.path)
+      if (result.removed) {
+        cleaned.push(result.path)
+        delete registry.sessions[id]
+        touched = true
+      } else {
+        reason = result.reason
+        if (result.reason === 'not-listed') {
+          delete registry.sessions[id]
+          touched = true
+        }
+      }
     }
   }
-  delete registry.sessions[id]
-  await writeWorktreeRegistry(registry)
-  return { cleaned: true, path: entry.path }
+
+  if (prefix !== '') {
+    for (const [key, entry] of Object.entries(registry.backfilled)) {
+      if (!entry || entry.prefix !== prefix) continue
+      if (typeof entry.path !== 'string' || typeof entry.root !== 'string' || entry.root === '') {
+        delete registry.backfilled[key]
+        touched = true
+        continue
+      }
+      const result = await removeWorktreeIfClean(entry.root, entry.path)
+      if (result.removed) {
+        cleaned.push(result.path)
+        delete registry.backfilled[key]
+        touched = true
+      } else if (result.reason === 'not-listed') {
+        delete registry.backfilled[key]
+        touched = true
+      } else {
+        reason = result.reason
+      }
+    }
+  }
+
+  if (touched) await writeWorktreeRegistry(registry)
+  if (cleaned.length > 0) return { cleaned: true, paths: cleaned, path: cleaned[0] }
+  return { cleaned: false, reason: reason || 'not-recorded' }
 }
 
 /** Read the Session id of an Agent. */
@@ -5906,6 +6018,15 @@ async function handle(ctx, req, res) {
         return
       }
       send(200, await createSessionWorktreeNow(ctx, url.searchParams.get('session') || ''))
+      return
+    }
+
+    if (action === 'worktree/backfill') {
+      if (req.method !== 'POST') {
+        send(405, { ok: false, reason: 'method-not-allowed' })
+        return
+      }
+      send(200, await backfillWorktrees(ctx, url.searchParams.get('session') || ''))
       return
     }
 

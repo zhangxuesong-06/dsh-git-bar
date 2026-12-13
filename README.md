@@ -28,8 +28,8 @@
 | **GitHub MCP** | 登录后把 token 写进 Harness 家目录的 `.env`，随包附带的 `dsh-mcp-client` 行会连接 GitHub 官方远程 MCP（`https://api.githubcopilot.com/mcp/`），会话里出现 `mcp__github__*` 工具；**重启 DSH 后生效**，退出登录会清掉变量与连接 |
 | 右侧栏「开始」页 | 一张「代码审查」卡片：没选文件时列出现有改动，点一条即审查 |
 | 新会话的建议行 | 输入框上方一行建议（来自当前工作区的 Git 状态与远端仓库）：**每次进入新会话只展示一条**（不轮播），悬停显示详细解释，点击把提示词填入对话框。位置锚定在输入区布局里——输入框变高、左右侧栏开合、窗口缩放时**同一帧跟着走**，不会滞后或停在原地 |
-| **工作树管理** | 胶囊头部的「工作树」按钮（新会话页工作区行也有入口）列出仓库全部检出：路径、分支/游离 HEAD、短哈希、主检出/锁定/失效登记；可**打开为工作区**、**移除**（非主检出、未锁定，二次确认，脏工作树拒绝）、**清理失效登记**。官方 worktree 已启用时只做这些补全；未启用时还能**新建**（分支 + 起点 + 默认 `.agents/worktrees/<分支>`，建完直接开新工作区） |
-| **分支管理** | 分支面板可新建分支（可选创建并切换）、重命名当前分支、删除分支（当前分支与被其他工作树占用的拒绝；未合并需再次确认后强制删除）；同面板列出标签并可在当前分支创建标签 |
+| **工作树管理** | 胶囊头部的「工作树」按钮（新会话页工作区行也有入口）列出仓库全部检出：路径、分支/游离 HEAD、短哈希、主检出/锁定/失效登记；可**打开为工作区**、**移除**（非主检出、未锁定，二次确认，脏工作树拒绝）、**清理失效登记**、**登记旧工作树**（旧版本创建、未登记的 `dsh-*` 工作树按 Session 前缀补登记，归档时自动清理）。官方 worktree 已启用时只做这些补全；未启用时还能**新建**（分支 + 起点 + 默认 `.agents/worktrees/<分支>`，建完直接开新工作区） |
+| **分支管理** | 分支面板可新建分支（可选创建并切换）、重命名当前分支、删除分支（当前分支与被其他工作树占用的拒绝；未合并需再次确认后强制删除）；同面板列出标签并可在当前分支创建标签（填写说明即为附注标签） |
 | **Stash** | 胶囊头部的 stash 入口：保存当前改动（可选包含未跟踪文件）、查看列表、应用 / 弹出 / 删除；冲突时 stash 保留并提示去文件列表解决 |
 | **提交重放** | 提交详情可 Cherry-pick / Revert（二次确认；冲突提示去文件列表解决） |
 | **推送选项** | 提交面板的「包含标签」「强制推送（with-lease）」；强制推送需再次点击推送确认 |
@@ -44,10 +44,10 @@
 
 | 方式 | 输入 |
 | --- | --- |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.12.1` |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.13.0` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.12.1.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.13.0.tgz` |
 
 对应的工具调用：
 
@@ -114,6 +114,7 @@ conversation.session.header          会话 ID → ctx.sessions.get(id)
 | `POST /dsh-git-bar/worktree/prune` | 清理目录已不存在的登记（`git worktree prune -v`），返回 `pruned` 行 |
 | `POST /dsh-git-bar/worktree/continue` | 把当前 Session 的工作目录从它所在的工作树切回仓库主检出（`workspace.set`，通过 Agent maintenance 执行）；工作树与分支保留，已在主检出返回 `already-main`，会话忙/未加载返回 `session-busy` |
 | `POST /dsh-git-bar/worktree/enter` | body `{path}`：把当前 Session 的工作目录切到一个已登记、目录存在的工作树；已是该检出返回 `already-current`，未登记 `not-listed`，目录不存在 `path-missing`，会话忙 `session-busy` |
+| `POST /dsh-git-bar/worktree/backfill` | 扫描 `<主检出>/.agents/worktrees` 下分支形如 `dsh-<8位>-<4位>` 的旧工作树并按 Session 前缀登记；返回 `registered`/`paths`。只登记插件生成的形状，普通分支与手动工作树不动 |
 | `POST /dsh-git-bar/worktree/create` | 立即为当前 Session 创建并进入待处理的工作树（进度条的重试按钮）；会话忙返回 `session-busy`，失败返回原因并保留请求 |
 | `POST /dsh-git-bar/worktree/restore` | body `{path}`：为已登记但目录不存在的检出重新 `git worktree add`（按分支或游离 HEAD）；分支已删除 `branch-missing`，目录已存在 `path-exists` |
 | `GET /dsh-git-bar/worktree/status` | 返回 `{pending, creating, failed, phase, branch, from, created, error}`；进度条据此显示阶段与重试 |

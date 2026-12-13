@@ -88,6 +88,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-13 | v1.11.0 | **切分支保护与仅暂存提交**：`switch` 在脏工作区先返回改动数，客户端给「先 stash / 直接切 / 取消」；`auto-commit` 支持 `stagedOnly`（只提交 index，未暂存保留）；测试覆盖 dirty/stash/direct 与空暂存 |
 | 12-13 | v1.12.0 | **图谱与新建分支接入脏工作区保护**：图谱切分支、`branch/create` 的 `switch:true` 都先返回 `dirty`，客户端复用 stash/direct/cancel；`mode:'stash'` 先 `stash push -u` 再建分支并切换 |
 | 12-13 | v1.12.1 | **启动与性能排查**：路由注册包 try/catch、新增 `test/startup.test.mjs`；工作树进度轮询自适应（活跃 1.5s/空闲 4s/闲置 15s/隐藏暂停）；`branch/create` 改为先建分支再 stash |
+| 12-13 | v1.13.0 | **附注标签与旧工作树登记**：标签区加说明输入（填写即 `tag -a`）；`worktree/backfill` 把旧版本未登记的 `dsh-*` 工作树按分支里的 Session 前缀登记，归档时按前缀清理（干净且未锁定） |
 
 ## 4. 关键决策（含理由）
 

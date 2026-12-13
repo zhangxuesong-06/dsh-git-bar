@@ -76,6 +76,7 @@ window.__ModuleLoader__.load({
     var WORKTREE_ADD_URL = '/dsh-git-bar/worktree/add'
     var WORKTREE_REMOVE_URL = '/dsh-git-bar/worktree/remove'
     var WORKTREE_PRUNE_URL = '/dsh-git-bar/worktree/prune'
+    var WORKTREE_BACKFILL_URL = '/dsh-git-bar/worktree/backfill'
     var WORKTREE_REQUEST_URL = '/dsh-git-bar/worktree/request'
     var WORKTREE_CANCEL_URL = '/dsh-git-bar/worktree/cancel'
     var WORKTREE_CONTINUE_URL = '/dsh-git-bar/worktree/continue'
@@ -613,6 +614,9 @@ window.__ModuleLoader__.load({
       worktreeRemoving: '移除中…',
       worktreePrune: '清理失效登记',
       worktreePruned: '已清理 {count} 条失效登记',
+      worktreeBackfill: '登记旧工作树',
+      worktreeBackfilling: '登记中…',
+      worktreeBackfilled: '已登记 {n} 个旧工作树',
       worktreeCreated: '已创建工作树 {branch}',
       worktreeRemoved: '工作树已移除',
       worktreeBasedOn: '基于 {branch}',
@@ -675,6 +679,7 @@ window.__ModuleLoader__.load({
       tags: '标签',
       tagCreate: '创建标签',
       tagNamePlaceholder: '标签名',
+      tagMessagePlaceholder: '说明（可选，填写后为附注标签）',
       tagBad: '标签名不合法',
       tagExists: '标签已存在',
       switchDirtyTitle: '有 {n} 个未提交改动',
@@ -1209,6 +1214,9 @@ window.__ModuleLoader__.load({
       worktreeRemoving: 'Removing…',
       worktreePrune: 'Prune stale entries',
       worktreePruned: 'Pruned {count} stale entries',
+      worktreeBackfill: 'Register old worktrees',
+      worktreeBackfilling: 'Registering…',
+      worktreeBackfilled: 'Registered {n} old worktrees',
       worktreeCreated: 'Created worktree {branch}',
       worktreeRemoved: 'Worktree removed',
       worktreeBasedOn: 'From {branch}',
@@ -1271,6 +1279,7 @@ window.__ModuleLoader__.load({
       tags: 'Tags',
       tagCreate: 'Create tag',
       tagNamePlaceholder: 'Tag name',
+      tagMessagePlaceholder: 'Message (optional, annotated tag)',
       tagBad: 'Invalid tag name',
       tagExists: 'That tag already exists',
       switchDirtyTitle: '{n} uncommitted changes',
@@ -9634,6 +9643,9 @@ window.__ModuleLoader__.load({
       var tagNameHook = useState('')
       var tagName = tagNameHook[0]
       var setTagName = tagNameHook[1]
+      var tagMessageHook = useState('')
+      var tagMessage = tagMessageHook[0]
+      var setTagMessage = tagMessageHook[1]
       var tagBusyHook = useState(false)
       var tagBusy = tagBusyHook[0]
       var setTagBusy = tagBusyHook[1]
@@ -9803,7 +9815,11 @@ window.__ModuleLoader__.load({
           withQuery(TAG_CREATE_URL, [{ key: 'session', value: sessionId }]),
           {
             method: 'POST',
-            body: JSON.stringify({ name: name, target: listing && listing.ok === true ? toText(listing.current) : 'HEAD' })
+            body: JSON.stringify({
+              name: name,
+              message: toText(tagMessage).trim(),
+              target: listing && listing.ok === true ? toText(listing.current) : 'HEAD'
+            })
           },
           function (result) {
             if (!alive.current) return
@@ -9813,6 +9829,7 @@ window.__ModuleLoader__.load({
               return
             }
             setTagName('')
+            setTagMessage('')
             setReload(function (value) { return value + 1 })
           }
         )
@@ -10041,6 +10058,17 @@ window.__ModuleLoader__.load({
               disabled: tagBusy,
               onChange: function (event) {
                 setTagName(event && event.target ? event.target.value : '')
+              }
+            }),
+            h('input', {
+              type: 'text',
+              className: 'gitbar-github-input',
+              value: tagMessage,
+              placeholder: t('tagMessagePlaceholder'),
+              'aria-label': t('tagMessagePlaceholder'),
+              disabled: tagBusy,
+              onChange: function (event) {
+                setTagMessage(event && event.target ? event.target.value : '')
               }
             }),
             h(
@@ -16796,6 +16824,13 @@ window.__ModuleLoader__.load({
         })
       }
 
+      function backfillWorktrees() {
+        post(WORKTREE_BACKFILL_URL, {}, 'backfill', function (result) {
+          var count = result && typeof result.registered === 'number' ? result.registered : 0
+          setNotice(toText(t('worktreeBackfilled')).replace('{n}', String(count)))
+        })
+      }
+
       function restoreWorktree(path) {
         post(WORKTREE_RESTORE_URL, { path: toText(path) }, 'restore', function (result) {
           setNotice(toText(t('worktreeRestored')).replace('{path}', toText(result && result.path)))
@@ -16833,6 +16868,16 @@ window.__ModuleLoader__.load({
               pending === 'prune' ? t('worktreeRemoving') : t('worktreePrune')
             )
             : null,
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-btn',
+              disabled: pending !== '',
+              onClick: backfillWorktrees
+            },
+            pending === 'backfill' ? t('worktreeBackfilling') : t('worktreeBackfill')
+          ),
           official
             ? null
             : h(
