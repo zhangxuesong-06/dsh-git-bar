@@ -1204,7 +1204,7 @@ export function installWorktreeHooks(ctx) {
 }
 
 /** Switch the work tree to a local branch; every refusal carries its reason. */
-async function switchBranch(root, requested) {
+async function switchBranch(root, requested, options = {}) {
   if (typeof requested !== 'string' || requested.length === 0) return { ok: false, reason: 'missing-branch' }
   if (requested.startsWith('-')) return { ok: false, reason: 'invalid-branch' }
 
@@ -1216,16 +1216,36 @@ async function switchBranch(root, requested) {
   }
 
   const status = await git(root, ['status', '--porcelain=v1', '-z', '-uall'])
-  if (parseStatus(status.out).some((file) => file.conflicted)) {
+  const files = parseStatus(status.out)
+  if (files.some((file) => file.conflicted)) {
     return { ok: false, reason: 'conflicts' }
+  }
+  const mode = typeof options.mode === 'string' ? options.mode : ''
+  const dirty = files.length > 0
+  // `ask` lets the client offer "stash first" before anything moves; a plain
+  // switch keeps Git's own carry/refuse behavior for older callers.
+  if (dirty && mode === 'ask') {
+    return { ok: false, reason: 'dirty', branch: requested, files: files.length }
+  }
+  let stashed = false
+  if (dirty && mode === 'stash') {
+    const stash = await git(root, ['stash', 'push', '-u', '-m', `dsh: switch to ${requested}`], 60_000)
+    if (stash.failed) return { ok: false, reason: 'stash-failed', detail: clipText(stash.err || stash.out) }
+    stashed = true
   }
 
   const switched = await git(root, ['switch', requested], 60_000)
   if (switched.failed) {
     const detail = `${switched.err}\n${switched.out}`.trim().split('\n').filter(Boolean).slice(0, 6).join('\n')
-    return { ok: false, reason: 'switch-failed', detail }
+    return {
+      ok: false,
+      reason: 'switch-failed',
+      detail,
+      stashed,
+      stashRef: stashed ? 'stash@{0}' : '',
+    }
   }
-  return { ok: true, branch: requested }
+  return { ok: true, branch: requested, stashed, stashRef: stashed ? 'stash@{0}' : '' }
 }
 
 /** Create a local branch from a commit-ish, optionally switching to it. */
@@ -1834,9 +1854,20 @@ async function autoCommit(root, state, options = {}) {
     createdBranch = branchName
   }
 
-  const generatedSubject = `${commitType(paths)}: auto-commit ${paths.length} file${paths.length === 1 ? '' : 's'}`
-  const listed = paths.slice(0, 25).join('\n')
-  const generatedBody = paths.length > 25 ? `${listed}\n... and ${paths.length - 25} more` : listed
+  let commitPaths = paths
+  if (options.stagedOnly === true) {
+    // Commit only what the index already holds; unstaged changes stay behind.
+    const cached = await git(root, ['diff', '--cached', '--name-only'])
+    commitPaths = cached.out
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '')
+    if (commitPaths.length === 0) return { ok: false, reason: 'nothing-staged' }
+  }
+
+  const generatedSubject = `${commitType(commitPaths)}: auto-commit ${commitPaths.length} file${commitPaths.length === 1 ? '' : 's'}`
+  const listed = commitPaths.slice(0, 25).join('\n')
+  const generatedBody = commitPaths.length > 25 ? `${listed}\n... and ${commitPaths.length - 25} more` : listed
   let subject = generatedSubject
   let body = generatedBody
   if (wantedMessage !== '') {
@@ -1846,9 +1877,11 @@ async function autoCommit(root, state, options = {}) {
     body = lines.join('\n').trim()
   }
 
-  const staged = await git(root, ['add', '-A'])
-  if (staged.failed) {
-    return { ok: false, reason: 'git-error', detail: clipText(staged.err || staged.out) }
+  if (options.stagedOnly !== true) {
+    const staged = await git(root, ['add', '-A'])
+    if (staged.failed) {
+      return { ok: false, reason: 'git-error', detail: clipText(staged.err || staged.out) }
+    }
   }
 
   const commitArgs = [...(Array.isArray(options.identity) ? options.identity : []), 'commit', '-m', subject]
@@ -1884,7 +1917,7 @@ async function autoCommit(root, state, options = {}) {
     hash: fullResult.out.trim(),
     subject,
     message: body === '' ? subject : `${subject}\n\n${body}`,
-    files: paths.length,
+    files: commitPaths.length,
     branch,
     createdBranch,
     pushed: push.pushed === true,
@@ -5677,7 +5710,9 @@ async function handle(ctx, req, res) {
         return
       }
       if (typeof payload.branch === 'string' && payload.branch.length > 0) {
-        send(200, await switchBranch(root, payload.branch))
+        send(200, await switchBranch(root, payload.branch, {
+          mode: typeof payload.mode === 'string' ? payload.mode : '',
+        }))
         return
       }
       send(200, await detachTo(root, payload.detach))

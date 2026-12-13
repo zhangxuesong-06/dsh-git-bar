@@ -676,6 +676,12 @@ window.__ModuleLoader__.load({
       tagNamePlaceholder: '标签名',
       tagBad: '标签名不合法',
       tagExists: '标签已存在',
+      switchDirtyTitle: '有 {n} 个未提交改动',
+      switchStashFirst: '先 stash 再切换',
+      switchDirect: '直接切换',
+      switchFailedStashed: '切换失败，改动已存入 stash',
+      commitStagedOnly: '仅提交已暂存',
+      nothingStaged: '暂存区没有改动',
       pushFollowTags: '包含标签',
       pushForceWithLease: '强制推送（with-lease）',
       pushForceConfirm: '再次点击「推送」确认强制推送',
@@ -1265,6 +1271,12 @@ window.__ModuleLoader__.load({
       tagNamePlaceholder: 'Tag name',
       tagBad: 'Invalid tag name',
       tagExists: 'That tag already exists',
+      switchDirtyTitle: '{n} uncommitted changes',
+      switchStashFirst: 'Stash first, then switch',
+      switchDirect: 'Switch directly',
+      switchFailedStashed: 'Switch failed; changes were saved to the stash',
+      commitStagedOnly: 'Commit staged only',
+      nothingStaged: 'Nothing is staged',
       pushFollowTags: 'Include tags',
       pushForceWithLease: 'Force push (with-lease)',
       pushForceConfirm: 'Click Push again to confirm the force push',
@@ -8854,6 +8866,9 @@ window.__ModuleLoader__.load({
       '.gitbar-pushoptions-warn{font-size:11px;color:var(--dsw-alias-state-warn-primary)}',
       '.gitbar-taglist{display:flex;flex-wrap:wrap;gap:4px;max-height:88px;overflow:auto}',
       '.gitbar-tag{max-width:140px;padding:1px 6px;border-radius:5px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-switchdirty{display:flex;flex-direction:column;gap:6px;padding:6px 8px;border:1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 40%, transparent);border-radius:8px;background:var(--dsw-alias-bg-layer-1);font-size:11px;color:var(--dsw-alias-state-warn-primary)}',
+      '.gitbar-switchdirty-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-switchdirty-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
       '.gitbar-gp-search{display:flex;align-items:center;gap:6px}',
       '.gitbar-gp-address{display:flex;align-items:center;gap:6px}',
       '.gitbar-gp-label{flex:0 0 auto;font-size:11px;color:var(--dsw-alias-label-secondary)}',
@@ -9621,6 +9636,9 @@ window.__ModuleLoader__.load({
       var tagErrorHook = useState('')
       var tagError = tagErrorHook[0]
       var setTagError = tagErrorHook[1]
+      var dirtyPromptHook = useState(null)
+      var dirtyPrompt = dirtyPromptHook[0]
+      var setDirtyPrompt = dirtyPromptHook[1]
 
       useEffect(function () {
         alive.current = true
@@ -9652,7 +9670,7 @@ window.__ModuleLoader__.load({
         })
       }, [sessionId, reload])
 
-      function choose(branchName) {
+      function choose(branchName, mode) {
         var name = toText(branchName)
         if (!name || pending) return
         if (listing && listing.ok === true && name === listing.current) return
@@ -9665,12 +9683,13 @@ window.__ModuleLoader__.load({
         setPending(name)
         switchAbort.current = requestJson(
           withQuery(SWITCH_URL, [{ key: 'session', value: sessionId }]),
-          { method: 'POST', body: JSON.stringify({ branch: name }) },
+          { method: 'POST', body: JSON.stringify({ branch: name, mode: mode || undefined }) },
           function (payload) {
             if (!alive.current) return
             setPending('')
             switchAbort.current = null
             if (payload.ok === true) {
+              setDirtyPrompt(null)
               try {
                 if (typeof props.onSwitched === 'function') props.onSwitched(toText(payload.branch) || name)
               } catch (error) {
@@ -9678,7 +9697,11 @@ window.__ModuleLoader__.load({
               }
               return
             }
-            setFailure({ reason: toText(payload.reason), detail: toText(payload.detail) })
+            if (toText(payload.reason) === 'dirty') {
+              setDirtyPrompt({ branch: name, files: toNumber(payload.files) || 0 })
+              return
+            }
+            setFailure({ reason: toText(payload.reason), detail: toText(payload.detail), stashed: payload.stashed === true })
           }
         )
       }
@@ -9842,7 +9865,7 @@ window.__ModuleLoader__.load({
           ? h(
             'div',
             { className: 'gitbar-picker-error', role: 'alert' },
-            h('span', { className: 'gitbar-picker-errmsg' }, switchFailureText(failure.reason, t)),
+            h('span', { className: 'gitbar-picker-errmsg' }, failure.stashed ? t('switchFailedStashed') : switchFailureText(failure.reason, t)),
             failure.detail ? h('pre', { className: 'gitbar-switch-detail' }, failure.detail) : null,
             h(
               'button',
@@ -9856,6 +9879,47 @@ window.__ModuleLoader__.load({
                 }
               },
               closeGlyph()
+            )
+          )
+          : null
+
+        var dirtyNode = dirtyPrompt
+          ? h(
+            'div',
+            { className: 'gitbar-switchdirty', role: 'alert' },
+            h(
+              'div',
+              { className: 'gitbar-switchdirty-text' },
+              toText(t('switchDirtyTitle')).replace('{n}', String(dirtyPrompt.files)) + ' · ' + dirtyPrompt.branch
+            ),
+            h(
+              'div',
+              { className: 'gitbar-switchdirty-actions' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn gitbar-github-primary',
+                  disabled: pending !== '',
+                  onClick: function () { choose(dirtyPrompt.branch, 'stash') }
+                },
+                t('switchStashFirst')
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn',
+                  disabled: pending !== '',
+                  onClick: function () { choose(dirtyPrompt.branch, 'direct') }
+                },
+                t('switchDirect')
+              ),
+              h(
+                'button',
+                { type: 'button', className: 'gitbar-btn', disabled: pending !== '', onClick: function () { setDirtyPrompt(null) } },
+                t('cancel')
+              )
             )
           )
           : null
@@ -10004,6 +10068,7 @@ window.__ModuleLoader__.load({
             )
           ),
           failureNode,
+          dirtyNode,
           content,
           opsNode,
           tagsNode
@@ -15459,10 +15524,15 @@ window.__ModuleLoader__.load({
 
       var countsAll = toNumber(props.countsAll)
       if (countsAll === null) countsAll = 0
+      var countsStaged = toNumber(props.countsStaged)
+      if (countsStaged === null) countsStaged = 0
       var ahead = toNumber(props.ahead)
       if (ahead === null) ahead = 0
       var upstream = toText(props.upstream)
-      var canCommit = countsAll > 0
+      var stagedOnlyHook = useState(false)
+      var stagedOnly = stagedOnlyHook[0]
+      var setStagedOnly = stagedOnlyHook[1]
+      var canCommit = stagedOnly ? countsStaged > 0 : countsAll > 0
       var canPush = countsAll > 0 || ahead > 0 || upstream === ''
 
       var messageHook = useState('')
@@ -15655,6 +15725,7 @@ window.__ModuleLoader__.load({
         var body = { message: toText(message).trim(), push: shouldPush === true }
         if (shouldPush === true && followTags) body.followTags = true
         if (shouldPush === true && forceWithLease) body.forceWithLease = true
+        if (stagedOnly) body.stagedOnly = true
         if (detached) body.branch = toText(branch).trim()
         try {
           if (commitAbort.current) commitAbort.current()
@@ -16071,6 +16142,26 @@ window.__ModuleLoader__.load({
             )
           )
         }
+        children.push(
+          h(
+            'div',
+            { className: 'gitbar-pushoptions', key: 'commitoptions' },
+            h(
+              'label',
+              { className: 'gitbar-stash-check' },
+              h('input', {
+                type: 'checkbox',
+                checked: stagedOnly,
+                disabled: busy,
+                onChange: function (event) {
+                  setStagedOnly(Boolean(event && event.target && event.target.checked))
+                }
+              }),
+              t('commitStagedOnly')
+            ),
+            stagedOnly && countsStaged === 0 ? h('span', { className: 'gitbar-pushoptions-warn' }, t('nothingStaged')) : null
+          )
+        )
         if (canPush) {
           children.push(
             h(
@@ -17314,6 +17405,7 @@ window.__ModuleLoader__.load({
               githubIdentity: Boolean(props.github && props.github.ok === true && props.github.config && props.github.config.useGithubIdentity === true),
               onGithubIdentity: props.onGithubIdentity,
               countsAll: toNumber(state && state.counts && state.counts.all) || 0,
+              countsStaged: toNumber(state && state.counts && state.counts.staged) || 0,
               ahead: toNumber(state && state.ahead) || 0,
               upstream: state ? toText(state.upstream) : '',
               onClose: props.onCloseCommitPanel,

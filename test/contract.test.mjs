@@ -267,6 +267,26 @@ check(
   'push options missing',
 )
 check(
+  'host: branch switch offers a stash-or-direct choice',
+  /mode === 'ask'/.test(host) && /reason: 'dirty'/.test(host) && /'stash', 'push'/.test(host),
+  'switch stash guard missing',
+)
+check(
+  'host: auto-commit can commit only the index',
+  /stagedOnly === true/.test(host) && /nothing-staged/.test(host),
+  'staged-only commit missing',
+)
+check(
+  'client: dirty switch prompt is rendered',
+  /switchDirtyTitle/.test(client) && /switchStashFirst/.test(client) && /switchDirect/.test(client),
+  'dirty prompt missing',
+)
+check(
+  'client: commit panel offers staged-only mode',
+  /commitStagedOnly/.test(client) && /countsStaged/.test(client),
+  'staged-only UI missing',
+)
+check(
   'client: worktree rows switch between checkouts',
   /WORKTREE_CONTINUE_URL/.test(client)
     && /WORKTREE_ENTER_URL/.test(client)

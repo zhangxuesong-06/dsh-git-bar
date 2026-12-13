@@ -85,6 +85,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-12 | v1.9.0 | **日常 Git**：分支新建（可选切换）/重命名/删除（未合并需强制确认）、Stash 保存/列表/应用/弹出/删除、提交详情 Cherry-pick/Revert；`push` 支持 `followTags`/`forceWithLease`；新增 `test/daily.test.mjs` 覆盖分支/stash/标签/重放 |
 | 12-12 | v1.9.1 | **修复归档登记时序**：创建成功后先 `await recordCreatedWorktree` 再清 `pending`，否则慢磁盘上调用方会看到 `pending=false` 但登记还没落盘（v1.9.0 的 publish 因该测试抢跑失败，版本顺延） |
 | 12-13 | v1.10.0 | **标签与推送选项**：分支面板列出最近标签并在当前分支创建（重名/非法名提示）；提交面板「包含标签」与「强制推送（with-lease）」，强制需再次点击确认，选项透传 `auto-commit`/`push` |
+| 12-13 | v1.11.0 | **切分支保护与仅暂存提交**：`switch` 在脏工作区先返回改动数，客户端给「先 stash / 直接切 / 取消」；`auto-commit` 支持 `stagedOnly`（只提交 index，未暂存保留）；测试覆盖 dirty/stash/direct 与空暂存 |
 
 ## 4. 关键决策（含理由）
 

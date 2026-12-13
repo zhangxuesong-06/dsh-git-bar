@@ -147,6 +147,39 @@ const Q = '?session=s1'
   rmSync(base, { recursive: true, force: true })
 }
 
+// ── dirty switch and staged-only commit ──────────────────────────────────
+{
+  const { base, dir } = makeRepo()
+  sh(dir, ['branch', 'topic'])
+  writeFileSync(join(dir, 'a.js'), 'dirty\n')
+  const asked = await ask(dir, `/dsh-git-bar/switch${Q}`, 'POST', { branch: 'topic', mode: 'ask' })
+  check('switch: dirty reported before moving', asked.ok === false && asked.reason === 'dirty' && asked.files === 1, JSON.stringify(asked))
+  const stashed = await ask(dir, `/dsh-git-bar/switch${Q}`, 'POST', { branch: 'topic', mode: 'stash' })
+  check(
+    'switch: stash then switch',
+    stashed.ok === true && stashed.stashed === true && sh(dir, ['status', '--porcelain']).trim() === '',
+    JSON.stringify(stashed),
+  )
+  const stashList = await ask(dir, `/dsh-git-bar/stashes${Q}`)
+  check('switch: changes are in a stash', stashList.ok === true && stashList.stashes.length === 1, JSON.stringify(stashList))
+  sh(dir, ['switch', 'main'])
+  writeFileSync(join(dir, 'a.js'), 'carry\n')
+  const direct = await ask(dir, `/dsh-git-bar/switch${Q}`, 'POST', { branch: 'topic', mode: 'direct' })
+  check('switch: direct keeps the changes', direct.ok === true && sh(dir, ['status', '--porcelain']).includes('a.js'), JSON.stringify(direct))
+
+  writeFileSync(join(dir, 'one.txt'), '1\n')
+  writeFileSync(join(dir, 'two.txt'), '2\n')
+  sh(dir, ['add', 'one.txt'])
+  const stagedCommit = await ask(dir, `/dsh-git-bar/auto-commit${Q}`, 'POST', { message: 'staged only', stagedOnly: true })
+  check('commit: staged-only commits one file', stagedCommit.ok === true && stagedCommit.files === 1, JSON.stringify(stagedCommit))
+  const landed = sh(dir, ['show', '--name-only', '--format=', 'HEAD']).trim()
+  check('commit: only the staged file landed', landed === 'one.txt', landed)
+  check('commit: the unstaged file remains', sh(dir, ['status', '--porcelain']).includes('two.txt'), sh(dir, ['status', '--porcelain']))
+  const nothingStaged = await ask(dir, `/dsh-git-bar/auto-commit${Q}`, 'POST', { message: 'again', stagedOnly: true })
+  check('commit: nothing staged refused', nothingStaged.ok === false && nothingStaged.reason === 'nothing-staged', JSON.stringify(nothingStaged))
+  rmSync(base, { recursive: true, force: true })
+}
+
 console.log(JSON.stringify(results, null, 2))
 const failed = results.filter((entry) => !entry.ok)
 console.log(failed.length === 0 ? 'ALL CHECKS PASSED' : `FAILED: ${failed.map((entry) => entry.name).join(', ')}`)
