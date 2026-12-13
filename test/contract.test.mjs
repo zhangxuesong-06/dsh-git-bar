@@ -293,7 +293,7 @@ check(
 )
 check(
   'client: graph and create-branch reuse the dirty prompt',
-  /dirtySwitch/.test(client) && /gitbar-graph-dirty/.test(client) && /createBranch\(true, mode\)/.test(client),
+  /dirtySwitch/.test(client) && /gitbar-graph-dirty/.test(client) && /createBranch\(true, mode, prompt\.branch\)/.test(client),
   'graph/create dirty prompt missing',
 )
 check(
@@ -315,6 +315,26 @@ check(
   'client: tags accept a message and worktrees offer backfill',
   /tagMessagePlaceholder/.test(client) && /WORKTREE_BACKFILL_URL/.test(client) && /backfillWorktrees/.test(client),
   'tag message/backfill UI missing',
+)
+check(
+  'client: requests carry a watchdog',
+  /reason: 'timeout'/.test(client) && /timeoutMs/.test(client),
+  'request timeout missing',
+)
+check(
+  'host: a route cannot answer twice',
+  /res\.headersSent/.test(host),
+  'double-send guard missing',
+)
+check(
+  'host: the suggestion cache stays bounded',
+  /function rememberSuggestion/.test(host) && /suggestionCache\.size > 200/.test(host),
+  'suggestion cache cap missing',
+)
+check(
+  'host: worktree existence is checked in parallel',
+  /Promise\.all\(entries\.map\(async \(row\)/.test(host),
+  'parallel worktree stat missing',
 )
 check(
   'client: worktree rows switch between checkouts',

@@ -69,6 +69,23 @@ function baseCtx(overrides = {}) {
 }
 
 {
+  let threw = null
+  try {
+    apply(
+      baseCtx({
+        webServer: { register: () => () => {} },
+        on() {
+          throw new Error('event conflict')
+        },
+      }),
+    )
+  } catch (error) {
+    threw = error
+  }
+  check('startup: an event conflict never escapes apply', threw === null, threw ? String(threw.message) : '')
+}
+
+{
   const events = []
   let threw = null
   try {

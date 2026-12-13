@@ -1559,12 +1559,24 @@ window.__ModuleLoader__.load({
     function requestJson(url, options, done) {
       var controller = null
       var disposed = false
+      var settled = false
+      var timer = null
+      var timeoutMs = options && typeof options.timeoutMs === 'number' ? options.timeoutMs : 120000
       try {
         if (typeof AbortController === 'function') controller = new AbortController()
       } catch (error) {
         controller = null
       }
+      function clearTimer() {
+        if (timer !== null) {
+          clearTimeout(timer)
+          timer = null
+        }
+      }
       function finish(payload) {
+        if (settled) return
+        settled = true
+        clearTimer()
         if (disposed) return
         done(payload && typeof payload === 'object' ? payload : { ok: false })
       }
@@ -1585,6 +1597,19 @@ window.__ModuleLoader__.load({
           init.headers = { 'content-type': 'application/json', accept: 'application/json' }
         }
         if (options && options.body !== undefined) init.body = options.body
+        // A hung route must not leave a button spinning forever. Two minutes is
+        // longer than the slowest Host operation (push/clone), so this only
+        // trips on a genuinely stuck connection.
+        if (timeoutMs > 0) {
+          timer = setTimeout(function () {
+            try {
+              if (controller) controller.abort()
+            } catch (error) {
+              /* ignore */
+            }
+            finish({ ok: false, reason: 'timeout' })
+          }, timeoutMs)
+        }
         fetch(url, init)
           .then(function (response) {
             return response.json()
@@ -1598,6 +1623,7 @@ window.__ModuleLoader__.load({
       }
       return function () {
         disposed = true
+        clearTimer()
         try {
           if (controller) controller.abort()
         } catch (error) {
@@ -5322,6 +5348,11 @@ window.__ModuleLoader__.load({
         try {
           timer.current = setInterval(function () {
             if (!alive.current) return
+            try {
+              if (typeof document !== 'undefined' && document.hidden === true) return
+            } catch (error) {
+              /* treat as visible */
+            }
             loadStatus()
             setNowTick(Date.now())
           }, 30000)
@@ -8870,6 +8901,7 @@ window.__ModuleLoader__.load({
       '.gitbar-branchops{display:flex;flex-direction:column;gap:6px;padding:8px;border-top:1px solid var(--dsw-alias-border-l1)}',
       '.gitbar-branchops-title{font-size:11px;font-weight:600;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-branchops-row{display:flex;align-items:center;gap:6px}',
+      '.gitbar-branchops-row .gitbar-github-input{min-width:0;flex:1 1 80px}',
       '.gitbar-branchops-row .gitbar-github-input{flex:1 1 auto;min-width:0}',
       '.gitbar-branchops-error{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-branchops-detail{font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
@@ -9726,7 +9758,7 @@ window.__ModuleLoader__.load({
         if (!dirtyPrompt) return
         var prompt = dirtyPrompt
         setDirtyPrompt(null)
-        if (prompt.create === true) createBranch(true, mode)
+        if (prompt.create === true) createBranch(true, mode, prompt.branch)
         else choose(prompt.branch, mode)
       }
 
@@ -9757,8 +9789,8 @@ window.__ModuleLoader__.load({
         )
       }
 
-      function createBranch(switchIt, mode) {
-        var name = toText(newName).trim()
+      function createBranch(switchIt, mode, nameOverride) {
+        var name = toText(nameOverride || newName).trim()
         if (name === '') {
           setActionError({ reason: 'bad-branch', detail: '' })
           return
@@ -18771,7 +18803,16 @@ window.__ModuleLoader__.load({
             }
           })
         }
-        var warmTimer = setTimeout(warmLocal, 900)
+        // Delay the optional repository scan until boot has settled and the page
+        // is visible; it must never compete with the first paint.
+        var warmTimer = setTimeout(function () {
+          try {
+            if (typeof document !== 'undefined' && document.hidden === true) return
+          } catch (error) {
+            /* treat as visible */
+          }
+          warmLocal()
+        }, 5000)
         if (ctx && typeof ctx.effect === 'function') {
           ctx.effect(function () {
             return function () {

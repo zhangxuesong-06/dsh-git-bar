@@ -517,6 +517,18 @@ const repoBase = (dir) => dir.replace(/\\/g, '/')
     rmSync(old.base, { recursive: true, force: true })
   }
 
+  {
+    requestSessionWorktree('session-archive-req-0001', 'main')
+    const before = sessionWorktreeState('session-archive-req-0001')
+    await cleanupArchivedWorktree('session-archive-req-0001')
+    const after = sessionWorktreeState('session-archive-req-0001')
+    check(
+      'archive: a pending request is cleared',
+      before.pending === true && after.pending === false,
+      JSON.stringify({ before, after }),
+    )
+  }
+
   rmSync(base, { recursive: true, force: true })
 }
 

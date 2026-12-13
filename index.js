@@ -584,10 +584,12 @@ async function collectWorktrees(ctx, cwd) {
   if (top === null) return { ok: false, reason: 'not-a-repository' }
   // `git worktree list` puts the primary checkout first; a Session can live in
   // any checkout, so "main" and the default new-worktree directory follow the
-  // primary one rather than the Session's current directory.
-  const primary = (await primaryWorktreePath(top)) || top
-  const listing = await git(primary, ['worktree', 'list', '--porcelain'])
+  // primary one rather than the Session's current directory. One listing is
+  // enough for both the primary path and the rows.
+  const listing = await git(top, ['worktree', 'list', '--porcelain'])
   if (listing.failed) return { ok: false, reason: 'git-error', detail: clipText(listing.err || listing.out) }
+  const entries = parseWorktrees(listing.out)
+  const primary = entries.length > 0 ? resolvePath(entries[0].path) : top
   const primaryKey = comparablePath(primary).toLowerCase()
   const currentKey = comparablePath(top).toLowerCase()
   const [branchResult, headResult] = await Promise.all([
@@ -596,12 +598,13 @@ async function collectWorktrees(ctx, cwd) {
   ])
   const currentBranch = branchResult.failed ? '' : branchResult.out.trim()
   const currentHead = headResult.failed ? '' : headResult.out.trim()
-  const worktrees = []
-  for (const row of parseWorktrees(listing.out)) {
+  // Stat every checkout in parallel: a repo with many worktrees otherwise
+  // pays one round-trip per entry just for the existence flag.
+  const worktrees = await Promise.all(entries.map(async (row) => {
     const absolute = resolvePath(row.path)
     const exists = await stat(absolute).then(() => true, () => false)
     const key = comparablePath(absolute).toLowerCase()
-    worktrees.push({
+    return {
       path: absolute,
       branch: row.branch,
       head: row.head,
@@ -615,8 +618,8 @@ async function collectWorktrees(ctx, cwd) {
       main: key === primaryKey,
       current: key === currentKey,
       exists,
-    })
-  }
+    }
+  }))
   return {
     ok: true,
     root: primary,
@@ -957,7 +960,7 @@ export async function backfillWorktrees(ctx, sessionId) {
     const key = comparablePath(absolute).toLowerCase()
     if (key === dirKey || !key.startsWith(`${dirKey}/`)) continue
     if (known.has(key)) continue
-    const match = /^dsh-([0-9a-f]{8})-[0-9a-f]{4}$/i.exec(String(entry.branch ?? ''))
+    const match = /^dsh-([A-Za-z0-9]{8})-[0-9a-f]{4}$/i.exec(String(entry.branch ?? ''))
     if (!match) continue
     registry.backfilled[key] = {
       path: absolute,
@@ -1000,6 +1003,8 @@ async function removeWorktreeIfClean(root, path) {
 export async function cleanupArchivedWorktree(sessionId) {
   const id = String(sessionId ?? '').trim()
   if (id === '') return { cleaned: false, reason: 'missing-session' }
+  // The Session is gone; a half-consumed first-message request must not linger.
+  worktreeRequests.delete(id)
   const registry = await readWorktreeRegistry()
   const prefix = worktreeSessionPrefix(id)
   const cleaned = []
@@ -1883,12 +1888,20 @@ function readBody(req, limit = 64 * 1024) {
   return new Promise((done) => {
     const chunks = []
     let size = 0
+    let settled = false
+    const finish = (text) => {
+      if (settled) return
+      settled = true
+      done(text)
+    }
     req.on('data', (chunk) => {
       size += chunk.length
       if (size <= limit) chunks.push(chunk)
     })
-    req.on('end', () => done(Buffer.concat(chunks).toString('utf8')))
-    req.on('error', () => done(''))
+    req.on('end', () => finish(Buffer.concat(chunks).toString('utf8')))
+    req.on('error', () => finish(''))
+    // A disconnected upload used to leave the route awaiting forever.
+    req.on('aborted', () => finish(''))
   })
 }
 
@@ -4789,6 +4802,15 @@ function readSuggestionCache(key) {
   return null
 }
 
+/** Keep the suggestion cache bounded; TTL alone never shrinks it. */
+function rememberSuggestion(key, value) {
+  suggestionCache.set(key, { at: Date.now(), value })
+  if (suggestionCache.size > 200) {
+    const oldest = suggestionCache.keys().next().value
+    if (oldest !== undefined) suggestionCache.delete(oldest)
+  }
+}
+
 /** Generate LLM suggestions after returning the fast rule-based result. */
 async function generateSuggestionInBackground(ctx, key, context, baseValue) {
   if (suggestionPending.has(key)) return
@@ -4800,7 +4822,10 @@ async function generateSuggestionInBackground(ctx, key, context, baseValue) {
       llmPending: false,
       llm: llmSuggestions.length > 0,
     })
-    suggestionCache.set(key, { at: Date.now(), value })
+    rememberSuggestion(key, value)
+  } catch {
+    // Suggestions are optional: a failed model call must never reject into the
+    // boot process as an unhandled promise.
   } finally {
     suggestionPending.delete(key)
   }
@@ -4825,7 +4850,7 @@ async function workspaceSuggestions(ctx, url) {
       llmPending: true,
       llm: false,
     }
-    suggestionCache.set(cacheKey, { at: Date.now(), value })
+    rememberSuggestion(cacheKey, value)
     void generateSuggestionInBackground(
       ctx,
       cacheKey,
@@ -5537,11 +5562,23 @@ async function withGithubRuntime(ctx, payload) {
 /** Answer one HTTP request from this plugin's route family. */
 async function handle(ctx, req, res) {
   const send = (status, body) => {
-    res.writeHead(status, {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
-    })
-    res.end(JSON.stringify(body))
+    // A route that already answered must not blow up the catch-all with
+    // "headers already sent".
+    if (res.headersSent || res.writableEnded) return
+    try {
+      res.writeHead(status, {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store',
+      })
+      res.end(JSON.stringify(body))
+    } catch {
+      // The client can disappear between the check and the write.
+      try {
+        res.destroy()
+      } catch {
+        /* already gone */
+      }
+    }
   }
 
   const url = new URL(req.url ?? '/', 'http://localhost')
@@ -6335,5 +6372,11 @@ export function apply(ctx) {
   }
   // A New Session row can ask for a worktree before the first message; the
   // hooks create it as Agent maintenance so the turn starts in the checkout.
-  installWorktreeHooks(ctx)
+  try {
+    installWorktreeHooks(ctx)
+  } catch (error) {
+    ctx.logger?.warn?.(
+      `dsh-git-bar: worktree hooks are unavailable (${String(error && error.message ? error.message : error)})`,
+    )
+  }
 }

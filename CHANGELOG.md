@@ -3,6 +3,23 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.14.0] - 2026-12-13
+
+### 稳定性与性能
+
+- **客户端请求看门狗**：所有 `requestJson` 默认 120s 超时（可传 `timeoutMs`），超时主动 abort 并回调
+  `reason:'timeout'`，按钮不会再无限转圈；卸载时同时清定时器与请求。
+- **Host 响应安全**：`send` 检查 `headersSent`/`writableEnded`，客户端断开导致的重复写不再抛异常；`readBody` 监听
+  `aborted`，断连上传不会让路由永久挂起。
+- **事件与后台任务**：`apply` 对 `installWorktreeHooks` 也加了 try/catch；LLM 建议生成失败不再产生未处理 rejection；
+  建议缓存加上 200 条上限（原来只靠 TTL，过期条目不会释放）。
+- **工作树查询**：`collectWorktrees` 复用一次 `git worktree list`（原来调两次），并对每个检出并行 `stat`，检出多时
+  少一个 git 子进程和串行等待。
+- **启动与轮询**：本地仓库预热扫描从 900ms 延后到 5s 且页面隐藏时跳过；GitHub 面板的 30s 轮询在页面隐藏时不再请求。
+- **分支脏切换快照**：先 stash 后建分支的提示现在记住当时的分支名，避免用户改输入框后建错分支。
+- **归档清理**：会话归档时同时丢弃未消费的第一条消息工作树请求，避免 Map 残留。
+- 测试：新增「事件注册失败不冒泡」「归档清掉 pending 请求」两条检查；13 个测试文件全过。
+
 ## [1.13.0] - 2026-12-13
 
 ### 功能
