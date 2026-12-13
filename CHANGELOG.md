@@ -3,6 +3,17 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.16.0] - 2026-12-13
+
+### 改进
+
+- **自动 stash 增加二级确认**：分支面板切分支、新建分支并切换、图谱切分支，点「先 stash 再切换」后不再立即执行，
+  而是显示「确认 stash 当前改动并切换到 <branch>？」以及「改动会存入 stash，可在 Stash 面板恢复」，再点
+  「确认 stash 并继续」才真正 stash。
+- **Host 层同样强制**：`switch`/`branch/create` 的 `mode:'stash'` 必须带 `confirmStash:true`，否则返回
+  `confirm-required`，不会 stash、不会建分支；手动 stash 保存不受影响。
+- 测试：新增未确认时拒绝 stash 且不建分支、确认后正常 stash/切换的检查；契约测试覆盖确认文案与 Host 标志。
+
 ## [1.15.0] - 2026-12-13
 
 ### 改进

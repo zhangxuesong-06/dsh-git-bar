@@ -369,6 +369,16 @@ check(
   /props\.dirtyNode/.test(graphTableSource) && /dirtyNode: dirtyNode/.test(client) && /function resolveDirtySwitch/.test(client),
   'dirty prompt wiring missing',
 )
+check(
+  'client: automatic stash needs a second confirmation',
+  /stashConfirmAction/.test(client) && /stashConfirmTitle/.test(client) && /confirmStash: true/.test(client),
+  'stash confirmation missing',
+)
+check(
+  'host: stash mode requires the confirmation flag',
+  /reason: 'confirm-required'/.test(host) && /confirmStash !== true/.test(host),
+  'host stash confirmation missing',
+)
 // A label added without its zh/en entries silently falls back to English; the
 // dictionaries must both define every worktree key the UI asks for.
 const worktreeKeys = [...new Set([...client.matchAll(/t\('(worktree[^']*)'\)/g)].map((match) => match[1]))]

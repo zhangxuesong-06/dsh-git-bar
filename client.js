@@ -684,6 +684,10 @@ window.__ModuleLoader__.load({
       tagExists: '标签已存在',
       switchDirtyTitle: '有 {n} 个未提交改动',
       switchStashFirst: '先 stash 再切换',
+      stashConfirmTitle: '确认 stash 当前改动并切换到 {branch}？',
+      stashConfirmCreateTitle: '确认 stash 当前改动、创建 {branch} 并切换？',
+      stashConfirmAction: '确认 stash 并继续',
+      stashConfirmHint: '改动会存入 stash，可在 Stash 面板恢复',
       switchDirect: '直接切换',
       switchFailedStashed: '切换失败，改动已存入 stash',
       commitStagedOnly: '仅提交已暂存',
@@ -1284,6 +1288,10 @@ window.__ModuleLoader__.load({
       tagExists: 'That tag already exists',
       switchDirtyTitle: '{n} uncommitted changes',
       switchStashFirst: 'Stash first, then switch',
+      stashConfirmTitle: 'Stash the current changes and switch to {branch}?',
+      stashConfirmCreateTitle: 'Stash the current changes, create {branch}, and switch?',
+      stashConfirmAction: 'Stash and continue',
+      stashConfirmHint: 'The changes go to the stash; restore them from the Stash panel',
       switchDirect: 'Switch directly',
       switchFailedStashed: 'Switch failed; changes were saved to the stash',
       commitStagedOnly: 'Commit staged only',
@@ -8912,6 +8920,7 @@ window.__ModuleLoader__.load({
       '.gitbar-tag{max-width:140px;padding:1px 6px;border-radius:5px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-switchdirty{display:flex;flex-direction:column;gap:6px;padding:6px 8px;border:1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 40%, transparent);border-radius:8px;background:var(--dsw-alias-bg-layer-1);font-size:11px;color:var(--dsw-alias-state-warn-primary)}',
       '.gitbar-switchdirty-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-switchdirty-hint{font-size:10.5px;color:var(--dsw-alias-label-tertiary)}',
       '.gitbar-switchdirty-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
       '.gitbar-graph-dirty{margin:0 8px 4px}',
       '.gitbar-gp-search{display:flex;align-items:center;gap:6px}',
@@ -9688,6 +9697,9 @@ window.__ModuleLoader__.load({
       var dirtyPromptHook = useState(null)
       var dirtyPrompt = dirtyPromptHook[0]
       var setDirtyPrompt = dirtyPromptHook[1]
+      var stashConfirmHook = useState(null)
+      var stashConfirm = stashConfirmHook[0]
+      var setStashConfirm = stashConfirmHook[1]
 
       useEffect(function () {
         alive.current = true
@@ -9732,7 +9744,14 @@ window.__ModuleLoader__.load({
         setPending(name)
         switchAbort.current = requestJson(
           withQuery(SWITCH_URL, [{ key: 'session', value: sessionId }]),
-          { method: 'POST', body: JSON.stringify({ branch: name, mode: mode || undefined }) },
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              branch: name,
+              mode: mode || undefined,
+              confirmStash: mode === 'stash' ? true : undefined
+            })
+          },
           function (payload) {
             if (!alive.current) return
             setPending('')
@@ -9747,6 +9766,7 @@ window.__ModuleLoader__.load({
               return
             }
             if (toText(payload.reason) === 'dirty') {
+              setStashConfirm(null)
               setDirtyPrompt({ branch: name, files: toNumber(payload.files) || 0 })
               return
             }
@@ -9758,9 +9778,19 @@ window.__ModuleLoader__.load({
       function resolveDirty(mode) {
         if (!dirtyPrompt) return
         var prompt = dirtyPrompt
+        setStashConfirm(null)
         setDirtyPrompt(null)
         if (prompt.create === true) createBranch(true, mode, prompt.branch)
         else choose(prompt.branch, mode)
+      }
+
+      function confirmStashSwitch() {
+        if (!stashConfirm) return
+        var prompt = stashConfirm
+        setStashConfirm(null)
+        setDirtyPrompt(null)
+        if (prompt.create === true) createBranch(true, 'stash', prompt.branch)
+        else choose(prompt.branch, 'stash')
       }
 
       function branchAction(url, body, done, onDirty) {
@@ -9802,7 +9832,8 @@ window.__ModuleLoader__.load({
             name: name,
             from: listing && listing.ok === true ? toText(listing.current) : 'HEAD',
             switch: switchIt === true,
-            mode: mode || undefined
+            mode: mode || undefined,
+            confirmStash: mode === 'stash' ? true : undefined
           },
           function (result) {
             setNewName('')
@@ -9816,6 +9847,7 @@ window.__ModuleLoader__.load({
             }
           },
           function (prompt) {
+            setStashConfirm(null)
             setDirtyPrompt({ branch: name, files: prompt.files, create: true })
           }
         )
@@ -9965,37 +9997,78 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: 'gitbar-switchdirty-text' },
-              toText(t('switchDirtyTitle')).replace('{n}', String(dirtyPrompt.files)) + ' · ' + dirtyPrompt.branch
+              stashConfirm
+                ? toText(stashConfirm.create ? t('stashConfirmCreateTitle') : t('stashConfirmTitle')).replace(
+                  '{branch}',
+                  stashConfirm.branch
+                )
+                : toText(t('switchDirtyTitle')).replace('{n}', String(dirtyPrompt.files)) + ' · ' + dirtyPrompt.branch
             ),
-            h(
-              'div',
-              { className: 'gitbar-switchdirty-actions' },
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'gitbar-btn gitbar-github-primary',
-                  disabled: pending !== '',
-                  onClick: function () { resolveDirty('stash') }
-                },
-                t('switchStashFirst')
-              ),
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'gitbar-btn',
-                  disabled: pending !== '',
-                  onClick: function () { resolveDirty('direct') }
-                },
-                t('switchDirect')
-              ),
-              h(
-                'button',
-                { type: 'button', className: 'gitbar-btn', disabled: pending !== '', onClick: function () { setDirtyPrompt(null) } },
-                t('cancel')
+            stashConfirm ? h('div', { className: 'gitbar-switchdirty-hint' }, t('stashConfirmHint')) : null,
+            stashConfirm
+              ? h(
+                'div',
+                { className: 'gitbar-switchdirty-actions' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-btn gitbar-github-primary',
+                    disabled: pending !== '',
+                    onClick: confirmStashSwitch
+                  },
+                  t('stashConfirmAction')
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-btn',
+                    disabled: pending !== '',
+                    onClick: function () { setStashConfirm(null) }
+                  },
+                  t('cancel')
+                )
               )
-            )
+              : h(
+                'div',
+                { className: 'gitbar-switchdirty-actions' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-btn gitbar-github-primary',
+                    disabled: pending !== '',
+                    onClick: function () {
+                      setStashConfirm({ branch: dirtyPrompt.branch, create: dirtyPrompt.create === true })
+                    }
+                  },
+                  t('switchStashFirst')
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-btn',
+                    disabled: pending !== '',
+                    onClick: function () { resolveDirty('direct') }
+                  },
+                  t('switchDirect')
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-btn',
+                    disabled: pending !== '',
+                    onClick: function () {
+                      setStashConfirm(null)
+                      setDirtyPrompt(null)
+                    }
+                  },
+                  t('cancel')
+                )
+              )
           )
           : null
 
@@ -11742,6 +11815,9 @@ window.__ModuleLoader__.load({
       var dirtySwitchHook = useState(null)
       var dirtySwitch = dirtySwitchHook[0]
       var setDirtySwitch = dirtySwitchHook[1]
+      var stashConfirmHook = useState(null)
+      var stashConfirm = stashConfirmHook[0]
+      var setStashConfirm = stashConfirmHook[1]
       var retryOnceRef = useRef(false)
       var retryTimerRef = useRef(null)
       var previousHook = useState(graphMemory.previousBranch)
@@ -12044,7 +12120,12 @@ window.__ModuleLoader__.load({
         setStatus(null)
         switchAbort.current = requestJson(
           withQuery(SWITCH_URL, [{ key: 'session', value: sessionId }]),
-          { method: 'POST', body: JSON.stringify(body) },
+          {
+            method: 'POST',
+            body: JSON.stringify(
+              body && body.mode === 'stash' ? Object.assign({}, body, { confirmStash: true }) : body
+            )
+          },
           function (result) {
             if (!alive.current) return
             switchAbort.current = null
@@ -12070,6 +12151,7 @@ window.__ModuleLoader__.load({
               return
             }
             if (toText(result && result.reason) === 'dirty') {
+              setStashConfirm(null)
               setDirtySwitch({ branch: toText(body && body.branch), files: toNumber(result.files) || 0 })
               return
             }
@@ -12085,8 +12167,17 @@ window.__ModuleLoader__.load({
       function resolveDirtySwitch(mode) {
         if (!dirtySwitch) return
         var branch = dirtySwitch.branch
+        setStashConfirm(null)
         setDirtySwitch(null)
         postSwitch({ branch: branch, mode: mode }, 'branch:' + branch)
+      }
+
+      function confirmStashSwitch() {
+        if (!stashConfirm) return
+        var branch = stashConfirm.branch
+        setStashConfirm(null)
+        setDirtySwitch(null)
+        postSwitch({ branch: branch, mode: 'stash', confirmStash: true }, 'branch:' + branch)
       }
 
       function onChipClick(ref, commit) {
@@ -12136,31 +12227,56 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: 'gitbar-switchdirty-text' },
-              toText(t('switchDirtyTitle')).replace('{n}', String(dirtySwitch.files)) + ' · ' + dirtySwitch.branch
+              stashConfirm
+                ? toText(t('stashConfirmTitle')).replace('{branch}', stashConfirm.branch)
+                : toText(t('switchDirtyTitle')).replace('{n}', String(dirtySwitch.files)) + ' · ' + dirtySwitch.branch
             ),
-            h(
-              'div',
-              { className: 'gitbar-switchdirty-actions' },
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'gitbar-btn gitbar-github-primary',
-                  onClick: function () { resolveDirtySwitch('stash') }
-                },
-                t('switchStashFirst')
-              ),
-              h(
-                'button',
-                { type: 'button', className: 'gitbar-btn', onClick: function () { resolveDirtySwitch('direct') } },
-                t('switchDirect')
-              ),
-              h(
-                'button',
-                { type: 'button', className: 'gitbar-btn', onClick: function () { setDirtySwitch(null) } },
-                t('cancel')
+            stashConfirm ? h('div', { className: 'gitbar-switchdirty-hint' }, t('stashConfirmHint')) : null,
+            stashConfirm
+              ? h(
+                'div',
+                { className: 'gitbar-switchdirty-actions' },
+                h(
+                  'button',
+                  { type: 'button', className: 'gitbar-btn gitbar-github-primary', onClick: confirmStashSwitch },
+                  t('stashConfirmAction')
+                ),
+                h(
+                  'button',
+                  { type: 'button', className: 'gitbar-btn', onClick: function () { setStashConfirm(null) } },
+                  t('cancel')
+                )
               )
-            )
+              : h(
+                'div',
+                { className: 'gitbar-switchdirty-actions' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-btn gitbar-github-primary',
+                    onClick: function () { setStashConfirm({ branch: dirtySwitch.branch }) }
+                  },
+                  t('switchStashFirst')
+                ),
+                h(
+                  'button',
+                  { type: 'button', className: 'gitbar-btn', onClick: function () { resolveDirtySwitch('direct') } },
+                  t('switchDirect')
+                ),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-btn',
+                    onClick: function () {
+                      setStashConfirm(null)
+                      setDirtySwitch(null)
+                    }
+                  },
+                  t('cancel')
+                )
+              )
           )
           : null
         return h(

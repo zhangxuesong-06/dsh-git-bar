@@ -95,6 +95,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-13 | v1.14.3 | **图谱异常可视化**：GraphTable/GraphView 的 catch 显示 `error.message`；修复 `origin/HEAD` 被显示成 `origin` 标签 |
 | 12-13 | v1.14.4 | **修复 `dirtySwitch is not defined`**：脏切换提示误放进 GraphTable 却读 GraphView 的 state，改为 `props.dirtyNode`；新增作用域回归契约测试 |
 | 12-13 | v1.15.0 | **旧工作树自动登记**：`/worktrees` 首次列出时按 `dsh-<8>-<4>` 形状与 `.agents/worktrees` 路径自动补登记，归档按前缀清理；每仓库每进程一次，手动按钮保留 |
+| 12-13 | v1.16.0 | **自动 stash 二级确认**：分支面板/图谱/新建分支的 stash 操作先显示确认条，确认后才执行；Host 要求 `confirmStash:true`，缺失返回 `confirm-required` 且不 stash、不建分支 |
 
 ## 4. 关键决策（含理由）
 

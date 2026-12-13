@@ -154,7 +154,13 @@ const Q = '?session=s1'
   writeFileSync(join(dir, 'a.js'), 'dirty\n')
   const asked = await ask(dir, `/dsh-git-bar/switch${Q}`, 'POST', { branch: 'topic', mode: 'ask' })
   check('switch: dirty reported before moving', asked.ok === false && asked.reason === 'dirty' && asked.files === 1, JSON.stringify(asked))
-  const stashed = await ask(dir, `/dsh-git-bar/switch${Q}`, 'POST', { branch: 'topic', mode: 'stash' })
+  const unconfirmed = await ask(dir, `/dsh-git-bar/switch${Q}`, 'POST', { branch: 'topic', mode: 'stash' })
+  check(
+    'switch: stash needs a second confirmation',
+    unconfirmed.ok === false && unconfirmed.reason === 'confirm-required',
+    JSON.stringify(unconfirmed),
+  )
+  const stashed = await ask(dir, `/dsh-git-bar/switch${Q}`, 'POST', { branch: 'topic', mode: 'stash', confirmStash: true })
   check(
     'switch: stash then switch',
     stashed.ok === true && stashed.stashed === true && sh(dir, ['status', '--porcelain']).trim() === '',
@@ -172,7 +178,19 @@ const Q = '?session=s1'
   writeFileSync(join(dir, 'a.js'), 'create-dirty\n')
   const createAsk = await ask(dir, `/dsh-git-bar/branch/create${Q}`, 'POST', { name: 'fresh', switch: true, mode: 'ask' })
   check('branch: create+switch reports dirty', createAsk.ok === false && createAsk.reason === 'dirty', JSON.stringify(createAsk))
-  const createStash = await ask(dir, `/dsh-git-bar/branch/create${Q}`, 'POST', { name: 'fresh', switch: true, mode: 'stash' })
+  const createUnconfirmed = await ask(dir, `/dsh-git-bar/branch/create${Q}`, 'POST', { name: 'fresh', switch: true, mode: 'stash' })
+  const freshExists = sh(dir, ['rev-parse', '--verify', '--quiet', 'refs/heads/fresh'], true).trim() !== ''
+  check(
+    'branch: create+switch stash needs a second confirmation',
+    createUnconfirmed.ok === false && createUnconfirmed.reason === 'confirm-required' && !freshExists,
+    JSON.stringify(createUnconfirmed),
+  )
+  const createStash = await ask(dir, `/dsh-git-bar/branch/create${Q}`, 'POST', {
+    name: 'fresh',
+    switch: true,
+    mode: 'stash',
+    confirmStash: true,
+  })
   check(
     'branch: create+switch can stash first',
     createStash.ok === true && createStash.stashed === true && sh(dir, ['branch', '--show-current']).trim() === 'fresh' && sh(dir, ['status', '--porcelain']).trim() === '',

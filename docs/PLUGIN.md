@@ -65,7 +65,7 @@
 | `GET /dsh-git-bar/state?session=<id>` | 分支、HEAD、上游与 ahead/behind、状态条目（含 `--numstat` 增删行数）、最近 12 条提交（短哈希 + 完整哈希）。会话或它的工作区尚未就绪时返回 `{ok:false, reason:'session-pending'}`，而不是退回进程默认目录误报 `not-a-repository` |
 | `GET /dsh-git-bar/diff?session=<id>&path=<相对路径>&staged=0或1` | 单个文件的统一差异；未跟踪文件合成「新文件」差异；超过上限截断 |
 | `GET /dsh-git-bar/branches?session=<id>` | 本地分支（按提交时间倒序，标记当前分支），带上游与最后一条提交 |
-| `POST /dsh-git-bar/switch` | `{"branch":"<name>","mode?":"ask\|stash\|direct"}` 切分支：`ask` 有未提交改动时返回 `dirty`（附 `files`），`stash` 先 `git stash push -u` 再切换，`direct`/缺省按 Git 原行为；`{"detach":"<sha/标签/远程名>"}` 检出为游离 HEAD。分支名必须存在、目标必须以十六进制或已知标签/远程名给出，拒绝 `-` 开头；有未解决冲突直接拒绝，git 拒绝时回传原始报错 |
+| `POST /dsh-git-bar/switch` | `{"branch":"<name>","mode?":"ask\|stash\|direct","confirmStash?":true}` 切分支：`ask` 有未提交改动时返回 `dirty`（附 `files`），`stash` 需 `confirmStash:true`，否则返回 `confirm-required`，确认后 `git stash push -u` 再切换；`direct`/缺省按 Git 原行为；`{"detach":"<sha/标签/远程名>"}` 检出为游离 HEAD。分支名必须存在、目标必须以十六进制或已知标签/远程名给出，拒绝 `-` 开头；有未解决冲突直接拒绝，git 拒绝时回传原始报错 |
 | `GET /dsh-git-bar/commit?session=<id>&hash=<sha>` | 单个提交的元信息、逐文件增删统计与完整补丁（4–64 位十六进制校验，`rev-parse --verify` 确认存在） |
 | `GET /dsh-git-bar/commit-diff?session=<id>&hash=<sha>&path=<相对路径>` | 某个提交里单个文件的补丁与增删行数 |
 | `GET /dsh-git-bar/graph?session=<id>&limit=10..500&skip=&q=` | 仓库提交图（`--all --topo-order`）：父提交、作者、时间、主题、泳道号、装饰（HEAD/分支/远程/标签）与总列数。`skip` 分页（「加载更多」按已加载条数继续取，追加渲染）；`q` 进入搜索模式：在最近 1000 条里按「提交信息 / 作者 / 完整或短哈希」做大小写不敏感子串匹配，返回 `filtered:true`、`total`（匹配总数）、`hasMore`，`columns` 固定 1（前端渲染扁平结果列表）；`limit` 上限 500，搜索窗口不会随分页放大 |
@@ -89,7 +89,7 @@
 | `POST /dsh-git-bar/worktree/enter` | `{path}`：把 Session 切到另一个已登记的工作树；`already-current` / `not-listed` / `path-missing` / `session-busy` |
 | `POST /dsh-git-bar/worktree/backfill` | 扫描 `.agents/worktrees` 下 `dsh-<8位>-<4位>` 分支的旧工作树并按 Session 前缀登记；`registered`/`paths`，不碰普通分支 |
 | `POST /dsh-git-bar/worktree/restore` | `{path}`：为目录已丢失的登记重新检出（分支或游离 HEAD）；`branch-missing` / `path-exists` |
-| `POST /dsh-git-bar/branch/create` | `{name, from?, switch?, mode?}`：新建分支，可选切换；`switch` 且脏工作区时 `mode:'ask'` 返回 `dirty`、`'stash'` 先 stash；`branch-exists` / `bad-branch` |
+| `POST /dsh-git-bar/branch/create` | `{name, from?, switch?, mode?, confirmStash?}`：新建分支，可选切换；`switch` 且脏工作区时 `mode:'ask'` 返回 `dirty`、`'stash'` 需 `confirmStash:true`（否则 `confirm-required`，不建分支也不 stash），确认后先建分支再 stash；`branch-exists` / `bad-branch` |
 | `POST /dsh-git-bar/branch/delete` | `{name, force?}`：删除分支；`current-branch` / `unmerged` / `checked-out` |
 | `POST /dsh-git-bar/branch/rename` | `{from, to}`：重命名分支；`branch-exists` / `unknown-branch` |
 | `GET /dsh-git-bar/stashes` | 列出 stash（ref / 时间 / 说明） |

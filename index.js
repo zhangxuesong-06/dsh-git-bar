@@ -1372,6 +1372,10 @@ async function switchBranch(root, requested, options = {}) {
   if (dirty && mode === 'ask') {
     return { ok: false, reason: 'dirty', branch: requested, files: files.length }
   }
+  if (dirty && mode === 'stash' && options.confirmStash !== true) {
+    // Stashing is destructive enough to need an explicit second confirmation.
+    return { ok: false, reason: 'confirm-required', branch: requested, files: files.length }
+  }
   let stashed = false
   if (dirty && mode === 'stash') {
     const stash = await git(root, ['stash', 'push', '-u', '-m', `dsh: switch to ${requested}`], 60_000)
@@ -1415,6 +1419,9 @@ async function createBranch(root, payload = {}) {
     if (files.some((file) => file.conflicted)) return { ok: false, reason: 'conflicts' }
     dirty = files.length > 0
     if (dirty && mode === 'ask') return { ok: false, reason: 'dirty', branch: name, files: files.length }
+    if (dirty && mode === 'stash' && payload.confirmStash !== true) {
+      return { ok: false, reason: 'confirm-required', branch: name, files: files.length }
+    }
   }
   const created = await git(root, ['branch', name, base.out.trim()])
   if (created.failed) return { ok: false, reason: 'git-error', detail: clipText(created.err || created.out) }
@@ -5921,6 +5928,7 @@ async function handle(ctx, req, res) {
       if (typeof payload.branch === 'string' && payload.branch.length > 0) {
         send(200, await switchBranch(root, payload.branch, {
           mode: typeof payload.mode === 'string' ? payload.mode : '',
+          confirmStash: payload.confirmStash === true,
         }))
         return
       }
