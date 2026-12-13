@@ -88,7 +88,7 @@
 | `POST /dsh-git-bar/worktree/continue` | 把 Session 从工作树切回主检出；`already-main` / `session-busy` |
 | `POST /dsh-git-bar/worktree/enter` | `{path}`：把 Session 切到另一个已登记的工作树；`already-current` / `not-listed` / `path-missing` / `session-busy` |
 | `POST /dsh-git-bar/worktree/restore` | `{path}`：为目录已丢失的登记重新检出（分支或游离 HEAD）；`branch-missing` / `path-exists` |
-| `POST /dsh-git-bar/branch/create` | `{name, from?, switch?}`：新建分支，可选切换；`branch-exists` / `bad-branch` |
+| `POST /dsh-git-bar/branch/create` | `{name, from?, switch?, mode?}`：新建分支，可选切换；`switch` 且脏工作区时 `mode:'ask'` 返回 `dirty`、`'stash'` 先 stash；`branch-exists` / `bad-branch` |
 | `POST /dsh-git-bar/branch/delete` | `{name, force?}`：删除分支；`current-branch` / `unmerged` / `checked-out` |
 | `POST /dsh-git-bar/branch/rename` | `{from, to}`：重命名分支；`branch-exists` / `unknown-branch` |
 | `GET /dsh-git-bar/stashes` | 列出 stash（ref / 时间 / 说明） |

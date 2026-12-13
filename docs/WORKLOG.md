@@ -86,6 +86,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-12 | v1.9.1 | **修复归档登记时序**：创建成功后先 `await recordCreatedWorktree` 再清 `pending`，否则慢磁盘上调用方会看到 `pending=false` 但登记还没落盘（v1.9.0 的 publish 因该测试抢跑失败，版本顺延） |
 | 12-13 | v1.10.0 | **标签与推送选项**：分支面板列出最近标签并在当前分支创建（重名/非法名提示）；提交面板「包含标签」与「强制推送（with-lease）」，强制需再次点击确认，选项透传 `auto-commit`/`push` |
 | 12-13 | v1.11.0 | **切分支保护与仅暂存提交**：`switch` 在脏工作区先返回改动数，客户端给「先 stash / 直接切 / 取消」；`auto-commit` 支持 `stagedOnly`（只提交 index，未暂存保留）；测试覆盖 dirty/stash/direct 与空暂存 |
+| 12-13 | v1.12.0 | **图谱与新建分支接入脏工作区保护**：图谱切分支、`branch/create` 的 `switch:true` 都先返回 `dirty`，客户端复用 stash/direct/cancel；`mode:'stash'` 先 `stash push -u` 再建分支并切换 |
 
 ## 4. 关键决策（含理由）
 

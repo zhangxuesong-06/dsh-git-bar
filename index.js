@@ -1260,15 +1260,43 @@ async function createBranch(root, payload = {}) {
   if (from.startsWith('-')) return { ok: false, reason: 'unknown-from', detail: from }
   const base = await git(root, ['rev-parse', '--verify', '--quiet', `${from}^{commit}`])
   if (base.failed) return { ok: false, reason: 'unknown-from', detail: from }
-  const created = await git(root, ['branch', name, base.out.trim()])
-  if (created.failed) return { ok: false, reason: 'git-error', detail: clipText(created.err || created.out) }
-  if (payload.switch === true) {
-    const switched = await git(root, ['switch', name], 60_000)
-    if (switched.failed) {
-      return { ok: false, reason: 'switch-failed', detail: clipText(switched.err || switched.out) }
+  const wantsSwitch = payload.switch === true
+  const mode = typeof payload.mode === 'string' ? payload.mode : ''
+  let stashed = false
+  if (wantsSwitch) {
+    const status = await git(root, ['status', '--porcelain=v1', '-z', '-uall'])
+    const files = parseStatus(status.out)
+    if (files.some((file) => file.conflicted)) return { ok: false, reason: 'conflicts' }
+    const dirty = files.length > 0
+    if (dirty && mode === 'ask') return { ok: false, reason: 'dirty', branch: name, files: files.length }
+    if (dirty && mode === 'stash') {
+      const stash = await git(root, ['stash', 'push', '-u', '-m', `dsh: switch to ${name}`], 60_000)
+      if (stash.failed) return { ok: false, reason: 'stash-failed', detail: clipText(stash.err || stash.out) }
+      stashed = true
     }
   }
-  return { ok: true, name, from, switched: payload.switch === true }
+  const created = await git(root, ['branch', name, base.out.trim()])
+  if (created.failed) return { ok: false, reason: 'git-error', detail: clipText(created.err || created.out), stashed }
+  if (wantsSwitch) {
+    const switched = await git(root, ['switch', name], 60_000)
+    if (switched.failed) {
+      return {
+        ok: false,
+        reason: 'switch-failed',
+        detail: clipText(switched.err || switched.out),
+        stashed,
+        stashRef: stashed ? 'stash@{0}' : '',
+      }
+    }
+  }
+  return {
+    ok: true,
+    name,
+    from,
+    switched: wantsSwitch,
+    stashed,
+    stashRef: stashed ? 'stash@{0}' : '',
+  }
 }
 
 /** Delete a local branch; unmerged branches need `force`, the current one is refused. */

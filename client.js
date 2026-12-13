@@ -8869,6 +8869,7 @@ window.__ModuleLoader__.load({
       '.gitbar-switchdirty{display:flex;flex-direction:column;gap:6px;padding:6px 8px;border:1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 40%, transparent);border-radius:8px;background:var(--dsw-alias-bg-layer-1);font-size:11px;color:var(--dsw-alias-state-warn-primary)}',
       '.gitbar-switchdirty-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-switchdirty-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
+      '.gitbar-graph-dirty{margin:0 8px 4px}',
       '.gitbar-gp-search{display:flex;align-items:center;gap:6px}',
       '.gitbar-gp-address{display:flex;align-items:center;gap:6px}',
       '.gitbar-gp-label{flex:0 0 auto;font-size:11px;color:var(--dsw-alias-label-secondary)}',
@@ -9706,7 +9707,15 @@ window.__ModuleLoader__.load({
         )
       }
 
-      function branchAction(url, body, done) {
+      function resolveDirty(mode) {
+        if (!dirtyPrompt) return
+        var prompt = dirtyPrompt
+        setDirtyPrompt(null)
+        if (prompt.create === true) createBranch(true, mode)
+        else choose(prompt.branch, mode)
+      }
+
+      function branchAction(url, body, done, onDirty) {
         if (actionBusy !== '') return
         setActionBusy(url)
         setActionError(null)
@@ -9717,6 +9726,10 @@ window.__ModuleLoader__.load({
             if (!alive.current) return
             setActionBusy('')
             if (!result || result.ok !== true) {
+              if (toText(result && result.reason) === 'dirty' && typeof onDirty === 'function') {
+                onDirty({ branch: toText(body && body.name), files: toNumber(result.files) || 0 })
+                return
+              }
               setActionError({ reason: toText(result && result.reason), detail: toText(result && result.detail) })
               if (toText(result && result.reason) === 'unmerged') setForceTarget(toText(body && body.name))
               return
@@ -9729,7 +9742,7 @@ window.__ModuleLoader__.load({
         )
       }
 
-      function createBranch(switchIt) {
+      function createBranch(switchIt, mode) {
         var name = toText(newName).trim()
         if (name === '') {
           setActionError({ reason: 'bad-branch', detail: '' })
@@ -9737,9 +9750,15 @@ window.__ModuleLoader__.load({
         }
         branchAction(
           BRANCH_CREATE_URL,
-          { name: name, from: listing && listing.ok === true ? toText(listing.current) : 'HEAD', switch: switchIt === true },
+          {
+            name: name,
+            from: listing && listing.ok === true ? toText(listing.current) : 'HEAD',
+            switch: switchIt === true,
+            mode: mode || undefined
+          },
           function (result) {
             setNewName('')
+            setDirtyPrompt(null)
             if (switchIt === true) {
               try {
                 if (typeof props.onSwitched === 'function') props.onSwitched(toText(result.name) || name)
@@ -9747,6 +9766,9 @@ window.__ModuleLoader__.load({
                 /* ignore */
               }
             }
+          },
+          function (prompt) {
+            setDirtyPrompt({ branch: name, files: prompt.files, create: true })
           }
         )
       }
@@ -9901,7 +9923,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'gitbar-btn gitbar-github-primary',
                   disabled: pending !== '',
-                  onClick: function () { choose(dirtyPrompt.branch, 'stash') }
+                  onClick: function () { resolveDirty('stash') }
                 },
                 t('switchStashFirst')
               ),
@@ -9911,7 +9933,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'gitbar-btn',
                   disabled: pending !== '',
-                  onClick: function () { choose(dirtyPrompt.branch, 'direct') }
+                  onClick: function () { resolveDirty('direct') }
                 },
                 t('switchDirect')
               ),
@@ -11612,7 +11634,54 @@ window.__ModuleLoader__.load({
           ])
         }
 
-        return h('div', { className: 'gitbar-graph-table' }, toolbar, statusNode, body)
+        var dirtyNode = dirtySwitch
+          ? h(
+            'div',
+            { className: 'gitbar-switchdirty gitbar-graph-dirty', role: 'alert' },
+            h(
+              'div',
+              { className: 'gitbar-switchdirty-text' },
+              toText(t('switchDirtyTitle')).replace('{n}', String(dirtySwitch.files)) + ' · ' + dirtySwitch.branch
+            ),
+            h(
+              'div',
+              { className: 'gitbar-switchdirty-actions' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn gitbar-github-primary',
+                  onClick: function () {
+                    var branch = dirtySwitch.branch
+                    setDirtySwitch(null)
+                    postSwitch({ branch: branch, mode: 'stash' }, 'branch:' + branch)
+                  }
+                },
+                t('switchStashFirst')
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn',
+                  onClick: function () {
+                    var branch = dirtySwitch.branch
+                    setDirtySwitch(null)
+                    postSwitch({ branch: branch, mode: 'direct' }, 'branch:' + branch)
+                  }
+                },
+                t('switchDirect')
+              ),
+              h(
+                'button',
+                { type: 'button', className: 'gitbar-btn', onClick: function () { setDirtySwitch(null) } },
+                t('cancel')
+              )
+            )
+          )
+          : null
+
+        return h('div', { className: 'gitbar-graph-table' }, toolbar, statusNode, dirtyNode, body)
       } catch (error) {
         return h('div', { className: 'gitbar-graph-empty' }, t('error'))
       }
@@ -11645,6 +11714,9 @@ window.__ModuleLoader__.load({
       var confirmKindHook = useState('commit')
       var confirmKind = confirmKindHook[0]
       var setConfirmKind = confirmKindHook[1]
+      var dirtySwitchHook = useState(null)
+      var dirtySwitch = dirtySwitchHook[0]
+      var setDirtySwitch = dirtySwitchHook[1]
       var previousHook = useState(graphMemory.previousBranch)
       var previousBranch = previousHook[0]
       var setPreviousBranch = previousHook[1]
@@ -11925,6 +11997,7 @@ window.__ModuleLoader__.load({
             switchAbort.current = null
             setPending('')
             if (result && result.ok === true) {
+              setDirtySwitch(null)
               var branchName = result.branch ? toText(result.branch) : ''
               if (branchName) {
                 graphMemory.previousBranch = branchName
@@ -11941,6 +12014,10 @@ window.__ModuleLoader__.load({
               } catch (error) {
                 /* ignore */
               }
+              return
+            }
+            if (toText(result && result.reason) === 'dirty') {
+              setDirtySwitch({ branch: toText(body && body.branch), files: toNumber(result.files) || 0 })
               return
             }
             setStatus({
@@ -11962,7 +12039,7 @@ window.__ModuleLoader__.load({
         }
         if (kind === 'branch') {
           if (ref && ref.current === true) noteOk(t('current'))
-          else postSwitch({ branch: name }, 'branch:' + name)
+          else postSwitch({ branch: name, mode: 'ask' }, 'branch:' + name)
           return
         }
         if (kind === 'remote') {

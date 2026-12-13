@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.12.0] - 2026-12-13
+
+### 功能
+
+- **图谱切分支也接入脏工作区保护**：图谱里点分支切换时，若有未提交改动，先显示「先 stash 再切换 / 直接切换 / 取消」，
+  与分支面板一致。
+- **新建分支并切换同样保护**：`branch/create` 在 `switch:true` 且工作区有改动时先返回 `dirty`，客户端复用同一个提示；
+  `mode:'stash'` 会先 `git stash push -u` 再建分支并切换。
+- 测试：`test/daily.test.mjs` 增加 create+switch 的 dirty/stash 两条路径；契约测试覆盖图谱与新建分支的提示复用。
+
 ## [1.11.0] - 2026-12-13
 
 ### 功能

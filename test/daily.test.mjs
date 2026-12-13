@@ -167,6 +167,18 @@ const Q = '?session=s1'
   const direct = await ask(dir, `/dsh-git-bar/switch${Q}`, 'POST', { branch: 'topic', mode: 'direct' })
   check('switch: direct keeps the changes', direct.ok === true && sh(dir, ['status', '--porcelain']).includes('a.js'), JSON.stringify(direct))
 
+  // Creating a branch and switching also honours the dirty guard.
+  sh(dir, ['checkout', '--', 'a.js'])
+  writeFileSync(join(dir, 'a.js'), 'create-dirty\n')
+  const createAsk = await ask(dir, `/dsh-git-bar/branch/create${Q}`, 'POST', { name: 'fresh', switch: true, mode: 'ask' })
+  check('branch: create+switch reports dirty', createAsk.ok === false && createAsk.reason === 'dirty', JSON.stringify(createAsk))
+  const createStash = await ask(dir, `/dsh-git-bar/branch/create${Q}`, 'POST', { name: 'fresh', switch: true, mode: 'stash' })
+  check(
+    'branch: create+switch can stash first',
+    createStash.ok === true && createStash.stashed === true && sh(dir, ['branch', '--show-current']).trim() === 'fresh' && sh(dir, ['status', '--porcelain']).trim() === '',
+    JSON.stringify(createStash),
+  )
+
   writeFileSync(join(dir, 'one.txt'), '1\n')
   writeFileSync(join(dir, 'two.txt'), '2\n')
   sh(dir, ['add', 'one.txt'])

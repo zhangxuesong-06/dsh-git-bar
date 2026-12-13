@@ -287,6 +287,16 @@ check(
   'staged-only UI missing',
 )
 check(
+  'host: create-branch-and-switch guards a dirty tree',
+  /mode === 'ask'/.test(host) && /dsh: switch to \$\{name\}/.test(host),
+  'create+switch dirty guard missing',
+)
+check(
+  'client: graph and create-branch reuse the dirty prompt',
+  /dirtySwitch/.test(client) && /gitbar-graph-dirty/.test(client) && /createBranch\(true, mode\)/.test(client),
+  'graph/create dirty prompt missing',
+)
+check(
   'client: worktree rows switch between checkouts',
   /WORKTREE_CONTINUE_URL/.test(client)
     && /WORKTREE_ENTER_URL/.test(client)
