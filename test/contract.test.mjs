@@ -303,7 +303,7 @@ check(
 )
 check(
   'client: worktree progress polling backs off when idle',
-  /idle > 60000/.test(client) && /document\.hidden === true/.test(client) && /clearTimeout\(timerRef\.current\)/.test(client),
+  /idle > 60000/.test(client) && /idle > 300000/.test(client) && /document\.hidden === true/.test(client) && /clearTimeout\(timerRef\.current\)/.test(client),
   'adaptive polling missing',
 )
 check(

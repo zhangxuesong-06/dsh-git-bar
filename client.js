@@ -12460,13 +12460,14 @@ window.__ModuleLoader__.load({
         aliveRef.current = true
         var abort = null
         var idleSince = Date.now()
+        var stopped = false
         function schedule(delay) {
-          if (!aliveRef.current) return
+          if (!aliveRef.current || stopped) return
           if (timerRef.current) clearTimeout(timerRef.current)
           timerRef.current = setTimeout(poll, delay)
         }
         function poll() {
-          if (!sessionId || !aliveRef.current) return
+          if (!sessionId || !aliveRef.current || stopped) return
           try {
             if (typeof document !== 'undefined' && document && document.hidden === true) {
               schedule(3000)
@@ -12496,6 +12497,12 @@ window.__ModuleLoader__.load({
               var active = Boolean(result && result.ok === true && (result.creating === true || result.failed === true))
               if (active) idleSince = Date.now()
               var idle = Date.now() - idleSince
+              // The first-message worktree is requested seconds before this dock
+              // mounts; five idle minutes means there is nothing left to watch.
+              if (!active && idle > 300000) {
+                stopped = true
+                return
+              }
               schedule(active ? 1500 : idle > 60000 ? 15000 : 4000)
             }
           )

@@ -90,6 +90,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-13 | v1.12.1 | **启动与性能排查**：路由注册包 try/catch、新增 `test/startup.test.mjs`；工作树进度轮询自适应（活跃 1.5s/空闲 4s/闲置 15s/隐藏暂停）；`branch/create` 改为先建分支再 stash |
 | 12-13 | v1.13.0 | **附注标签与旧工作树登记**：标签区加说明输入（填写即 `tag -a`）；`worktree/backfill` 把旧版本未登记的 `dsh-*` 工作树按分支里的 Session 前缀登记，归档时按前缀清理（干净且未锁定） |
 | 12-13 | v1.14.0 | **稳定性与性能**：客户端请求 120s 看门狗；Host 防重复响应/断连读取；建议生成兜底与缓存上限；工作树单次 listing + 并行 stat；预热扫描延后并跳过隐藏页；归档清掉 pending 请求 |
+| 12-13 | v1.14.1 | 工作树进度轮询闲置 5 分钟后停止，长期会话不再保留后台请求 |
 
 ## 4. 关键决策（含理由）
 
