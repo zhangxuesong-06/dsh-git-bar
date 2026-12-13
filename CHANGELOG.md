@@ -3,6 +3,17 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.12.1] - 2026-12-13
+
+### 修复与性能
+
+- **启动安全**：Host 的 `webServer.register` 包进 try/catch，路由冲突只记 warn，不再让插件加载失败；新增
+  `test/startup.test.mjs` 覆盖有/无 webServer、注册抛错、hooks 注册与无事件 ctx。
+- **轮询优化**：工作树创建进度改为自适应——创建/失败时 1.5s，空闲 4s，闲置超过 1 分钟 15s，页面隐藏 3s 且不发请求；
+  空闲时不再触发无意义重渲染。胶囊自身的轮询本来就有 visibility 处理。
+- **修复**：`branch/create` 的 stash 模式改为「先建分支、再 stash」，建分支失败时不会先把改动藏起来；图谱切换失败且
+  已 stash 时会明确提示「改动已存入 stash」；补 `stash-failed` 文案。
+
 ## [1.12.0] - 2026-12-13
 
 ### 功能

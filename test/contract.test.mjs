@@ -297,6 +297,16 @@ check(
   'graph/create dirty prompt missing',
 )
 check(
+  'host: route registration cannot break plugin load',
+  /host routes are unavailable/.test(host) && /route conflict/.test(host),
+  'route registration guard missing',
+)
+check(
+  'client: worktree progress polling backs off when idle',
+  /idle > 60000/.test(client) && /document\.hidden === true/.test(client) && /clearTimeout\(timerRef\.current\)/.test(client),
+  'adaptive polling missing',
+)
+check(
   'client: worktree rows switch between checkouts',
   /WORKTREE_CONTINUE_URL/.test(client)
     && /WORKTREE_ENTER_URL/.test(client)

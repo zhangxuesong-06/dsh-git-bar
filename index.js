@@ -1262,21 +1262,25 @@ async function createBranch(root, payload = {}) {
   if (base.failed) return { ok: false, reason: 'unknown-from', detail: from }
   const wantsSwitch = payload.switch === true
   const mode = typeof payload.mode === 'string' ? payload.mode : ''
+  let dirty = false
   let stashed = false
   if (wantsSwitch) {
     const status = await git(root, ['status', '--porcelain=v1', '-z', '-uall'])
     const files = parseStatus(status.out)
     if (files.some((file) => file.conflicted)) return { ok: false, reason: 'conflicts' }
-    const dirty = files.length > 0
+    dirty = files.length > 0
     if (dirty && mode === 'ask') return { ok: false, reason: 'dirty', branch: name, files: files.length }
-    if (dirty && mode === 'stash') {
-      const stash = await git(root, ['stash', 'push', '-u', '-m', `dsh: switch to ${name}`], 60_000)
-      if (stash.failed) return { ok: false, reason: 'stash-failed', detail: clipText(stash.err || stash.out) }
-      stashed = true
-    }
   }
   const created = await git(root, ['branch', name, base.out.trim()])
-  if (created.failed) return { ok: false, reason: 'git-error', detail: clipText(created.err || created.out), stashed }
+  if (created.failed) return { ok: false, reason: 'git-error', detail: clipText(created.err || created.out) }
+  // Stash only after the branch exists, so a failed creation never hides changes.
+  if (wantsSwitch && dirty && mode === 'stash') {
+    const stash = await git(root, ['stash', 'push', '-u', '-m', `dsh: switch to ${name}`], 60_000)
+    if (stash.failed) {
+      return { ok: false, reason: 'stash-failed', detail: clipText(stash.err || stash.out), created: true }
+    }
+    stashed = true
+  }
   if (wantsSwitch) {
     const switched = await git(root, ['switch', name], 60_000)
     if (switched.failed) {
@@ -6193,13 +6197,21 @@ export function apply(ctx) {
     ctx.logger?.info?.('dsh-git-bar: no webServer in this composition; host routes are unavailable')
     return
   }
-  ctx.effect(() =>
-    webServer.register({
-      kind: 'prefix',
-      path: PREFIX,
-      handler: (req, res) => handle(ctx, req, res),
-    }),
-  )
+  try {
+    ctx.effect(() =>
+      webServer.register({
+        kind: 'prefix',
+        path: PREFIX,
+        handler: (req, res) => handle(ctx, req, res),
+      }),
+    )
+  } catch (error) {
+    // A route conflict must never keep DSH from booting; the UI half still loads.
+    ctx.logger?.warn?.(
+      `dsh-git-bar: host routes are unavailable (${String(error && error.message ? error.message : error)})`,
+    )
+    return
+  }
   // A New Session row can ask for a worktree before the first message; the
   // hooks create it as Agent maintenance so the turn starts in the checkout.
   installWorktreeHooks(ctx)

@@ -671,6 +671,7 @@ window.__ModuleLoader__.load({
       branchCurrentRefused: '不能删除当前分支',
       branchUnknown: '分支不存在',
       branchSwitchFailed: '切换失败',
+      branchStashFailed: '分支已创建，但 stash 失败',
       tags: '标签',
       tagCreate: '创建标签',
       tagNamePlaceholder: '标签名',
@@ -1266,6 +1267,7 @@ window.__ModuleLoader__.load({
       branchCurrentRefused: 'The current branch cannot be deleted',
       branchUnknown: 'That branch does not exist',
       branchSwitchFailed: 'Switching failed',
+      branchStashFailed: 'The branch was created, but stashing failed',
       tags: 'Tags',
       tagCreate: 'Create tag',
       tagNamePlaceholder: 'Tag name',
@@ -9363,6 +9365,7 @@ window.__ModuleLoader__.load({
       if (safe === 'current-branch') return t('branchCurrentRefused')
       if (safe === 'unknown-branch') return t('branchUnknown')
       if (safe === 'switch-failed') return t('branchSwitchFailed')
+      if (safe === 'stash-failed') return t('branchStashFailed')
       if (safe === 'unknown-from') return t('worktreeUnknownFrom')
       if (safe === 'bad-tag') return t('tagBad')
       if (safe === 'tag-exists') return t('tagExists')
@@ -12022,7 +12025,7 @@ window.__ModuleLoader__.load({
             }
             setStatus({
               kind: 'error',
-              text: switchFailureText(toText(result && result.reason), t),
+              text: result && result.stashed === true ? t('switchFailedStashed') : switchFailureText(toText(result && result.reason), t),
               detail: toText(result && result.detail)
             })
           }
@@ -12396,8 +12399,22 @@ window.__ModuleLoader__.load({
       useEffect(function () {
         aliveRef.current = true
         var abort = null
+        var idleSince = Date.now()
+        function schedule(delay) {
+          if (!aliveRef.current) return
+          if (timerRef.current) clearTimeout(timerRef.current)
+          timerRef.current = setTimeout(poll, delay)
+        }
         function poll() {
-          if (!sessionId) return
+          if (!sessionId || !aliveRef.current) return
+          try {
+            if (typeof document !== 'undefined' && document && document.hidden === true) {
+              schedule(3000)
+              return
+            }
+          } catch (error2) {
+            /* treat as visible */
+          }
           try {
             if (abort) abort()
           } catch (error2) {
@@ -12409,15 +12426,24 @@ window.__ModuleLoader__.load({
             function (result) {
               abort = null
               if (!aliveRef.current) return
-              if (result && result.ok === true) setState(result)
+              if (result && result.ok === true) {
+                setState(function (previous) {
+                  // Stay render-free while idle: only a real request matters.
+                  if (!previous && result.creating !== true && result.failed !== true) return previous
+                  return result
+                })
+              }
+              var active = Boolean(result && result.ok === true && (result.creating === true || result.failed === true))
+              if (active) idleSince = Date.now()
+              var idle = Date.now() - idleSince
+              schedule(active ? 1500 : idle > 60000 ? 15000 : 4000)
             }
           )
         }
         poll()
-        timerRef.current = setInterval(poll, 1500)
         return function () {
           aliveRef.current = false
-          if (timerRef.current) clearInterval(timerRef.current)
+          if (timerRef.current) clearTimeout(timerRef.current)
           try {
             if (abort) abort()
           } catch (error2) {

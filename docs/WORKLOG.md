@@ -87,6 +87,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-13 | v1.10.0 | **标签与推送选项**：分支面板列出最近标签并在当前分支创建（重名/非法名提示）；提交面板「包含标签」与「强制推送（with-lease）」，强制需再次点击确认，选项透传 `auto-commit`/`push` |
 | 12-13 | v1.11.0 | **切分支保护与仅暂存提交**：`switch` 在脏工作区先返回改动数，客户端给「先 stash / 直接切 / 取消」；`auto-commit` 支持 `stagedOnly`（只提交 index，未暂存保留）；测试覆盖 dirty/stash/direct 与空暂存 |
 | 12-13 | v1.12.0 | **图谱与新建分支接入脏工作区保护**：图谱切分支、`branch/create` 的 `switch:true` 都先返回 `dirty`，客户端复用 stash/direct/cancel；`mode:'stash'` 先 `stash push -u` 再建分支并切换 |
+| 12-13 | v1.12.1 | **启动与性能排查**：路由注册包 try/catch、新增 `test/startup.test.mjs`；工作树进度轮询自适应（活跃 1.5s/空闲 4s/闲置 15s/隐藏暂停）；`branch/create` 改为先建分支再 stash |
 
 ## 4. 关键决策（含理由）
 
