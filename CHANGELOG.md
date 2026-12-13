@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.14.4] - 2026-12-13
+
+### 修复
+
+- **`dirtySwitch is not defined`**：图谱的脏工作区提示被放进了子组件 `GraphTable`，却读取了父组件 `GraphView` 的
+  local state。现在 `GraphTable` 只通过 `props.dirtyNode` 接收，`GraphView` 负责构造提示并调用 `resolveDirtySwitch`。
+- 新增契约测试：`GraphTable` 源码区间内不允许出现 `dirtySwitch`/`setDirtySwitch`，并检查 `props.dirtyNode` 与
+  `dirtyNode: dirtyNode` 的接线，防止同类作用域错误回归。
+- 该错误只发生在打开图谱时的组件渲染，不影响 DSH 启动；Host 启动冒烟测试仍全过。
+
 ## [1.14.3] - 2026-12-13
 
 ### 修复

@@ -11701,54 +11701,7 @@ window.__ModuleLoader__.load({
           ])
         }
 
-        var dirtyNode = dirtySwitch
-          ? h(
-            'div',
-            { className: 'gitbar-switchdirty gitbar-graph-dirty', role: 'alert' },
-            h(
-              'div',
-              { className: 'gitbar-switchdirty-text' },
-              toText(t('switchDirtyTitle')).replace('{n}', String(dirtySwitch.files)) + ' · ' + dirtySwitch.branch
-            ),
-            h(
-              'div',
-              { className: 'gitbar-switchdirty-actions' },
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'gitbar-btn gitbar-github-primary',
-                  onClick: function () {
-                    var branch = dirtySwitch.branch
-                    setDirtySwitch(null)
-                    postSwitch({ branch: branch, mode: 'stash' }, 'branch:' + branch)
-                  }
-                },
-                t('switchStashFirst')
-              ),
-              h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'gitbar-btn',
-                  onClick: function () {
-                    var branch = dirtySwitch.branch
-                    setDirtySwitch(null)
-                    postSwitch({ branch: branch, mode: 'direct' }, 'branch:' + branch)
-                  }
-                },
-                t('switchDirect')
-              ),
-              h(
-                'button',
-                { type: 'button', className: 'gitbar-btn', onClick: function () { setDirtySwitch(null) } },
-                t('cancel')
-              )
-            )
-          )
-          : null
-
-        return h('div', { className: 'gitbar-graph-table' }, toolbar, statusNode, dirtyNode, body)
+        return h('div', { className: 'gitbar-graph-table' }, toolbar, statusNode, props.dirtyNode, body)
       } catch (error) {
         return h(
           'div',
@@ -12129,6 +12082,13 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function resolveDirtySwitch(mode) {
+        if (!dirtySwitch) return
+        var branch = dirtySwitch.branch
+        setDirtySwitch(null)
+        postSwitch({ branch: branch, mode: mode }, 'branch:' + branch)
+      }
+
       function onChipClick(ref, commit) {
         var kind = toText(ref && ref.kind)
         var name = toText(ref && ref.name)
@@ -12169,6 +12129,40 @@ window.__ModuleLoader__.load({
       try {
         var columns = Math.max(1, Math.min(LANE_COUNT, toNumber(data && data.columns) || 1))
         var laneWidth = columns * GRAPH_LANE_WIDTH + GRAPH_LANE_INSET
+        var dirtyNode = dirtySwitch
+          ? h(
+            'div',
+            { className: 'gitbar-switchdirty gitbar-graph-dirty', role: 'alert' },
+            h(
+              'div',
+              { className: 'gitbar-switchdirty-text' },
+              toText(t('switchDirtyTitle')).replace('{n}', String(dirtySwitch.files)) + ' · ' + dirtySwitch.branch
+            ),
+            h(
+              'div',
+              { className: 'gitbar-switchdirty-actions' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn gitbar-github-primary',
+                  onClick: function () { resolveDirtySwitch('stash') }
+                },
+                t('switchStashFirst')
+              ),
+              h(
+                'button',
+                { type: 'button', className: 'gitbar-btn', onClick: function () { resolveDirtySwitch('direct') } },
+                t('switchDirect')
+              ),
+              h(
+                'button',
+                { type: 'button', className: 'gitbar-btn', onClick: function () { setDirtySwitch(null) } },
+                t('cancel')
+              )
+            )
+          )
+          : null
         return h(
           'div',
           { className: 'gitbar-graph', style: { '--gitbar-lane-w': laneWidth + 'px' } },
@@ -12176,6 +12170,7 @@ window.__ModuleLoader__.load({
             t: t,
             payload: payload,
             columns: columns,
+            dirtyNode: dirtyNode,
             confirmRow: confirmRow,
             confirmKind: confirmKind,
             pending: pending,

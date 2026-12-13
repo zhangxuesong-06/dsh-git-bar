@@ -355,6 +355,20 @@ check(
   /var sessionId = toText\(safe\.sessionId\) \|\| lastCapsuleSessionId/.test(client),
   'graph session fallback missing',
 )
+// GraphTable is a child component: it must receive the dirty prompt through
+// props rather than seeing GraphView's local state (a scope slip that once
+// produced "dirtySwitch is not defined" at render time).
+const graphTableSource = client.slice(client.indexOf('function GraphTable'), client.indexOf('function GraphView'))
+check(
+  'client: GraphTable never reads GraphView-local state',
+  graphTableSource.length > 0 && !/dirtySwitch/.test(graphTableSource) && !/setDirtySwitch/.test(graphTableSource),
+  'dirtySwitch leaked into GraphTable',
+)
+check(
+  'client: GraphView passes the dirty prompt to GraphTable',
+  /props\.dirtyNode/.test(graphTableSource) && /dirtyNode: dirtyNode/.test(client) && /function resolveDirtySwitch/.test(client),
+  'dirty prompt wiring missing',
+)
 // A label added without its zh/en entries silently falls back to English; the
 // dictionaries must both define every worktree key the UI asks for.
 const worktreeKeys = [...new Set([...client.matchAll(/t\('(worktree[^']*)'\)/g)].map((match) => match[1]))]
