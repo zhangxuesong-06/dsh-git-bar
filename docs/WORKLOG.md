@@ -94,6 +94,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-13 | v1.14.2 | **图谱读取失败兜底**：GraphView 首次失败自动重试一次（900ms），Session id 兜底 `lastCapsuleSessionId`，错误态显示实际 reason；重试只对 refresh 生效一次，避免循环 |
 | 12-13 | v1.14.3 | **图谱异常可视化**：GraphTable/GraphView 的 catch 显示 `error.message`；修复 `origin/HEAD` 被显示成 `origin` 标签 |
 | 12-13 | v1.14.4 | **修复 `dirtySwitch is not defined`**：脏切换提示误放进 GraphTable 却读 GraphView 的 state，改为 `props.dirtyNode`；新增作用域回归契约测试 |
+| 12-13 | v1.15.0 | **旧工作树自动登记**：`/worktrees` 首次列出时按 `dsh-<8>-<4>` 形状与 `.agents/worktrees` 路径自动补登记，归档按前缀清理；每仓库每进程一次，手动按钮保留 |
 
 ## 4. 关键决策（含理由）
 

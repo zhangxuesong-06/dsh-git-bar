@@ -592,6 +592,19 @@ async function collectWorktrees(ctx, cwd) {
   const primary = entries.length > 0 ? resolvePath(entries[0].path) : top
   const primaryKey = comparablePath(primary).toLowerCase()
   const currentKey = comparablePath(top).toLowerCase()
+  // One quiet migration per repository per process: old `dsh-*` worktrees get
+  // registered so archive cleanup can find them without a manual button.
+  if (!legacyWorktreeScan.has(primaryKey)) {
+    legacyWorktreeScan.add(primaryKey)
+    try {
+      const registered = await registerLegacyWorktrees(primary, entries)
+      if (registered.length > 0) {
+        ctx.logger?.info?.(`dsh-git-bar: registered ${registered.length} legacy worktree(s)`)
+      }
+    } catch {
+      /* best effort; the Worktree panel's manual action still covers it */
+    }
+  }
   const [branchResult, headResult] = await Promise.all([
     git(top, ['symbolic-ref', '--short', '-q', 'HEAD']),
     git(top, ['rev-parse', '--short', 'HEAD']),
@@ -931,19 +944,16 @@ function worktreeSessionPrefix(sessionId) {
  * generated `dsh-<session8>-<4hex>` shape are admitted; archive cleanup then
  * matches them by that Session prefix.
  */
-export async function backfillWorktrees(ctx, sessionId) {
-  const id = String(sessionId ?? '').trim()
-  if (id === '') return { ok: false, reason: 'missing-session' }
-  const sessions = ctx.get('sessions')
-  const workingDirectory = ctx.get('workingDirectory')
-  const session = sessions && typeof sessions.get === 'function' ? sessions.get(id) : null
-  if (!session || !workingDirectory) return { ok: false, reason: 'session-busy' }
-  const cwd = workingDirectory.get(session)
-  const top = await repositoryRoot(cwd)
-  if (top === null) return { ok: false, reason: 'not-a-repository' }
-  const primary = (await primaryWorktreePath(top)) || top
-  const listing = await git(primary, ['worktree', 'list', '--porcelain'])
-  if (listing.failed) return { ok: false, reason: 'git-error', detail: clipText(listing.err || listing.out) }
+/** Repositories whose legacy worktrees were already scanned in this process. */
+const legacyWorktreeScan = new Set()
+
+/**
+ * Register worktrees created before the registry existed. Only checkouts under
+ * `<root>/.agents/worktrees` whose branch matches the generated
+ * `dsh-<session8>-<4hex>` shape are admitted; archive cleanup then matches them
+ * by that Session prefix.
+ */
+async function registerLegacyWorktrees(primary, entries) {
   const registry = await readWorktreeRegistry()
   const dir = join(primary, WORKTREE_DIR)
   const dirKey = comparablePath(dir).toLowerCase()
@@ -955,7 +965,7 @@ export async function backfillWorktrees(ctx, sessionId) {
     if (record && typeof record.path === 'string') known.add(comparablePath(resolvePath(record.path)).toLowerCase())
   }
   const paths = []
-  for (const entry of parseWorktrees(listing.out)) {
+  for (const entry of entries) {
     const absolute = resolvePath(entry.path)
     const key = comparablePath(absolute).toLowerCase()
     if (key === dirKey || !key.startsWith(`${dirKey}/`)) continue
@@ -973,6 +983,24 @@ export async function backfillWorktrees(ctx, sessionId) {
     paths.push(absolute)
   }
   if (paths.length > 0) await writeWorktreeRegistry(registry)
+  return paths
+}
+
+export async function backfillWorktrees(ctx, sessionId) {
+  const id = String(sessionId ?? '').trim()
+  if (id === '') return { ok: false, reason: 'missing-session' }
+  const sessions = ctx.get('sessions')
+  const workingDirectory = ctx.get('workingDirectory')
+  const session = sessions && typeof sessions.get === 'function' ? sessions.get(id) : null
+  if (!session || !workingDirectory) return { ok: false, reason: 'session-busy' }
+  const cwd = workingDirectory.get(session)
+  const top = await repositoryRoot(cwd)
+  if (top === null) return { ok: false, reason: 'not-a-repository' }
+  const primary = (await primaryWorktreePath(top)) || top
+  const listing = await git(primary, ['worktree', 'list', '--porcelain'])
+  if (listing.failed) return { ok: false, reason: 'git-error', detail: clipText(listing.err || listing.out) }
+  const paths = await registerLegacyWorktrees(primary, parseWorktrees(listing.out))
+  legacyWorktreeScan.add(comparablePath(primary).toLowerCase())
   return { ok: true, registered: paths.length, paths }
 }
 

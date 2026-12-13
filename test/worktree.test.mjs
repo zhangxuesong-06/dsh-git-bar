@@ -529,6 +529,25 @@ const repoBase = (dir) => dir.replace(/\\/g, '/')
     )
   }
 
+  // A plain listing is enough for the one-time migration; no manual action.
+  {
+    const auto = makeRepo()
+    const added = await ask(auto.dir, `/dsh-git-bar/worktree/add${Q}`, 'POST', { branch: 'dsh-00c0ffee-abcd' })
+    const listed = await ask(auto.dir, `/dsh-git-bar/worktrees${Q}`)
+    check(
+      'auto-backfill: listing sees the generated worktree',
+      listed.ok === true && listed.worktrees.some((row) => row.branch === 'dsh-00c0ffee-abcd'),
+      JSON.stringify(listed && { ok: listed.ok, worktrees: (listed.worktrees || []).map((row) => row.branch) }),
+    )
+    const cleaned = await cleanupArchivedWorktree('session-00c0ffee-0001')
+    check(
+      'auto-backfill: archive cleans without the manual button',
+      cleaned.cleaned === true && !existsSync(added.path),
+      JSON.stringify(cleaned),
+    )
+    rmSync(auto.base, { recursive: true, force: true })
+  }
+
   rmSync(base, { recursive: true, force: true })
 }
 
