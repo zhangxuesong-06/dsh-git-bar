@@ -1701,7 +1701,7 @@ function parseRefs(raw) {
     else if (refname.startsWith('refs/remotes/')) kind = 'remote'
     else if (refname.startsWith('refs/tags/')) kind = 'tag'
     else continue
-    if (kind === 'remote' && short.endsWith('/HEAD')) continue
+    if (kind === 'remote' && (refname.endsWith('/HEAD') || short.endsWith('/HEAD'))) continue
     const target = peeled || objectname
     if (!target) continue
     const list = byCommit.get(target) ?? []

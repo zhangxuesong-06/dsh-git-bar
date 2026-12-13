@@ -11750,7 +11750,12 @@ window.__ModuleLoader__.load({
 
         return h('div', { className: 'gitbar-graph-table' }, toolbar, statusNode, dirtyNode, body)
       } catch (error) {
-        return h('div', { className: 'gitbar-graph-empty' }, t('error'))
+        return h(
+          'div',
+          { className: 'gitbar-graph-empty' },
+          h('div', null, t('error')),
+          h('div', { className: 'gitbar-graph-reason' }, String(error && error.message ? error.message : error))
+        )
       }
     }
 
@@ -12263,7 +12268,16 @@ window.__ModuleLoader__.load({
           })
         )
       } catch (error) {
-        return h('div', { className: 'gitbar-graph' }, h('div', { className: 'gitbar-graph-empty' }, t('error')))
+        return h(
+          'div',
+          { className: 'gitbar-graph' },
+          h(
+            'div',
+            { className: 'gitbar-graph-empty' },
+            h('div', null, t('error')),
+            h('div', { className: 'gitbar-graph-reason' }, String(error && error.message ? error.message : error))
+          )
+        )
       }
     }
 

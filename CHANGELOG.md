@@ -3,6 +3,15 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.14.3] - 2026-12-13
+
+### 修复
+
+- **图谱渲染异常也会显示原因**：GraphTable / GraphView 的 catch 不再只给「读取失败」，会把 `error.message` 以小字显示，
+  便于区分「请求失败」与「渲染异常」。
+- 修复远端 `refs/remotes/origin/HEAD` 被显示成多余的 `origin` 标签（`%(refname:short)` 对远程 HEAD 返回 `origin`，
+  之前只按 `/HEAD` 后缀判断而漏掉）。
+
 ## [1.14.2] - 2026-12-13
 
 ### 修复
