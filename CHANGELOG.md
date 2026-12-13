@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.10.0] - 2026-12-13
+
+### 功能
+
+- **标签面板**：分支面板新增标签区——列出最近标签（名称 + 短哈希）、输入名称即可在**当前分支**创建标签（附注/轻量由
+  是否填写说明决定 Host 已支持，UI 先建轻量标签）；重名与非法名有明确提示。
+- **推送选项**：提交面板新增「包含标签」（`--follow-tags`）与「强制推送（with-lease）」（`--force-with-lease`）；
+  强制推送需要再次点击「推送」确认，选项会透传到 `auto-commit` 与 `push` 两条路径。
+- Host：`autoCommit` 把 `followTags` / `forceWithLease` 透传给 `pushCommitted`。
+
 ## [1.9.1] - 2026-12-12
 
 ### 修复

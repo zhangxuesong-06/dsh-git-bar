@@ -98,6 +98,7 @@
 | `GET /dsh-git-bar/tags` | 列出标签 |
 | `POST /dsh-git-bar/tag/create` | `{name, target?, message?}`：轻量或附注标签 |
 | `POST /dsh-git-bar/cherry-pick` / `revert` | `{hash}`：重放提交；冲突 `conflict` |
+| `POST /dsh-git-bar/push` | 可选 `{followTags, forceWithLease}`：`--follow-tags` / `--force-with-lease`；`auto-commit` 同样透传 |
 | `GET /dsh-git-bar/github/status` | 登录状态与配置：`signedIn`、`account{login,name,id,avatarUrl,htmlUrl,email}`、`tokenKind`（`pat`/`device`）、`scopes`、`mcp{configured,envName}`、`config{cloneRoot,deviceClientId,useGithubIdentity}`。**不返回 token** |
 | `POST /dsh-git-bar/github/login` | body `{token}`：`GET /user` 校验 → 以 `{kind:'grant', payload:{token,tokenKind,account,scopes,connectedAt}}` 写入 `ctx.credentials`（key `dsh-git-bar/github-token`），同时把 token 写进 Harness 家目录 `.env` 供 MCP 行使用；坏 token `bad-credentials` |
 | `POST /dsh-git-bar/github/logout` | 删除 grant + 清 `.env` 里的 `DSH_GIT_BAR_GITHUB_TOKEN` |

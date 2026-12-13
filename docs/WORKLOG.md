@@ -84,6 +84,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-12 | v1.8.0 | **工作树闭环**：输入框上方创建进度（准备/创建检出/切换目录）+ 失败保留与立即重试（`worktree/create`）；归档时按 `worktrees.json` 清理本插件为会话创建且干净未锁定的检出；面板「重建检出」（`worktree/restore`）；新建起点改为最近分支下拉；测试覆盖阶段/失败/归档/重建 |
 | 12-12 | v1.9.0 | **日常 Git**：分支新建（可选切换）/重命名/删除（未合并需强制确认）、Stash 保存/列表/应用/弹出/删除、提交详情 Cherry-pick/Revert；`push` 支持 `followTags`/`forceWithLease`；新增 `test/daily.test.mjs` 覆盖分支/stash/标签/重放 |
 | 12-12 | v1.9.1 | **修复归档登记时序**：创建成功后先 `await recordCreatedWorktree` 再清 `pending`，否则慢磁盘上调用方会看到 `pending=false` 但登记还没落盘（v1.9.0 的 publish 因该测试抢跑失败，版本顺延） |
+| 12-13 | v1.10.0 | **标签与推送选项**：分支面板列出最近标签并在当前分支创建（重名/非法名提示）；提交面板「包含标签」与「强制推送（with-lease）」，强制需再次点击确认，选项透传 `auto-commit`/`push` |
 
 ## 4. 关键决策（含理由）
 

@@ -671,6 +671,14 @@ window.__ModuleLoader__.load({
       branchCurrentRefused: '不能删除当前分支',
       branchUnknown: '分支不存在',
       branchSwitchFailed: '切换失败',
+      tags: '标签',
+      tagCreate: '创建标签',
+      tagNamePlaceholder: '标签名',
+      tagBad: '标签名不合法',
+      tagExists: '标签已存在',
+      pushFollowTags: '包含标签',
+      pushForceWithLease: '强制推送（with-lease）',
+      pushForceConfirm: '再次点击「推送」确认强制推送',
       cherryPick: 'Cherry-pick',
       cherryPickConfirm: '确认 cherry-pick',
       revert: 'Revert',
@@ -1252,6 +1260,14 @@ window.__ModuleLoader__.load({
       branchCurrentRefused: 'The current branch cannot be deleted',
       branchUnknown: 'That branch does not exist',
       branchSwitchFailed: 'Switching failed',
+      tags: 'Tags',
+      tagCreate: 'Create tag',
+      tagNamePlaceholder: 'Tag name',
+      tagBad: 'Invalid tag name',
+      tagExists: 'That tag already exists',
+      pushFollowTags: 'Include tags',
+      pushForceWithLease: 'Force push (with-lease)',
+      pushForceConfirm: 'Click Push again to confirm the force push',
       cherryPick: 'Cherry-pick',
       cherryPickConfirm: 'Confirm cherry-pick',
       revert: 'Revert',
@@ -8834,6 +8850,10 @@ window.__ModuleLoader__.load({
       '.gitbar-branchops-row .gitbar-github-input{flex:1 1 auto;min-width:0}',
       '.gitbar-branchops-error{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-branchops-detail{font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-pushoptions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:2px 0}',
+      '.gitbar-pushoptions-warn{font-size:11px;color:var(--dsw-alias-state-warn-primary)}',
+      '.gitbar-taglist{display:flex;flex-wrap:wrap;gap:4px;max-height:88px;overflow:auto}',
+      '.gitbar-tag{max-width:140px;padding:1px 6px;border-radius:5px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-gp-search{display:flex;align-items:center;gap:6px}',
       '.gitbar-gp-address{display:flex;align-items:center;gap:6px}',
       '.gitbar-gp-label{flex:0 0 auto;font-size:11px;color:var(--dsw-alias-label-secondary)}',
@@ -9328,6 +9348,8 @@ window.__ModuleLoader__.load({
       if (safe === 'unknown-branch') return t('branchUnknown')
       if (safe === 'switch-failed') return t('branchSwitchFailed')
       if (safe === 'unknown-from') return t('worktreeUnknownFrom')
+      if (safe === 'bad-tag') return t('tagBad')
+      if (safe === 'tag-exists') return t('tagExists')
       return t('error')
     }
 
@@ -9587,6 +9609,18 @@ window.__ModuleLoader__.load({
       var reloadHook = useState(0)
       var reload = reloadHook[0]
       var setReload = reloadHook[1]
+      var tagsHook = useState([])
+      var tags = tagsHook[0]
+      var setTags = tagsHook[1]
+      var tagNameHook = useState('')
+      var tagName = tagNameHook[0]
+      var setTagName = tagNameHook[1]
+      var tagBusyHook = useState(false)
+      var tagBusy = tagBusyHook[0]
+      var setTagBusy = tagBusyHook[1]
+      var tagErrorHook = useState('')
+      var tagError = tagErrorHook[0]
+      var setTagError = tagErrorHook[1]
 
       useEffect(function () {
         alive.current = true
@@ -9611,6 +9645,12 @@ window.__ModuleLoader__.load({
           }
         })
       }, [sessionId, token, reload])
+
+      useEffect(function () {
+        return requestJson(withQuery(TAGS_URL, [{ key: 'session', value: sessionId }]), null, function (result) {
+          if (result && result.ok === true) setTags(Array.isArray(result.tags) ? result.tags : [])
+        })
+      }, [sessionId, reload])
 
       function choose(branchName) {
         var name = toText(branchName)
@@ -9704,6 +9744,30 @@ window.__ModuleLoader__.load({
           setConfirmDelete('')
           setForceTarget('')
         })
+      }
+
+      function createTag() {
+        var name = toText(tagName).trim()
+        if (name === '' || tagBusy) return
+        setTagBusy(true)
+        setTagError('')
+        requestJson(
+          withQuery(TAG_CREATE_URL, [{ key: 'session', value: sessionId }]),
+          {
+            method: 'POST',
+            body: JSON.stringify({ name: name, target: listing && listing.ok === true ? toText(listing.current) : 'HEAD' })
+          },
+          function (result) {
+            if (!alive.current) return
+            setTagBusy(false)
+            if (!result || result.ok !== true) {
+              setTagError(branchFailureText(t, result && result.reason))
+              return
+            }
+            setTagName('')
+            setReload(function (value) { return value + 1 })
+          }
+        )
       }
 
       try {
@@ -9872,6 +9936,42 @@ window.__ModuleLoader__.load({
             : null
         )
 
+        var tagsNode = h(
+          'div',
+          { className: 'gitbar-branchops' },
+          h('div', { className: 'gitbar-branchops-title' }, t('tags') + (tags.length > 0 ? ' · ' + tags.length : '')),
+          h(
+            'div',
+            { className: 'gitbar-branchops-row' },
+            h('input', {
+              type: 'text',
+              className: 'gitbar-github-input',
+              value: tagName,
+              placeholder: t('tagNamePlaceholder'),
+              'aria-label': t('tagCreate'),
+              disabled: tagBusy,
+              onChange: function (event) {
+                setTagName(event && event.target ? event.target.value : '')
+              }
+            }),
+            h(
+              'button',
+              { type: 'button', className: 'gitbar-btn', disabled: tagBusy || toText(tagName).trim() === '', onClick: createTag },
+              t('tagCreate')
+            )
+          ),
+          tagError ? h('div', { className: 'gitbar-branchops-error', role: 'alert' }, tagError) : null,
+          tags.length > 0
+            ? h(
+              'div',
+              { className: 'gitbar-taglist' },
+              tags.slice(0, 20).map(function (tag) {
+                return h('span', { className: 'gitbar-tag', key: toText(tag.name), title: toText(tag.hash) }, toText(tag.name))
+              })
+            )
+            : null
+        )
+
         var content
         if (!listing || listing.loading === true) content = h('div', { className: 'gitbar-empty' }, t('loading'))
         else if (listing.ok !== true) content = h('div', { className: 'gitbar-empty' }, t('error'))
@@ -9905,7 +10005,8 @@ window.__ModuleLoader__.load({
           ),
           failureNode,
           content,
-          opsNode
+          opsNode,
+          tagsNode
         )
       } catch (error) {
         return h('div', { className: 'gitbar-empty' }, t('error'))
@@ -15397,6 +15498,15 @@ window.__ModuleLoader__.load({
       var pushBlockedHook = useState(false)
       var pushBlocked = pushBlockedHook[0]
       var setPushBlocked = pushBlockedHook[1]
+      var followTagsHook = useState(false)
+      var followTags = followTagsHook[0]
+      var setFollowTags = followTagsHook[1]
+      var forceHook = useState(false)
+      var forceWithLease = forceHook[0]
+      var setForceWithLease = forceHook[1]
+      var forceConfirmedHook = useState(false)
+      var forceConfirmed = forceConfirmedHook[0]
+      var setForceConfirmed = forceConfirmedHook[1]
       var undoHook = useState(false)
       var undoConfirm = undoHook[0]
       var setUndoConfirm = undoHook[1]
@@ -15532,11 +15642,19 @@ window.__ModuleLoader__.load({
       function submit(shouldPush) {
         if (pending !== '') return
         if (shouldPush === true ? !canPush : !canCommit) return
+        if (shouldPush === true && forceWithLease && !forceConfirmed) {
+          setForceConfirmed(true)
+          setStatus({ tone: 'warn', text: t('pushForceConfirm') })
+          return
+        }
+        setForceConfirmed(false)
         setPending('commit')
         setPushFailure(false)
         setPushBlocked(false)
         setStatus(null)
         var body = { message: toText(message).trim(), push: shouldPush === true }
+        if (shouldPush === true && followTags) body.followTags = true
+        if (shouldPush === true && forceWithLease) body.forceWithLease = true
         if (detached) body.branch = toText(branch).trim()
         try {
           if (commitAbort.current) commitAbort.current()
@@ -15608,6 +15726,8 @@ window.__ModuleLoader__.load({
         var user = toText(username).trim()
         if (user) body.username = user
         if (toText(password)) body.password = toText(password)
+        if (followTags) body.followTags = true
+        if (forceWithLease) body.forceWithLease = true
         try {
           if (pushAbort.current) pushAbort.current()
         } catch (error) {
@@ -15948,6 +16068,43 @@ window.__ModuleLoader__.load({
               ),
               h('button', { type: 'button', className: 'gitbar-btn', disabled: undoPending, onClick: undoLastCommit }, t('confirm')),
               h('button', { type: 'button', className: 'gitbar-btn', disabled: undoPending, onClick: function () { setUndoConfirm(false) } }, t('cancel'))
+            )
+          )
+        }
+        if (canPush) {
+          children.push(
+            h(
+              'div',
+              { className: 'gitbar-pushoptions', key: 'pushoptions' },
+              h(
+                'label',
+                { className: 'gitbar-stash-check' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: followTags,
+                  disabled: busy,
+                  onChange: function (event) {
+                    setFollowTags(Boolean(event && event.target && event.target.checked))
+                  }
+                }),
+                t('pushFollowTags')
+              ),
+              h(
+                'label',
+                { className: 'gitbar-stash-check' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: forceWithLease,
+                  disabled: busy,
+                  onChange: function (event) {
+                    var next = Boolean(event && event.target && event.target.checked)
+                    setForceWithLease(next)
+                    setForceConfirmed(false)
+                  }
+                }),
+                t('pushForceWithLease')
+              ),
+              forceWithLease ? h('span', { className: 'gitbar-pushoptions-warn' }, t('pushForceConfirm')) : null
             )
           )
         }

@@ -257,6 +257,16 @@ check(
   'commit replay actions missing',
 )
 check(
+  'client: branch panel lists and creates tags',
+  /TAG_CREATE_URL/.test(client) && /function createTag/.test(client) && /gitbar-taglist/.test(client),
+  'tag UI missing',
+)
+check(
+  'client: commit panel offers push options',
+  /pushFollowTags/.test(client) && /pushForceWithLease/.test(client) && /forceWithLease/.test(client),
+  'push options missing',
+)
+check(
   'client: worktree rows switch between checkouts',
   /WORKTREE_CONTINUE_URL/.test(client)
     && /WORKTREE_ENTER_URL/.test(client)

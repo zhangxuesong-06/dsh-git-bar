@@ -1776,7 +1776,11 @@ async function autoCommit(root, state, options = {}) {
     if (upstream !== '' && ahead <= 0) {
       return { ok: false, reason: 'nothing-to-push', upstream, ahead }
     }
-    const pushOnly = await pushCommitted(root, state.branch, credentials, { token: options.token })
+    const pushOnly = await pushCommitted(root, state.branch, credentials, {
+      token: options.token,
+      forceWithLease: options.forceWithLease === true,
+      followTags: options.followTags === true,
+    })
     return {
       ok: true,
       committed: false,
@@ -1865,7 +1869,11 @@ async function autoCommit(root, state, options = {}) {
   ])
   const branch = branchResult.failed ? createdBranch : branchResult.out.trim() || createdBranch
   const push = wantedPush
-    ? await pushCommitted(root, branch, credentials, { token: options.token })
+    ? await pushCommitted(root, branch, credentials, {
+      token: options.token,
+      forceWithLease: options.forceWithLease === true,
+      followTags: options.followTags === true,
+    })
     : { pushed: false, skipped: true }
 
   return {
