@@ -8293,6 +8293,7 @@ window.__ModuleLoader__.load({
       '.gitbar-confirm-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '@keyframes gitbar-confirm-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}',
       '.gitbar-graph-empty{padding:22px 12px;text-align:center;font-size:12px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-graph-reason{margin-top:3px;font-size:10.5px;color:var(--dsw-alias-label-tertiary);font-family:ui-monospace,"Cascadia Code",Consolas,monospace}',
       '@media (max-width:620px){.gitbar-graph-row{grid-template-columns:var(--gitbar-lane-w) minmax(0,1fr) 44px 56px}.gitbar-graph-author{display:none}.gitbar-graph-skeleton{grid-template-columns:var(--gitbar-lane-w) minmax(0,1fr) 44px}}',
       '.gitbar-sidebar-list{display:flex;flex-direction:column;min-height:0}',
       '.gitbar-sidebar-hint{padding:8px 10px 4px;font-size:11.5px;color:var(--dsw-alias-label-secondary);border-bottom:1px solid var(--dsw-alias-border-l1)}',
@@ -11429,6 +11430,9 @@ window.__ModuleLoader__.load({
               'div',
               { className: 'gitbar-graph-empty' },
               h('div', null, payload.reason === 'not-a-repository' ? t('notRepo') : t('error')),
+              payload.reason && payload.reason !== 'not-a-repository'
+                ? h('div', { className: 'gitbar-graph-reason' }, payload.reason)
+                : null,
               h(
                 'button',
                 {
@@ -11754,7 +11758,7 @@ window.__ModuleLoader__.load({
     function GraphView(props) {
       var safe = props && typeof props === 'object' ? props : {}
       var t = typeof safe.t === 'function' ? safe.t : translate
-      var sessionId = toText(safe.sessionId)
+      var sessionId = toText(safe.sessionId) || lastCapsuleSessionId
       var token = toNumber(safe.token) || 0
       var stateBranch = toText(safe.stateBranch)
       var stateDetached = safe.stateDetached === true
@@ -11780,6 +11784,8 @@ window.__ModuleLoader__.load({
       var dirtySwitchHook = useState(null)
       var dirtySwitch = dirtySwitchHook[0]
       var setDirtySwitch = dirtySwitchHook[1]
+      var retryOnceRef = useRef(false)
+      var retryTimerRef = useRef(null)
       var previousHook = useState(graphMemory.previousBranch)
       var previousBranch = previousHook[0]
       var setPreviousBranch = previousHook[1]
@@ -11812,6 +11818,16 @@ window.__ModuleLoader__.load({
         setPreviousBranch(stateBranch)
       }, [stateBranch, stateDetached])
 
+      // A new Session / token / query deserves a fresh one-shot retry; a retry
+      // caused by `refresh` itself must not reset the guard (that would loop).
+      useEffect(function () {
+        retryOnceRef.current = false
+        if (retryTimerRef.current !== null) {
+          clearTimeout(retryTimerRef.current)
+          retryTimerRef.current = null
+        }
+      }, [sessionId, token, appliedQuery])
+
       // One graph fetch per open, per refresh, and per applied search term.
       useEffect(function () {
         try {
@@ -11830,8 +11846,9 @@ window.__ModuleLoader__.load({
           { key: 'skip', value: '0' }
         ]
         if (appliedQuery !== '') pairs.push({ key: 'q', value: appliedQuery })
-        return requestJson(withQuery(GRAPH_URL, pairs), null, function (data) {
+        var dispose = requestJson(withQuery(GRAPH_URL, pairs), null, function (data) {
           if (data && typeof data === 'object' && data.ok === true) {
+            retryOnceRef.current = false
             setPayload({ ok: true, data: data })
             try {
               if (typeof props.onLoadedChange === 'function') {
@@ -11848,11 +11865,26 @@ window.__ModuleLoader__.load({
               graphMemory.previousBranch = toText(data.current)
               setPreviousBranch(toText(data.current))
             }
+          } else if (data && data.reason === 'not-a-repository') {
+            setPayload({ ok: false, reason: toText(data.reason) })
+          } else if (!retryOnceRef.current) {
+            retryOnceRef.current = true
+            retryTimerRef.current = setTimeout(function () {
+              retryTimerRef.current = null
+              setRefresh(function (value) { return value + 1 })
+            }, 900)
           } else {
             setPayload({ ok: false, reason: toText(data && data.reason) })
           }
           setConfirmRow('')
         })
+        return function () {
+          if (retryTimerRef.current !== null) {
+            clearTimeout(retryTimerRef.current)
+            retryTimerRef.current = null
+          }
+          if (typeof dispose === 'function') dispose()
+        }
       }, [sessionId, refresh, token, appliedQuery])
 
       // 250ms debounce: only the last typed term becomes a request.

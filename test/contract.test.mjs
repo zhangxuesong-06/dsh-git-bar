@@ -345,6 +345,16 @@ check(
     && /continueInProject/.test(client),
   'checkout switch actions missing',
 )
+check(
+  'client: graph retries a transient failure once',
+  /retryOnceRef/.test(client) && /retryTimerRef\.current = null/.test(client) && /gitbar-graph-reason/.test(client),
+  'graph retry/reason missing',
+)
+check(
+  'client: graph falls back to the last capsule session id',
+  /var sessionId = toText\(safe\.sessionId\) \|\| lastCapsuleSessionId/.test(client),
+  'graph session fallback missing',
+)
 // A label added without its zh/en entries silently falls back to English; the
 // dictionaries must both define every worktree key the UI asks for.
 const worktreeKeys = [...new Set([...client.matchAll(/t\('(worktree[^']*)'\)/g)].map((match) => match[1]))]
