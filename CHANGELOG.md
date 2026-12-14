@@ -3,6 +3,20 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.17.0] - 2026-12-14
+
+### 性能
+
+- **Host 路由短缓存**：`/state`、`/graph`、`/branches`、`/tags`、`/stashes`、`/worktrees` 使用 800ms 读穿缓存；
+  同一请求在途时合并为一个 git 读取。任何非 GET 请求都会清空缓存（用 epoch 防止在途旧结果回填），手动 git
+  操作最多 800ms 后可见。可用 `DSH_GIT_BAR_DISABLE_ROUTE_CACHE=1` 关闭。
+- **客户端请求合并**：新增 `requestJsonShared`，同一个 GET URL 的并发调用共享一次 fetch；最后一个订阅者离开
+  才 abort。已接入 state / graph / branches / tags / stashes / worktrees。
+- **子组件重渲染**：`GraphTable` 的 `graphGeometry(commits)` 改为 `useMemo`，`GraphCanvas` 用 `React.memo`
+  包装；状态/待定变化不再重建 SVG 线程图。
+- 测试：新增 `test/cache.test.mjs`（命中、TTL 过期、写操作失效），其余测试默认关闭路由缓存以保证确定性；
+  14 个测试文件全过。
+
 ## [1.16.0] - 2026-12-13
 
 ### 改进

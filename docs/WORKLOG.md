@@ -96,6 +96,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-13 | v1.14.4 | **修复 `dirtySwitch is not defined`**：脏切换提示误放进 GraphTable 却读 GraphView 的 state，改为 `props.dirtyNode`；新增作用域回归契约测试 |
 | 12-13 | v1.15.0 | **旧工作树自动登记**：`/worktrees` 首次列出时按 `dsh-<8>-<4>` 形状与 `.agents/worktrees` 路径自动补登记，归档按前缀清理；每仓库每进程一次，手动按钮保留 |
 | 12-13 | v1.16.0 | **自动 stash 二级确认**：分支面板/图谱/新建分支的 stash 操作先显示确认条，确认后才执行；Host 要求 `confirmStash:true`，缺失返回 `confirm-required` 且不 stash、不建分支 |
+| 12-14 | v1.17.0 | **路由缓存 / 请求合并 / 渲染**：读路由 800ms 读穿缓存 + 在途合并，写操作清空；客户端 `requestJsonShared` 合并并发 GET；`graphGeometry` useMemo + `GraphCanvas` React.memo；新增 cache 测试（14 个测试文件） |
 
 ## 4. 关键决策（含理由）
 

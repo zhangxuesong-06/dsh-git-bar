@@ -25,6 +25,7 @@ window.__ModuleLoader__.load({
     var useState = React && typeof React.useState === 'function' ? React.useState : null
     var useEffect = React && typeof React.useEffect === 'function' ? React.useEffect : null
     var useRef = React && typeof React.useRef === 'function' ? React.useRef : null
+    var useMemo = React && typeof React.useMemo === 'function' ? React.useMemo : function (factory) { return factory() }
     if (!h || !useState || !useEffect || !useRef) {
       // A broken React peer must never stop the web client from booting.
       return { inject: ['slots'], apply: function () {} }
@@ -1636,6 +1637,49 @@ window.__ModuleLoader__.load({
           if (controller) controller.abort()
         } catch (error) {
           /* ignore */
+        }
+      }
+    }
+
+    /**
+     * Coalesce identical in-flight GETs. Several components (capsule, guide,
+     * pickers) can ask for the same URL in one tick; they share one request and
+     * the last subscriber leaving aborts it.
+     */
+    var sharedJsonRequests = new Map()
+    function requestJsonShared(url, done) {
+      var entry = sharedJsonRequests.get(url)
+      if (!entry) {
+        entry = { listeners: [], abort: null, done: false }
+        sharedJsonRequests.set(url, entry)
+        entry.abort = requestJson(url, null, function (payload) {
+          entry.done = true
+          sharedJsonRequests.delete(url)
+          var listeners = entry.listeners.slice()
+          entry.listeners.length = 0
+          for (var index = 0; index < listeners.length; index += 1) {
+            try {
+              listeners[index](payload)
+            } catch (error) {
+              /* one component's callback must not starve the others */
+            }
+          }
+        })
+      }
+      var listener = typeof done === 'function' ? done : function () {}
+      if (entry.done) return function () {}
+      entry.listeners.push(listener)
+      return function () {
+        var at = entry.listeners.indexOf(listener)
+        if (at < 0) return
+        entry.listeners.splice(at, 1)
+        if (entry.listeners.length === 0 && !entry.done) {
+          try {
+            if (entry.abort) entry.abort()
+          } catch (error) {
+            /* ignore */
+          }
+          sharedJsonRequests.delete(url)
         }
       }
     }
@@ -4422,7 +4466,7 @@ window.__ModuleLoader__.load({
                 'div',
                 { className: 'gitbar-graph gitbar-local-graph-body', style: { '--gitbar-lane-w': graphLaneWidth + 'px' } },
                 graphGeometryValue
-                  ? h(GraphCanvas, { key: 'local-graph-canvas', commits: graph.commits, columns: graphColumns, geometry: graphGeometryValue })
+                  ? h(MemoGraphCanvas, { key: 'local-graph-canvas', commits: graph.commits, columns: graphColumns, geometry: graphGeometryValue })
                   : null,
                 h('div', { className: 'gitbar-graph-rows' }, graphRowNodes)
               )
@@ -9467,9 +9511,8 @@ window.__ModuleLoader__.load({
         } catch (error2) {
           /* ignore */
         }
-        abort.current = requestJson(
+        abort.current = requestJsonShared(
           withQuery(STASHES_URL, [{ key: 'session', value: sessionId }]),
-          null,
           function (result) {
             abort.current = null
             if (!alive.current) return
@@ -9716,7 +9759,7 @@ window.__ModuleLoader__.load({
 
       useEffect(function () {
         setListing({ loading: true })
-        return requestJson(withQuery(BRANCHES_URL, [{ key: 'session', value: sessionId }]), null, function (payload) {
+        return requestJsonShared(withQuery(BRANCHES_URL, [{ key: 'session', value: sessionId }]), function (payload) {
           if (payload.ok === true && payload.branches && typeof payload.branches.length === 'number') {
             setListing({ ok: true, current: toText(payload.current), branches: payload.branches })
           } else {
@@ -9726,7 +9769,7 @@ window.__ModuleLoader__.load({
       }, [sessionId, token, reload])
 
       useEffect(function () {
-        return requestJson(withQuery(TAGS_URL, [{ key: 'session', value: sessionId }]), null, function (result) {
+        return requestJsonShared(withQuery(TAGS_URL, [{ key: 'session', value: sessionId }]), function (result) {
           if (result && result.ok === true) setTags(Array.isArray(result.tags) ? result.tags : [])
         })
       }, [sessionId, reload])
@@ -10937,7 +10980,7 @@ window.__ModuleLoader__.load({
       useEffect(function () {
         if (externalKey) return function () {}
         setListState({ loading: true })
-        return requestJson(withQuery(STATE_URL, [{ key: 'session', value: sessionId }]), null, function (payload) {
+        return requestJsonShared(withQuery(STATE_URL, [{ key: 'session', value: sessionId }]), function (payload) {
           if (payload && typeof payload === 'object' && (payload.ok === true || payload.ok === false)) {
             setListState({ ok: true, data: payload })
           } else {
@@ -11205,6 +11248,9 @@ window.__ModuleLoader__.load({
       }
     }
 
+    // Pure SVG: memoize so status/pending changes in the parent do not rebuild it.
+    var MemoGraphCanvas = typeof React.memo === 'function' ? React.memo(GraphCanvas) : GraphCanvas
+
     /** The graph table: toolbar (current ref, escape, refresh), status, rows, confirms. */
     function GraphTable(props) {
       var t = props.t || translate
@@ -11216,7 +11262,9 @@ window.__ModuleLoader__.load({
       var detached = Boolean(data && data.detached)
       var head = data ? toText(data.head) : ''
       var headFull = data ? toText(data.headFull) : ''
-      var geometry = graphGeometry(commits)
+      var geometry = useMemo(function () {
+        return graphGeometry(commits)
+      }, [commits])
       var status = props.status
       var confirmRow = toText(props.confirmRow)
       var confirmKind = toText(props.confirmKind)
@@ -11768,7 +11816,7 @@ window.__ModuleLoader__.load({
             )
           }
           body = scroller([
-            h(GraphCanvas, { key: 'canvas', commits: commits, columns: columns, geometry: geometry }),
+            h(MemoGraphCanvas, { key: 'canvas', commits: commits, columns: columns, geometry: geometry }),
             h('div', { className: 'gitbar-graph-rows', key: 'rows' }, items),
             moreButton
           ])
@@ -11880,7 +11928,7 @@ window.__ModuleLoader__.load({
           { key: 'skip', value: '0' }
         ]
         if (appliedQuery !== '') pairs.push({ key: 'q', value: appliedQuery })
-        var dispose = requestJson(withQuery(GRAPH_URL, pairs), null, function (data) {
+        var dispose = requestJsonShared(withQuery(GRAPH_URL, pairs), function (data) {
           if (data && typeof data === 'object' && data.ok === true) {
             retryOnceRef.current = false
             setPayload({ ok: true, data: data })
@@ -12020,7 +12068,7 @@ window.__ModuleLoader__.load({
         if (branchesAsked.current) return function () {}
         branchesAsked.current = true
         setBranchList({ loading: true })
-        return requestJson(withQuery(BRANCHES_URL, [{ key: 'session', value: sessionId }]), null, function (result) {
+        return requestJsonShared(withQuery(BRANCHES_URL, [{ key: 'session', value: sessionId }]), function (result) {
           if (result.ok === true && result.branches && typeof result.branches.length === 'number') {
             setBranchList({ ok: true, branches: result.branches })
           } else {
@@ -12779,9 +12827,8 @@ window.__ModuleLoader__.load({
           setInfo(null)
           return undefined
         }
-        abort = requestJson(
+        abort = requestJsonShared(
           withQuery(WORKTREES_URL, [{ key: 'session', value: sessionId }]),
-          null,
           function (result) {
             abort = null
             if (!aliveRef.current) return
@@ -16862,9 +16909,8 @@ window.__ModuleLoader__.load({
           /* ignore */
         }
         abortRef.current = null
-        abortRef.current = requestJson(
+        abortRef.current = requestJsonShared(
           withQuery(WORKTREES_URL, [{ key: 'session', value: sessionId }]),
-          null,
           function (result) {
             abortRef.current = null
             if (!aliveRef.current) return
@@ -18049,7 +18095,7 @@ window.__ModuleLoader__.load({
             { key: 'brief', value: '1' }
           ])
           : withQuery(STATE_URL, [{ key: 'session', value: session }])
-        stateAbortRef.current = requestJson(stateUrl, null, function (payload) {
+        stateAbortRef.current = requestJsonShared(stateUrl, function (payload) {
           if (!mountedRef.current) return
           var reason = toText(payload && payload.reason)
           if (!payload || payload.ok !== true) {

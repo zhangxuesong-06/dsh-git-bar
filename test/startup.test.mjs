@@ -1,3 +1,4 @@
+﻿process.env.DSH_GIT_BAR_DISABLE_ROUTE_CACHE = '1'
 process.env.DSH_GIT_BAR_MCP = 'off'
 // Keep the Host half away from the real DSH home while exercising `apply`.
 import { mkdtempSync, rmSync } from 'node:fs'

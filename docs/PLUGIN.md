@@ -192,12 +192,16 @@ dsh-git-bar/                # ← 仓库根 = npm 包
 - 可见文案走客户端 locale 服务（命名空间 `dshGitBar`，内置中英词典兜底）。
 - 所有 fetch / 计时器 / 监听器 / `AbortController` 都在 effect 中成对创建与清理；渲染体整体包在 try/catch 中，失败时保留最小胶囊而不是让宿主插槽变空。
 - 路由前缀不带结尾斜杠：宿主的匹配规则是 `pathname === prefix || dirname 以 prefix/ 开头`，`/dsh-git-bar/` 这种写法只会匹配它自己。
+- 读性能：`/state`、`/graph`、`/branches`、`/tags`、`/stashes`、`/worktrees` 走 800ms 读穿缓存，同一 key 的在途
+  请求合并成一个；任何非 GET 请求清空缓存并用 epoch 丢弃在途旧结果。客户端用 `requestJsonShared` 合并同一 URL 的
+  并发 GET，最后一个订阅者离开才 abort；图谱的 `graphGeometry` 用 `useMemo`、`GraphCanvas` 用 `React.memo`。
 
 ## 可调参数
 
 `client.js` 顶部常量：`POLL_COLLAPSED`（收起轮询 20s）、`POLL_EXPANDED`（展开轮询 5s）、`MAX_DIFF_ROWS`（渲染行上限 4000）、
 图谱行高 34px / 泳道宽 14px、图谱宽度 720px（窄屏自动收缩并隐藏作者列）。
 Host 侧位于 `index.js` 顶部：`MAX_DIFF_CHARS`、`COMMIT_LIMIT`、`GRAPH_LIMIT`（默认 120 条）、`MAX_GRAPH_COLUMNS`（默认 8 列），
+读路由缓存 `ROUTE_CACHE_TTL_MS`（默认 800ms，`DSH_GIT_BAR_DISABLE_ROUTE_CACHE=1` 可关闭），
 以及 git 可执行文件探测顺序 `GIT_CANDIDATES`（可用环境变量 `DSH_GIT_BIN` 指定，应用进程的 PATH 与终端可能不同）。
 
 ## 已知限制

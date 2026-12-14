@@ -5594,6 +5594,45 @@ async function withGithubRuntime(ctx, payload) {
   return { ...payload, identity: github.identity, token: github.token }
 }
 
+// Short read-through cache for the hot read-only routes. One second is long
+// enough to merge the capsule/dock/panel bursts and short enough that manual
+// git work stays visually current; every mutation clears it.
+const ROUTE_CACHE_TTL_MS = 800
+const ROUTE_CACHE_MAX = 64
+const routeCache = new Map()
+const routeInflight = new Map()
+let routeCacheEpoch = 0
+
+function routeCacheEnabled() {
+  return process.env.DSH_GIT_BAR_DISABLE_ROUTE_CACHE !== '1'
+}
+
+async function cachedRoute(key, producer) {
+  if (!routeCacheEnabled()) return producer()
+  const hit = routeCache.get(key)
+  if (hit && Date.now() - hit.at < ROUTE_CACHE_TTL_MS) return hit.value
+  const running = routeInflight.get(key)
+  if (running) return running
+  const epoch = routeCacheEpoch
+  const task = (async () => {
+    const value = await producer()
+    if (value && value.ok === true && epoch === routeCacheEpoch) {
+      routeCache.set(key, { at: Date.now(), value })
+      if (routeCache.size > ROUTE_CACHE_MAX) {
+        const oldest = routeCache.keys().next().value
+        if (oldest !== undefined) routeCache.delete(oldest)
+      }
+    }
+    return value
+  })()
+  routeInflight.set(key, task)
+  try {
+    return await task
+  } finally {
+    routeInflight.delete(key)
+  }
+}
+
 /** Answer one HTTP request from this plugin's route family. */
 async function handle(ctx, req, res) {
   const send = (status, body) => {
@@ -5622,6 +5661,10 @@ async function handle(ctx, req, res) {
     return
   }
   const action = url.pathname.slice(PREFIX.length).replace(/^\/+/, '').replace(/\/+$/, '')
+  if (req.method !== 'GET') {
+    routeCache.clear()
+    routeCacheEpoch += 1
+  }
 
   try {
     if (action === '' || action === 'health') {
@@ -5859,7 +5902,13 @@ async function handle(ctx, req, res) {
         send(200, { ok: false, reason: 'session-pending', detail: 'the Session workspace is not resolved yet' })
         return
       }
-      send(200, await collectState(workspace.cwd, { brief: url.searchParams.get('brief') === '1' }))
+      const brief = url.searchParams.get('brief') === '1'
+      send(
+        200,
+        await cachedRoute(`state|${workspace.cwd}|${brief ? 'brief' : 'full'}`, () =>
+          collectState(workspace.cwd, { brief }),
+        ),
+      )
       return
     }
 
@@ -5896,12 +5945,14 @@ async function handle(ctx, req, res) {
     }
 
     if (action === 'branches') {
-      const root = await repositoryRoot(resolveCwd(ctx, url))
-      if (!root) {
-        send(200, { ok: false, reason: 'not-a-repository' })
-        return
-      }
-      send(200, await collectBranches(root))
+      const cwd = resolveCwd(ctx, url)
+      send(
+        200,
+        await cachedRoute(`branches|${cwd}`, async () => {
+          const root = await repositoryRoot(cwd)
+          return root ? collectBranches(root) : { ok: false, reason: 'not-a-repository' }
+        }),
+      )
       return
     }
 
@@ -5954,12 +6005,14 @@ async function handle(ctx, req, res) {
     }
 
     if (action === 'stashes') {
-      const root = await repositoryRoot(resolveCwd(ctx, url))
-      if (!root) {
-        send(200, { ok: false, reason: 'not-a-repository' })
-        return
-      }
-      send(200, await collectStashes(root))
+      const cwd = resolveCwd(ctx, url)
+      send(
+        200,
+        await cachedRoute(`stashes|${cwd}`, async () => {
+          const root = await repositoryRoot(cwd)
+          return root ? collectStashes(root) : { ok: false, reason: 'not-a-repository' }
+        }),
+      )
       return
     }
 
@@ -5981,12 +6034,14 @@ async function handle(ctx, req, res) {
     }
 
     if (action === 'tags') {
-      const root = await repositoryRoot(resolveCwd(ctx, url))
-      if (!root) {
-        send(200, { ok: false, reason: 'not-a-repository' })
-        return
-      }
-      send(200, { ok: true, tags: await collectTags(root) })
+      const cwd = resolveCwd(ctx, url)
+      send(
+        200,
+        await cachedRoute(`tags|${cwd}`, async () => {
+          const root = await repositoryRoot(cwd)
+          return root ? { ok: true, tags: await collectTags(root) } : { ok: false, reason: 'not-a-repository' }
+        }),
+      )
       return
     }
 
@@ -6025,10 +6080,12 @@ async function handle(ctx, req, res) {
         send(200, { ok: false, reason: 'session-pending', detail: 'the Session workspace is not resolved yet' })
         return
       }
-      const listed = await collectWorktrees(ctx, workspace.cwd)
+      const session = url.searchParams.get('session') || ''
+      const listed = await cachedRoute(`worktrees|${workspace.cwd}|${session}`, () =>
+        collectWorktrees(ctx, workspace.cwd),
+      )
       // A reload must show the checkbox the Host still remembers.
-      listed.request = sessionWorktreeState(url.searchParams.get('session') || '')
-      send(200, listed)
+      send(200, { ...listed, request: sessionWorktreeState(session) })
       return
     }
     if (action === 'worktree/request' || action === 'worktree/cancel') {
@@ -6257,16 +6314,16 @@ async function handle(ctx, req, res) {
     }
 
     if (action === 'graph') {
-      const root = await repositoryRoot(resolveCwd(ctx, url))
-      if (!root) {
-        send(200, { ok: false, reason: 'not-a-repository' })
-        return
-      }
+      const cwd = resolveCwd(ctx, url)
+      const limit = url.searchParams.get('limit') ?? ''
+      const skip = url.searchParams.get('skip') ?? ''
+      const q = url.searchParams.get('q') ?? ''
       send(
         200,
-        await collectGraph(root, url.searchParams.get('limit') ?? '', {
-          skip: url.searchParams.get('skip') ?? '',
-          q: url.searchParams.get('q') ?? '',
+        await cachedRoute(`graph|${cwd}|${limit}|${skip}|${q}`, async () => {
+          const root = await repositoryRoot(cwd)
+          if (!root) return { ok: false, reason: 'not-a-repository' }
+          return collectGraph(root, limit, { skip, q })
         }),
       )
       return

@@ -1,3 +1,4 @@
+process.env.DSH_GIT_BAR_DISABLE_ROUTE_CACHE = '1'
 process.env.DSH_GIT_BAR_MCP = 'off'
 // Strip a half-populated GIT_CONFIG_* environment (the desktop process can export GIT_CONFIG_COUNT
 // without the matching keys, which breaks every git child).
@@ -378,6 +379,26 @@ check(
   'host: stash mode requires the confirmation flag',
   /reason: 'confirm-required'/.test(host) && /confirmStash !== true/.test(host),
   'host stash confirmation missing',
+)
+check(
+  'host: hot read routes use the short cache',
+  /function cachedRoute/.test(host) && /ROUTE_CACHE_TTL_MS/.test(host) && /routeCacheEpoch/.test(host),
+  'route cache missing',
+)
+check(
+  'client: identical GETs are coalesced',
+  /function requestJsonShared/.test(client)
+    && /requestJsonShared\(withQuery\(STATE_URL/.test(client)
+    && /requestJsonShared\(withQuery\(GRAPH_URL/.test(client)
+    && /requestJsonShared\(\s*withQuery\(WORKTREES_URL/.test(client),
+  'request coalescing missing',
+)
+check(
+  'client: the graph SVG is memoized',
+  /useMemo\(function \(\) \{\s*return graphGeometry\(commits\)/.test(client)
+    && /MemoGraphCanvas/.test(client)
+    && /React\.memo/.test(client),
+  'graph memoization missing',
 )
 // A label added without its zh/en entries silently falls back to English; the
 // dictionaries must both define every worktree key the UI asks for.
