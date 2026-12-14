@@ -400,6 +400,16 @@ check(
     && /React\.memo/.test(client),
   'graph memoization missing',
 )
+check(
+  'cache: explicit refreshes bypass the snapshot',
+  /fresh = url\.searchParams\.get\('fresh'\) === '1'/.test(host) && /pairs\.push\(\{ key: 'fresh', value: '1' \}\)/.test(client),
+  'fresh bypass missing',
+)
+check(
+  'client: confirm-required has a readable fallback',
+  /stashConfirmRequired/.test(client) && /confirm-required/.test(client),
+  'confirm-required label missing',
+)
 // A label added without its zh/en entries silently falls back to English; the
 // dictionaries must both define every worktree key the UI asks for.
 const worktreeKeys = [...new Set([...client.matchAll(/t\('(worktree[^']*)'\)/g)].map((match) => match[1]))]

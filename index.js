@@ -5607,8 +5607,8 @@ function routeCacheEnabled() {
   return process.env.DSH_GIT_BAR_DISABLE_ROUTE_CACHE !== '1'
 }
 
-async function cachedRoute(key, producer) {
-  if (!routeCacheEnabled()) return producer()
+async function cachedRoute(key, producer, bypass = false) {
+  if (bypass || !routeCacheEnabled()) return producer()
   const hit = routeCache.get(key)
   if (hit && Date.now() - hit.at < ROUTE_CACHE_TTL_MS) return hit.value
   const running = routeInflight.get(key)
@@ -5903,10 +5903,13 @@ async function handle(ctx, req, res) {
         return
       }
       const brief = url.searchParams.get('brief') === '1'
+      const fresh = url.searchParams.get('fresh') === '1'
       send(
         200,
-        await cachedRoute(`state|${workspace.cwd}|${brief ? 'brief' : 'full'}`, () =>
-          collectState(workspace.cwd, { brief }),
+        await cachedRoute(
+          `state|${workspace.cwd}|${brief ? 'brief' : 'full'}`,
+          () => collectState(workspace.cwd, { brief }),
+          fresh,
         ),
       )
       return
@@ -6318,13 +6321,14 @@ async function handle(ctx, req, res) {
       const limit = url.searchParams.get('limit') ?? ''
       const skip = url.searchParams.get('skip') ?? ''
       const q = url.searchParams.get('q') ?? ''
+      const fresh = url.searchParams.get('fresh') === '1'
       send(
         200,
         await cachedRoute(`graph|${cwd}|${limit}|${skip}|${q}`, async () => {
           const root = await repositoryRoot(cwd)
           if (!root) return { ok: false, reason: 'not-a-repository' }
           return collectGraph(root, limit, { skip, q })
-        }),
+        }, fresh),
       )
       return
     }

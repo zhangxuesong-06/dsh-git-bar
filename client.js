@@ -689,6 +689,7 @@ window.__ModuleLoader__.load({
       stashConfirmCreateTitle: '确认 stash 当前改动、创建 {branch} 并切换？',
       stashConfirmAction: '确认 stash 并继续',
       stashConfirmHint: '改动会存入 stash，可在 Stash 面板恢复',
+      stashConfirmRequired: '需要再次确认 stash，请重试',
       switchDirect: '直接切换',
       switchFailedStashed: '切换失败，改动已存入 stash',
       commitStagedOnly: '仅提交已暂存',
@@ -1293,6 +1294,7 @@ window.__ModuleLoader__.load({
       stashConfirmCreateTitle: 'Stash the current changes, create {branch}, and switch?',
       stashConfirmAction: 'Stash and continue',
       stashConfirmHint: 'The changes go to the stash; restore them from the Stash panel',
+      stashConfirmRequired: 'Stashing needs a second confirmation; please retry',
       switchDirect: 'Switch directly',
       switchFailedStashed: 'Switch failed; changes were saved to the stash',
       commitStagedOnly: 'Commit staged only',
@@ -1667,7 +1669,12 @@ window.__ModuleLoader__.load({
         })
       }
       var listener = typeof done === 'function' ? done : function () {}
-      if (entry.done) return function () {}
+      if (entry.done) {
+        // Only possible when fetch is unavailable and requestJson finished
+        // synchronously before this subscriber attached.
+        if (typeof done === 'function') done({ ok: false, reason: 'no-fetch' })
+        return function () {}
+      }
       entry.listeners.push(listener)
       return function () {
         var at = entry.listeners.indexOf(listener)
@@ -8012,6 +8019,7 @@ window.__ModuleLoader__.load({
     function switchFailureText(reason, t) {
       if (reason === 'conflicts') return t('conflicts')
       if (reason === 'not-a-repository') return t('notRepo')
+      if (reason === 'confirm-required') return t('stashConfirmRequired')
       return t('switchFailed')
     }
 
@@ -9461,6 +9469,7 @@ window.__ModuleLoader__.load({
       if (safe === 'unknown-branch') return t('branchUnknown')
       if (safe === 'switch-failed') return t('branchSwitchFailed')
       if (safe === 'stash-failed') return t('branchStashFailed')
+      if (safe === 'confirm-required') return t('stashConfirmRequired')
       if (safe === 'unknown-from') return t('worktreeUnknownFrom')
       if (safe === 'bad-tag') return t('tagBad')
       if (safe === 'tag-exists') return t('tagExists')
@@ -11928,6 +11937,9 @@ window.__ModuleLoader__.load({
           { key: 'skip', value: '0' }
         ]
         if (appliedQuery !== '') pairs.push({ key: 'q', value: appliedQuery })
+        // An explicit refresh (or a switch-triggered one) must not read a cached
+        // snapshot: the user asked for the current graph.
+        if (refresh > 0) pairs.push({ key: 'fresh', value: '1' })
         var dispose = requestJsonShared(withQuery(GRAPH_URL, pairs), function (data) {
           if (data && typeof data === 'object' && data.ok === true) {
             retryOnceRef.current = false

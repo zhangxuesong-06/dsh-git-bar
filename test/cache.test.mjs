@@ -78,6 +78,15 @@ check(
   `${first.generatedAt} vs ${third.generatedAt}`,
 )
 
+const freshOne = await ask(dir, '/dsh-git-bar/state?session=s1&fresh=1')
+await sleep(20)
+const freshTwo = await ask(dir, '/dsh-git-bar/state?session=s1&fresh=1')
+check(
+  'cache: fresh=1 bypasses the cache',
+  freshOne.ok === true && freshTwo.ok === true && freshOne.generatedAt !== freshTwo.generatedAt,
+  `${freshOne.generatedAt} vs ${freshTwo.generatedAt}`,
+)
+
 const posted = await ask(dir, '/dsh-git-bar/worktree/backfill?session=s1', 'POST', {})
 const afterPost = await ask(dir, '/dsh-git-bar/state?session=s1')
 check(

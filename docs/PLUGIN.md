@@ -193,8 +193,9 @@ dsh-git-bar/                # ← 仓库根 = npm 包
 - 所有 fetch / 计时器 / 监听器 / `AbortController` 都在 effect 中成对创建与清理；渲染体整体包在 try/catch 中，失败时保留最小胶囊而不是让宿主插槽变空。
 - 路由前缀不带结尾斜杠：宿主的匹配规则是 `pathname === prefix || dirname 以 prefix/ 开头`，`/dsh-git-bar/` 这种写法只会匹配它自己。
 - 读性能：`/state`、`/graph`、`/branches`、`/tags`、`/stashes`、`/worktrees` 走 800ms 读穿缓存，同一 key 的在途
-  请求合并成一个；任何非 GET 请求清空缓存并用 epoch 丢弃在途旧结果。客户端用 `requestJsonShared` 合并同一 URL 的
-  并发 GET，最后一个订阅者离开才 abort；图谱的 `graphGeometry` 用 `useMemo`、`GraphCanvas` 用 `React.memo`。
+  请求合并成一个；任何非 GET 请求清空缓存并用 epoch 丢弃在途旧结果；`fresh=1` 显式绕过缓存。客户端用
+  `requestJsonShared` 合并同一 URL 的并发 GET，最后一个订阅者离开才 abort；图谱的 `graphGeometry` 用 `useMemo`、
+  `GraphCanvas` 用 `React.memo`。
 
 ## 可调参数
 
