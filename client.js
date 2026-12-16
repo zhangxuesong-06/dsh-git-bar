@@ -199,6 +199,48 @@ window.__ModuleLoader__.load({
       githubRepoCopyCloneDone: '克隆地址已复制',
       githubRepoOpenInBrowser: '在浏览器中打开',
       githubRepoDetailOpen: '详情',
+      githubPullsTitle: 'Pull requests',
+      githubPullsRefresh: '刷新',
+      githubPullsRetry: '重试',
+      githubPrCreate: '新建 PR',
+      githubPrSubmitting: '创建中…',
+      githubPrSubmit: '创建 PR',
+      githubPrHead: '源分支',
+      githubPrBase: '目标分支',
+      githubPrTitle: '标题',
+      githubPrBody: '描述（可选）',
+      githubPrDraft: '草稿',
+      githubPrMerge: '合并',
+      githubPrMergeConfirm: '合并 PR #{n}？',
+      githubPrMergeMethod: '合并方式',
+      githubPrMethodMerge: '合并提交',
+      githubPrMethodSquash: '压缩合并',
+      githubPrMethodRebase: '变基合并',
+      githubPrDeleteBranch: '合并后删除源分支',
+      githubPrMergeConfirmAction: '确认合并',
+      githubPrMerging: '合并中…',
+      githubPrStateOpen: '开放',
+      githubPrStateClosed: '已关闭',
+      githubPrStateMerged: '已合并',
+      githubPrsEmpty: '没有开放的 PR',
+      githubPrsEmptyClosed: '没有已关闭的 PR',
+      githubPrCreated: '已创建 PR #{n}',
+      githubPrMerged: 'PR #{n} 已合并',
+      githubPrAlreadyMerged: 'PR #{n} 已经合并',
+      githubPrBranchDeleted: '源分支已删除',
+      githubPrBranchKept: '源分支保留',
+      githubPrIncomplete: '请填写标题、源分支和目标分支',
+      githubPrBranchInvalid: '分支名不合法，且不能与目标分支相同',
+      githubPrBodyTooLong: '描述过长',
+      githubPrInvalid: 'PR 创建失败',
+      githubPrNotMergeable: 'PR 无法合并',
+      githubPrNotOpen: 'PR 不是开放状态',
+      githubPrTitleTooLong: '标题不能超过 256 个字符',
+      githubPrNotFound: 'PR 不存在或无权访问',
+      githubPrBadMethod: '不支持的合并方式',
+      githubPrBranchProtected: '源分支受保护，未删除',
+      githubPrBranchFork: '源分支在 fork 仓库，未删除',
+      githubPrBranchBase: '源分支是默认/目标分支，未删除',
       githubRepoOpenSite: '打开主页',
       githubRepoNotFound: '仓库不存在或无权访问',
       githubRepoBadName: '仓库名称不合法',
@@ -804,6 +846,48 @@ window.__ModuleLoader__.load({
       githubRepoCopyCloneDone: 'Clone URL copied',
       githubRepoOpenInBrowser: 'Open in browser',
       githubRepoDetailOpen: 'Details',
+      githubPullsTitle: 'Pull requests',
+      githubPullsRefresh: 'Refresh',
+      githubPullsRetry: 'Retry',
+      githubPrCreate: 'New PR',
+      githubPrSubmitting: 'Creating…',
+      githubPrSubmit: 'Create PR',
+      githubPrHead: 'Head branch',
+      githubPrBase: 'Base branch',
+      githubPrTitle: 'Title',
+      githubPrBody: 'Description (optional)',
+      githubPrDraft: 'Draft',
+      githubPrMerge: 'Merge',
+      githubPrMergeConfirm: 'Merge PR #{n}?',
+      githubPrMergeMethod: 'Merge method',
+      githubPrMethodMerge: 'Merge commit',
+      githubPrMethodSquash: 'Squash',
+      githubPrMethodRebase: 'Rebase',
+      githubPrDeleteBranch: 'Delete head branch after merge',
+      githubPrMergeConfirmAction: 'Confirm merge',
+      githubPrMerging: 'Merging…',
+      githubPrStateOpen: 'Open',
+      githubPrStateClosed: 'Closed',
+      githubPrStateMerged: 'Merged',
+      githubPrsEmpty: 'No open pull requests',
+      githubPrsEmptyClosed: 'No closed pull requests',
+      githubPrCreated: 'Created PR #{n}',
+      githubPrMerged: 'Merged PR #{n}',
+      githubPrAlreadyMerged: 'PR #{n} is already merged',
+      githubPrBranchDeleted: 'Head branch deleted',
+      githubPrBranchKept: 'Head branch kept',
+      githubPrIncomplete: 'Fill in the title, head branch, and base branch',
+      githubPrBranchInvalid: 'Invalid branch name, or head equals base',
+      githubPrBodyTooLong: 'Description is too long',
+      githubPrInvalid: 'Could not create the PR',
+      githubPrNotMergeable: 'The PR cannot be merged',
+      githubPrNotOpen: 'The PR is not open',
+      githubPrTitleTooLong: 'Title must be 256 characters or fewer',
+      githubPrNotFound: 'PR not found or no access',
+      githubPrBadMethod: 'Unsupported merge method',
+      githubPrBranchProtected: 'Head branch is protected; not deleted',
+      githubPrBranchFork: 'Head branch is in a fork; not deleted',
+      githubPrBranchBase: 'Head branch is the base/default branch; not deleted',
       githubRepoOpenSite: 'Open homepage',
       githubRepoNotFound: 'Repository not found or not accessible',
       githubRepoBadName: 'Invalid repository name',
@@ -4874,6 +4958,29 @@ window.__ModuleLoader__.load({
       var fileBrowserHook = useState(null)
       var fileBrowser = fileBrowserHook[0]
       var setFileBrowser = fileBrowserHook[1]
+      var prHook = useState({
+        pulls: [],
+        pending: false,
+        error: '',
+        detail: '',
+        notice: '',
+        state: 'open',
+        createOpen: false,
+        head: '',
+        base: '',
+        title: '',
+        body: '',
+        draft: false,
+        busy: '',
+        confirm: 0,
+        method: 'merge',
+        deleteBranch: false
+      })
+      var pr = prHook[0]
+      var setPr = prHook[1]
+      var prAbort = useRef(null)
+      var prActionAbort = useRef(null)
+      var prBusyRef = useRef('')
 
       function publish(nextStatus, nextNetwork) {
         var current = gitbarGithubAccountStore.get() || {}
@@ -5152,6 +5259,235 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function loadPulls(fullName, requestedState) {
+        var name = toText(fullName)
+        if (!name) return
+        var wanted = requestedState === 'closed' ? 'closed' : 'open'
+        try {
+          if (prAbort.current) prAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        prAbort.current = null
+        setPr(function (previous) {
+          return Object.assign({}, previous, { pending: true, error: '', detail: '', state: wanted, confirm: 0 })
+        })
+        prAbort.current = requestJson(
+          withQuery(GITHUB_BASE + '/pulls', [
+            { key: 'name', value: name },
+            { key: 'state', value: wanted }
+          ]),
+          null,
+          function (result) {
+            prAbort.current = null
+            if (!alive.current) return
+            if (result && result.ok === true) {
+              setPr(function (previous) {
+                return Object.assign({}, previous, {
+                  pending: false,
+                  pulls: Array.isArray(result.pulls) ? result.pulls : [],
+                  error: ''
+                })
+              })
+              return
+            }
+            setPr(function (previous) {
+              return Object.assign({}, previous, {
+                pending: false,
+                pulls: [],
+                error: toText(result && result.reason) || 'error',
+                detail: githubDetailText(result && result.detail)
+              })
+            })
+          }
+        )
+      }
+
+      function openPrUrl(pull) {
+        var url = toText(pull && pull.htmlUrl)
+        if (!url) return
+        var opened = null
+        try {
+          if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
+            opened = window.open(url, '_blank', 'noopener,noreferrer')
+          }
+        } catch (error) {
+          opened = null
+        }
+        if (!opened) {
+          copyClientText(url)
+          showNotice(t('githubLinkCopied'))
+        }
+      }
+
+      function openPrCreate() {
+        var branches = detailData && Array.isArray(detailData.branches) ? detailData.branches : []
+        var base = toText(detailData && detailData.repo && detailData.repo.defaultBranch)
+        var head = ''
+        for (var index = 0; index < branches.length; index += 1) {
+          var candidate = toText(branches[index] && branches[index].name)
+          if (candidate !== '' && candidate !== base) {
+            head = candidate
+            break
+          }
+        }
+        setPr(function (previous) {
+          return Object.assign({}, previous, {
+            createOpen: true,
+            head: head,
+            base: base,
+            title: '',
+            body: '',
+            draft: false,
+            busy: '',
+            error: '',
+            detail: '',
+            notice: '',
+            confirm: 0
+          })
+        })
+      }
+
+      function updatePrField(field, value) {
+        setPr(function (previous) {
+          var next = Object.assign({}, previous)
+          next[field] = value
+          return next
+        })
+      }
+
+      function submitPrCreate() {
+        var name = toText(detailName)
+        if (!name || pr.busy !== '' || prBusyRef.current !== '') return
+        var title = toText(pr.title).trim()
+        var head = toText(pr.head).trim()
+        var base = toText(pr.base).trim()
+        if (title === '' || head === '' || base === '') {
+          setPr(function (previous) {
+            return Object.assign({}, previous, { error: 'incomplete', detail: '' })
+          })
+          return
+        }
+        prBusyRef.current = 'create'
+        setPr(function (previous) {
+          return Object.assign({}, previous, { busy: 'create', error: '', detail: '', notice: '' })
+        })
+        prActionAbort.current = requestJson(
+          GITHUB_BASE + '/pr/create',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              name: name,
+              title: title,
+              head: head,
+              base: base,
+              body: toText(pr.body),
+              draft: pr.draft === true
+            })
+          },
+          function (result) {
+            if (!alive.current) return
+            prActionAbort.current = null
+            prBusyRef.current = ''
+            if (result && result.ok === true) {
+              setPr(function (previous) {
+                return Object.assign({}, previous, {
+                  busy: '',
+                  createOpen: false,
+                  title: '',
+                  body: '',
+                  state: 'open',
+                  notice: toText(t('githubPrCreated')).replace('{n}', String(result.number || ''))
+                })
+              })
+              loadPulls(name, 'open')
+              return
+            }
+            setPr(function (previous) {
+              return Object.assign({}, previous, {
+                busy: '',
+                error: toText(result && result.reason) || 'error',
+                detail: githubDetailText(result && result.detail)
+              })
+            })
+          }
+        )
+      }
+
+      function beginPrMerge(number) {
+        setPr(function (previous) {
+          return Object.assign({}, previous, {
+            confirm: number,
+            method: 'merge',
+            deleteBranch: false,
+            busy: '',
+            error: '',
+            detail: '',
+            notice: ''
+          })
+        })
+      }
+
+      function cancelPrMerge() {
+        setPr(function (previous) {
+          return Object.assign({}, previous, { confirm: 0 })
+        })
+      }
+
+      function submitPrMerge() {
+        var name = toText(detailName)
+        var number = Number(pr.confirm)
+        if (!name || !number || pr.busy !== '' || prBusyRef.current !== '') return
+        var deleteBranch = pr.deleteBranch === true
+        var stateAtSubmit = pr.state
+        prBusyRef.current = 'merge'
+        setPr(function (previous) {
+          return Object.assign({}, previous, { busy: 'merge', error: '', detail: '', notice: '' })
+        })
+        prActionAbort.current = requestJson(
+          GITHUB_BASE + '/pr/merge',
+          {
+            method: 'POST',
+            body: JSON.stringify({ name: name, number: number, method: pr.method, deleteBranch: deleteBranch })
+          },
+          function (result) {
+            if (!alive.current) return
+            prActionAbort.current = null
+            prBusyRef.current = ''
+            if (result && result.ok === true) {
+              var notice = toText(t('githubPrMerged')).replace('{n}', String(number))
+              if (result.alreadyMerged === true) notice = toText(t('githubPrAlreadyMerged')).replace('{n}', String(number))
+              else if (result.branchDeleted === true) notice += ' · ' + t('githubPrBranchDeleted')
+              else if (deleteBranch === true) {
+                var branchReason = toText(result.branchDeleteReason)
+                if (branchReason === 'protected') notice += ' · ' + t('githubPrBranchProtected')
+                else if (branchReason === 'fork') notice += ' · ' + t('githubPrBranchFork')
+                else if (branchReason === 'base-branch') notice += ' · ' + t('githubPrBranchBase')
+                else notice += ' · ' + t('githubPrBranchKept')
+              }
+              setPr(function (previous) {
+                return Object.assign({}, previous, {
+                  busy: '',
+                  confirm: 0,
+                  deleteBranch: false,
+                  notice: notice
+                })
+              })
+              loadPulls(name, stateAtSubmit)
+              loadRepoDetail(name, true)
+              return
+            }
+            setPr(function (previous) {
+              return Object.assign({}, previous, {
+                busy: '',
+                error: toText(result && result.reason) || 'error',
+                detail: githubDetailText(result && result.detail)
+              })
+            })
+          }
+        )
+      }
+
       function openRepoDetail(repo) {
         var fullName = toText(repo && repo.fullName) || toText(repo && repo.name)
         if (!fullName) return
@@ -5163,12 +5499,57 @@ window.__ModuleLoader__.load({
         setDetailOpen(true)
         setDetailData(null)
         setDetailError('')
+        try {
+          if (prAbort.current) prAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        prAbort.current = null
+        try {
+          if (prActionAbort.current) prActionAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        prActionAbort.current = null
+        prBusyRef.current = ''
+        setPr({
+          pulls: [],
+          pending: true,
+          error: '',
+          detail: '',
+          notice: '',
+          state: 'open',
+          createOpen: false,
+          head: '',
+          base: '',
+          title: '',
+          body: '',
+          draft: false,
+          busy: '',
+          confirm: 0,
+          method: 'merge',
+          deleteBranch: false
+        })
+        loadPulls(fullName, 'open')
         loadRepoDetail(fullName, false)
       }
 
       function closeRepoDetail() {
         if (!detailOpen) return
         abortRepoDetail()
+        try {
+          if (prAbort.current) prAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        prAbort.current = null
+        try {
+          if (prActionAbort.current) prActionAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        prActionAbort.current = null
+        prBusyRef.current = ''
         try {
           if (detailTimer.current !== null) clearTimeout(detailTimer.current)
         } catch (error) {
@@ -5212,7 +5593,9 @@ window.__ModuleLoader__.load({
       }
 
       function retryRepoDetail() {
-        if (detailName) loadRepoDetail(detailName, true)
+        if (!detailName) return
+        loadRepoDetail(detailName, true)
+        loadPulls(detailName, pr.state)
       }
 
       function openRepo(repo) {
@@ -5460,6 +5843,23 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
           contribAbort.current = null
+          try {
+            if (prAbort.current) prAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          prAbort.current = null
+          try {
+            if (prActionAbort.current) prActionAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          prActionAbort.current = null
+          prBusyRef.current = ''
+          setPr(function (previous) {
+            if (!previous || (previous.pending !== true && previous.busy === '')) return previous
+            return Object.assign({}, previous, { pending: false, busy: '', error: '', detail: '' })
+          })
           try {
             if (timer.current !== null) clearInterval(timer.current)
           } catch (error) {
@@ -5923,6 +6323,295 @@ window.__ModuleLoader__.load({
         ]
         if (toText(detailRepo.homepage)) detailActions.push(h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', key: 'site', onClick: function () { openRepoHome(detailRepo) } }, t('githubRepoOpenSite')))
         repoDetailBody.push(h('div', { className: 'gitbar-repo-actions', key: 'actions' }, detailActions))
+
+        var prHead = h(
+          'div',
+          { className: 'gitbar-pr-head', key: 'pr-head' },
+          h(
+            'span',
+            { className: 'gitbar-repo-section-title' },
+            t('githubPullsTitle') + (pr.pulls.length > 0 ? ' · ' + String(pr.pulls.length) : '')
+          ),
+          h('span', { className: 'gitbar-spacer' }),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-pr-tab' + (pr.state === 'open' ? ' gitbar-pr-tab-active' : ''),
+              onClick: function () { loadPulls(detailName, 'open') }
+            },
+            t('githubPrStateOpen')
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-pr-tab' + (pr.state === 'closed' ? ' gitbar-pr-tab-active' : ''),
+              onClick: function () { loadPulls(detailName, 'closed') }
+            },
+            t('githubPrStateClosed')
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-btn gitbar-github-btn',
+              disabled: pr.pending,
+              onClick: function () { loadPulls(detailName, pr.state) }
+            },
+            t('githubPullsRefresh')
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-btn gitbar-github-btn',
+              disabled: pr.busy !== '',
+              onClick: openPrCreate
+            },
+            t('githubPrCreate')
+          )
+        )
+
+        var prForm = pr.createOpen
+          ? h(
+            'div',
+            { className: 'gitbar-pr-form', key: 'pr-form' },
+            h(
+              'div',
+              { className: 'gitbar-pr-form-row' },
+              h('input', {
+                type: 'text',
+                className: 'gitbar-pr-input',
+                value: pr.head,
+                placeholder: t('githubPrHead'),
+                'aria-label': t('githubPrHead'),
+                onChange: function (event) {
+                  updatePrField('head', event && event.target ? event.target.value : '')
+                }
+              }),
+              h('input', {
+                type: 'text',
+                className: 'gitbar-pr-input',
+                value: pr.base,
+                placeholder: t('githubPrBase'),
+                'aria-label': t('githubPrBase'),
+                onChange: function (event) {
+                  updatePrField('base', event && event.target ? event.target.value : '')
+                }
+              })
+            ),
+            h('input', {
+              type: 'text',
+              className: 'gitbar-pr-input',
+              value: pr.title,
+              maxLength: 256,
+              placeholder: t('githubPrTitle'),
+              'aria-label': t('githubPrTitle'),
+              onChange: function (event) {
+                updatePrField('title', event && event.target ? event.target.value : '')
+              }
+            }),
+            h('textarea', {
+              className: 'gitbar-pr-input gitbar-pr-body',
+              value: pr.body,
+              rows: 3,
+              placeholder: t('githubPrBody'),
+              'aria-label': t('githubPrBody'),
+              onChange: function (event) {
+                updatePrField('body', event && event.target ? event.target.value : '')
+              }
+            }),
+            h(
+              'div',
+              { className: 'gitbar-pr-form-row' },
+              h(
+                'label',
+                { className: 'gitbar-pr-check' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: pr.draft === true,
+                  onChange: function (event) {
+                    updatePrField('draft', Boolean(event && event.target && event.target.checked))
+                  }
+                }),
+                t('githubPrDraft')
+              ),
+              h('span', { className: 'gitbar-spacer' }),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn',
+                  disabled: pr.busy !== '',
+                  onClick: function () {
+                    setPr(function (previous) {
+                      return Object.assign({}, previous, { createOpen: false, error: '', detail: '' })
+                    })
+                  }
+                },
+                t('cancel')
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn gitbar-github-primary',
+                  disabled: pr.busy !== '' || toText(pr.title).trim() === '',
+                  onClick: submitPrCreate
+                },
+                pr.busy === 'create' ? t('githubPrSubmitting') : t('githubPrSubmit')
+              )
+            )
+          )
+          : null
+
+        var prList = null
+        if (pr.pending) {
+          prList = h('div', { className: 'gitbar-repo-state', key: 'pr-loading' }, t('loading'))
+        } else if (pr.error) {
+          prList = h(
+            'div',
+            { className: 'gitbar-pr-error', key: 'pr-error', role: 'alert' },
+            h('span', null, githubPrErrorText(t, pr.error, pr.detail)),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'gitbar-btn gitbar-github-btn',
+                onClick: function () { loadPulls(detailName, pr.state) }
+              },
+              t('githubPullsRetry')
+            )
+          )
+        } else if (!Array.isArray(pr.pulls) || pr.pulls.length === 0) {
+          prList = h(
+            'div',
+            { className: 'gitbar-repo-hint', key: 'pr-empty' },
+            pr.state === 'closed' ? t('githubPrsEmptyClosed') : t('githubPrsEmpty')
+          )
+        } else {
+          prList = h(
+            'div',
+            { className: 'gitbar-pr-list', key: 'pr-list' },
+            pr.pulls.map(function (pull) {
+              var number = Number(pull && pull.number) || 0
+              var merged = pull && pull.merged === true
+              var pullState = toText(pull && pull.state)
+              var chip = merged ? t('githubPrStateMerged') : pullState === 'closed' ? t('githubPrStateClosed') : t('githubPrStateOpen')
+              var canMerge = pullState === 'open' && !merged && pull.draft !== true
+              var confirming = pr.confirm === number
+              return h(
+                'div',
+                { className: 'gitbar-pr-row', key: 'pr-' + String(number) },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-pr-main',
+                    title: toText(pull && pull.htmlUrl),
+                    onClick: function () { openPrUrl(pull) }
+                  },
+                  h('span', { className: 'gitbar-pr-number' }, '#' + String(number)),
+                  h('span', { className: 'gitbar-pr-title' }, toText(pull && pull.title))
+                ),
+                h(
+                  'div',
+                  { className: 'gitbar-pr-meta' },
+                  h('span', { className: 'gitbar-github-chip' }, chip),
+                  pull && pull.draft === true ? h('span', { className: 'gitbar-github-chip' }, t('githubPrDraft')) : null,
+                  h(
+                    'span',
+                    { className: 'gitbar-pr-branches' },
+                    (toText(pull && pull.author) ? toText(pull && pull.author) + ' · ' : '') +
+                      toText(pull && pull.headRef) +
+                      ' → ' +
+                      toText(pull && pull.baseRef)
+                  )
+                ),
+                canMerge && confirming
+                  ? h(
+                    'div',
+                    { className: 'gitbar-pr-confirm' },
+                    h(
+                      'span',
+                      { className: 'gitbar-pr-confirm-text' },
+                      toText(t('githubPrMergeConfirm')).replace('{n}', String(number))
+                    ),
+                    h(
+                      'select',
+                      {
+                        className: 'gitbar-pr-select',
+                        value: pr.method,
+                        'aria-label': t('githubPrMergeMethod'),
+                        onChange: function (event) {
+                          updatePrField('method', event && event.target ? event.target.value : 'merge')
+                        }
+                      },
+                      h('option', { value: 'merge' }, t('githubPrMethodMerge')),
+                      h('option', { value: 'squash' }, t('githubPrMethodSquash')),
+                      h('option', { value: 'rebase' }, t('githubPrMethodRebase'))
+                    ),
+                    h(
+                      'label',
+                      { className: 'gitbar-pr-check' },
+                      h('input', {
+                        type: 'checkbox',
+                        checked: pr.deleteBranch === true,
+                        onChange: function (event) {
+                          updatePrField('deleteBranch', Boolean(event && event.target && event.target.checked))
+                        }
+                      }),
+                      t('githubPrDeleteBranch')
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'gitbar-btn gitbar-github-danger',
+                        disabled: pr.busy !== '',
+                        onClick: submitPrMerge
+                      },
+                      pr.busy === 'merge' ? t('githubPrMerging') : t('githubPrMergeConfirmAction')
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'gitbar-btn',
+                        disabled: pr.busy !== '',
+                        onClick: cancelPrMerge
+                      },
+                      t('cancel')
+                    )
+                  )
+                  : canMerge
+                    ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'gitbar-btn gitbar-github-btn',
+                        onClick: function () { beginPrMerge(number) }
+                      },
+                      t('githubPrMerge')
+                    )
+                    : null
+              )
+            })
+          )
+        }
+
+        repoDetailBody.push(
+          h(
+            'div',
+            { className: 'gitbar-repo-section gitbar-pr-section', key: 'pulls' },
+            prHead,
+            pr.notice ? h('div', { className: 'gitbar-pr-notice', role: 'status', key: 'pr-notice' }, pr.notice) : null,
+            prForm,
+            prList
+          )
+        )
+
         var detailCommits = Array.isArray(detailData.commits) ? detailData.commits.slice(0, 6) : []
         if (detailCommits.length > 0) {
           repoDetailBody.push(
@@ -8566,6 +9255,27 @@ window.__ModuleLoader__.load({
       '.gitbar-repo-body{display:flex;flex-direction:column;gap:8px;padding:10px 12px;overflow:auto;min-height:0}',
       '.gitbar-repo-chips{display:flex;flex-wrap:wrap;gap:4px}',
       '.gitbar-repo-section{display:flex;flex-direction:column;gap:4px}',
+      '.gitbar-pr-section{gap:6px}',
+      '.gitbar-pr-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
+      '.gitbar-pr-tab{height:22px;padding:0 7px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;cursor:pointer}',
+      '.gitbar-pr-tab-active{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-brand-primary)}',
+      '.gitbar-pr-form{display:flex;flex-direction:column;gap:6px;padding:6px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px}',
+      '.gitbar-pr-form-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
+      '.gitbar-pr-input{box-sizing:border-box;width:100%;min-width:0;height:24px;padding:0 7px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px}',
+      '.gitbar-pr-body{height:auto;min-height:54px;padding:5px 7px;resize:vertical}',
+      '.gitbar-pr-list{display:flex;flex-direction:column;gap:4px}',
+      '.gitbar-pr-row{display:flex;flex-direction:column;gap:3px;padding:5px 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:7px}',
+      '.gitbar-pr-main{display:flex;align-items:baseline;gap:6px;padding:0;border:none;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit}',
+      '.gitbar-pr-number{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-pr-title{font-size:12px;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-pr-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-pr-branches{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,"Cascadia Code",Consolas,monospace}',
+      '.gitbar-pr-confirm{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-top:3px}',
+      '.gitbar-pr-confirm-text{font-size:11px;color:var(--dsw-alias-label-primary)}',
+      '.gitbar-pr-select{height:24px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11px}',
+      '.gitbar-pr-check{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--dsw-alias-label-secondary);cursor:pointer}',
+      '.gitbar-pr-notice{font-size:11px;color:var(--dsw-alias-state-success-primary)}',
+      '.gitbar-pr-error{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-repo-section-title{font-size:11px;font-weight:600}',
       '.gitbar-repo-actions{display:flex;flex-wrap:wrap;gap:6px}',
       '.gitbar-repo-commit{display:flex;align-items:baseline;gap:6px;padding:3px 0;border:none;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}',
@@ -12618,6 +13328,25 @@ window.__ModuleLoader__.load({
       var line = toText(detail).split('\n')[0]
       if (line.length > 120) line = line.slice(0, 120) + '…'
       return line
+    }
+
+    function githubPrErrorText(t, reason, detail) {
+      var safe = toText(reason)
+      var extra = toText(detail)
+      var suffix = extra ? '：' + extra : ''
+      if (safe === 'not-signed-in') return t('githubReposSignIn')
+      if (safe === 'bad-repo') return t('githubRepoBadName')
+      if (safe === 'not-found') return t('githubRepoNotFound')
+      if (safe === 'bad-title' || safe === 'incomplete') return t('githubPrIncomplete')
+      if (safe === 'title-too-long') return t('githubPrTitleTooLong')
+      if (safe === 'bad-branch' || safe === 'same-branch') return t('githubPrBranchInvalid')
+      if (safe === 'body-too-long') return t('githubPrBodyTooLong')
+      if (safe === 'pr-not-found') return t('githubPrNotFound')
+      if (safe === 'bad-method') return t('githubPrBadMethod')
+      if (safe === 'invalid-pr') return t('githubPrInvalid') + suffix
+      if (safe === 'not-mergeable') return t('githubPrNotMergeable') + suffix
+      if (safe === 'not-open') return t('githubPrNotOpen')
+      return t('error') + suffix
     }
 
     function resolveWorkspaceServices() {

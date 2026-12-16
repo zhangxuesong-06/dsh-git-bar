@@ -1919,7 +1919,7 @@ async function detachTo(root, requested) {
 }
 
 /** Collect one request body as UTF-8 text, bounded. */
-function readBody(req, limit = 64 * 1024) {
+function readBody(req, limit = 512 * 1024) {
   return new Promise((done) => {
     const chunks = []
     let size = 0
@@ -4087,7 +4087,7 @@ async function githubRepoDetail(ctx, fullName) {
   const access = await githubAccessToken(ctx)
   if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
   const name = String(fullName ?? '').trim()
-  if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(name)) return { ok: false, reason: 'bad-repo' }
+  if (githubRepoSlug(name) === '') return { ok: false, reason: 'bad-repo' }
   const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
   const [repoResult, commitsResult, readmeResult, branchesResult, tagsResult] = await Promise.all([
     githubRequest(`/repos/${encoded}`, { token: access.token }),
@@ -4163,6 +4163,232 @@ async function githubRepoDetail(ctx, fullName) {
     branches,
     tags,
     readme: readmeText === '' ? null : { name: asText(readme.name) || 'README.md', text: readmeText.slice(0, 20000), truncated: readmeText.length > 20000 },
+  }
+}
+
+/** `owner/repo`, or '' when the input is not a safe GitHub repository name. */
+function githubRepoSlug(fullName) {
+  const name = String(fullName ?? '').trim()
+  if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(name)) return ''
+  const parts = name.split('/')
+  if (parts.length !== 2) return ''
+  if (parts.some((part) => part === '' || part === '.' || part === '..' || part.length > 100)) return ''
+  return name
+}
+
+/** Branch names come from selects most of the time, but still reject git-unsafe input. */
+function githubBranchName(value) {
+  const name = String(value ?? '').trim()
+  if (name === '' || name.length > 250) return ''
+  if (name.startsWith('-') || name.startsWith('/') || name.endsWith('/') || name.endsWith('.')) return ''
+  if (/\s/.test(name) || name.includes('..') || name.includes('@{') || /[~^:?*\[\]\\]/.test(name)) return ''
+  return name
+}
+
+/** Shape one pull request for the browser without leaking the whole API payload. */
+function githubPrSummary(pull) {
+  const item = pull && typeof pull === 'object' ? pull : {}
+  const head = item.head && typeof item.head === 'object' ? item.head : {}
+  const base = item.base && typeof item.base === 'object' ? item.base : {}
+  const user = item.user && typeof item.user === 'object' ? item.user : {}
+  const headRepo = head.repo && typeof head.repo === 'object' ? head.repo : {}
+  const baseRepo = base.repo && typeof base.repo === 'object' ? base.repo : {}
+  return {
+    number: Number(item.number) || 0,
+    title: asText(item.title),
+    state: asText(item.state),
+    draft: item.draft === true,
+    merged: asText(item.merged_at) !== '',
+    mergedAt: asText(item.merged_at),
+    author: asText(user.login),
+    headRef: asText(head.ref),
+    headSha: asText(head.sha),
+    headRepo: asText(headRepo.full_name),
+    baseRef: asText(base.ref),
+    baseRepo: asText(baseRepo.full_name),
+    htmlUrl: asText(item.html_url),
+    createdAt: asText(item.created_at),
+    updatedAt: asText(item.updated_at),
+    comments: Number(item.comments) || 0,
+    commits: Number(item.commits) || 0,
+    additions: Number(item.additions) || 0,
+    deletions: Number(item.deletions) || 0,
+    changedFiles: Number(item.changed_files) || 0,
+    mergeable: typeof item.mergeable === 'boolean' ? item.mergeable : null,
+    mergeableState: asText(item.mergeable_state),
+  }
+}
+
+const GITHUB_PR_STATES = new Set(['open', 'closed', 'all'])
+const GITHUB_PR_METHODS = new Set(['merge', 'squash', 'rebase'])
+
+/** List recent pull requests for one repository. */
+async function githubPulls(ctx, fullName, requestedState) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(fullName)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const wanted = String(requestedState ?? 'open').trim().toLowerCase()
+  const state = GITHUB_PR_STATES.has(wanted) ? wanted : 'open'
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const result = await githubRequest(
+    `/repos/${encoded}/pulls?state=${state}&sort=updated&direction=desc&per_page=30`,
+    { token: access.token },
+  )
+  if (!result.ok) return { ok: false, reason: result.reason ?? 'http-error', detail: result.detail ?? '' }
+  const pulls = (Array.isArray(result.data) ? result.data : [])
+    .map(githubPrSummary)
+    .filter((pull) => pull.number > 0)
+  return { ok: true, repo: name, state, pulls }
+}
+
+/** Open a pull request from a head branch into a base branch. */
+async function githubPrCreate(ctx, payload = {}) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(payload.name)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const title = String(payload.title ?? '').replace(/\r/g, '').trim()
+  if (title === '' || title.includes('\n')) return { ok: false, reason: 'bad-title' }
+  if (title.length > 256) return { ok: false, reason: 'title-too-long' }
+  const head = githubBranchName(payload.head)
+  const base = githubBranchName(payload.base)
+  if (head === '' || base === '') return { ok: false, reason: 'bad-branch' }
+  if (head === base) return { ok: false, reason: 'same-branch' }
+  const body = typeof payload.body === 'string' ? payload.body.replace(/\r/g, '') : ''
+  if (body.length > 65536) return { ok: false, reason: 'body-too-long' }
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const result = await githubRequest(`/repos/${encoded}/pulls`, {
+    token: access.token,
+    method: 'POST',
+    body: { title, head, base, body, draft: payload.draft === true },
+  })
+  if (!result.ok) {
+    return {
+      ok: false,
+      reason: result.status === 422 ? 'invalid-pr' : (result.reason ?? 'http-error'),
+      detail: result.detail ?? '',
+      status: result.status ?? 0,
+    }
+  }
+  const created = result.data && typeof result.data === 'object' ? result.data : {}
+  return {
+    ok: true,
+    repo: name,
+    number: Number(created.number) || 0,
+    title: asText(created.title),
+    head,
+    base,
+    draft: created.draft === true,
+    htmlUrl: asText(created.html_url),
+  }
+}
+
+/** Merge one open PR; an optional branch delete never turns a successful merge into a failure. */
+async function githubPrMerge(ctx, payload = {}) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(payload.name)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const rawNumber = payload.number
+  const number =
+    typeof rawNumber === 'number'
+      ? rawNumber
+      : typeof rawNumber === 'string' && /^\d+$/.test(rawNumber.trim()) ? Number(rawNumber.trim()) : Number.NaN
+  if (!Number.isInteger(number) || number <= 0 || number > 2_147_483_647) return { ok: false, reason: 'bad-number' }
+  const rawMethod = payload.method
+  let method = 'merge'
+  if (rawMethod !== undefined && rawMethod !== null && String(rawMethod).trim() !== '') {
+    const wantedMethod = String(rawMethod).trim().toLowerCase()
+    if (!GITHUB_PR_METHODS.has(wantedMethod)) return { ok: false, reason: 'bad-method' }
+    method = wantedMethod
+  }
+  const deleteBranch = payload.deleteBranch === true
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const pullResult = await githubRequest(`/repos/${encoded}/pulls/${number}`, { token: access.token })
+  if (!pullResult.ok) {
+    return {
+      ok: false,
+      reason: pullResult.status === 404 ? 'pr-not-found' : (pullResult.reason ?? 'http-error'),
+      detail: pullResult.detail ?? '',
+      status: pullResult.status ?? 0,
+    }
+  }
+  const pull = pullResult.data && typeof pullResult.data === 'object' ? pullResult.data : {}
+  if (asText(pull.merged_at) !== '' || pull.merged === true) {
+    return {
+      ok: true,
+      repo: name,
+      number,
+      merged: true,
+      alreadyMerged: true,
+      method,
+      sha: asText(pull.merge_commit_sha),
+      branchDeleted: false,
+      branchDeleteReason: '',
+    }
+  }
+  if (asText(pull.state) !== 'open') {
+    return { ok: false, reason: 'not-open', detail: asText(pull.state) }
+  }
+  const mergeResult = await githubRequest(`/repos/${encoded}/pulls/${number}/merge`, {
+    token: access.token,
+    method: 'PUT',
+    body: { merge_method: method },
+  })
+  if (!mergeResult.ok) {
+    const status = mergeResult.status ?? 0
+    return {
+      ok: false,
+      reason: status === 405 || status === 409 ? 'not-mergeable' : (mergeResult.reason ?? 'http-error'),
+      detail: mergeResult.detail ?? '',
+      status,
+    }
+  }
+  const merged = mergeResult.data && typeof mergeResult.data === 'object' ? mergeResult.data : {}
+  if (merged.merged !== true) {
+    return { ok: false, reason: 'not-mergeable', detail: asText(merged.message) }
+  }
+  let branchDeleted = false
+  let branchDeleteReason = ''
+  if (deleteBranch) {
+    const head = pull.head && typeof pull.head === 'object' ? pull.head : {}
+    const base = pull.base && typeof pull.base === 'object' ? pull.base : {}
+    const headRef = asText(head.ref)
+    const headRepo = asText(head.repo && head.repo.full_name)
+    const baseRef = asText(base.ref)
+    const baseDefault = asText(base.repo && base.repo.default_branch)
+    if (headRepo === '' || headRepo.toLowerCase() !== name.toLowerCase()) {
+      branchDeleteReason = 'fork'
+    } else if (headRef === '' || headRef === baseRef || headRef === baseDefault || githubBranchName(headRef) === '') {
+      branchDeleteReason = 'base-branch'
+    } else {
+      const refPath = headRef.split('/').map((part) => encodeURIComponent(part)).join('/')
+      const deleted = await githubRequest(`/repos/${encoded}/git/refs/heads/${refPath}`, {
+        token: access.token,
+        method: 'DELETE',
+      })
+      if (deleted.ok) branchDeleted = true
+      else if (deleted.status === 404) branchDeleted = true
+      else if (deleted.status === 422) {
+        const detail = String(deleted.detail ?? '')
+        if (/does not exist|not exist|already deleted/i.test(detail)) branchDeleted = true
+        else if (/protected/i.test(detail)) branchDeleteReason = 'protected'
+        else branchDeleteReason = 'invalid-branch'
+      } else branchDeleteReason = deleted.reason ?? 'http-error'
+    }
+  }
+  return {
+    ok: true,
+    repo: name,
+    number,
+    merged: true,
+    alreadyMerged: false,
+    method,
+    sha: asText(merged.sha),
+    message: asText(merged.message),
+    branchDeleted,
+    branchDeleteReason,
   }
 }
 
@@ -4417,7 +4643,7 @@ async function githubTree(ctx, fullName, dir, ref) {
   const access = await githubAccessToken(ctx)
   if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
   const name = String(fullName ?? '').trim()
-  if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(name)) return { ok: false, reason: 'bad-repo' }
+  if (githubRepoSlug(name) === '') return { ok: false, reason: 'bad-repo' }
   const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
   const segments = String(dir ?? '').split('/').filter(Boolean)
   const suffix = segments.length > 0 ? `/${segments.map((part) => encodeURIComponent(part)).join('/')}` : ''
@@ -4443,7 +4669,7 @@ async function githubFile(ctx, fullName, filePath, ref) {
   const access = await githubAccessToken(ctx)
   if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
   const name = String(fullName ?? '').trim()
-  if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(name)) return { ok: false, reason: 'bad-repo' }
+  if (githubRepoSlug(name) === '') return { ok: false, reason: 'bad-repo' }
   const relative = String(filePath ?? '').split('/').filter(Boolean)
   if (relative.length === 0) return { ok: false, reason: 'bad-path' }
   const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
@@ -5762,7 +5988,7 @@ async function handle(ctx, req, res) {
         send(200, await githubStatus(ctx))
         return
       }
-      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh') {
+      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls') {
         send(405, { ok: false, reason: 'method-not-allowed' })
         return
       }
@@ -5890,6 +6116,18 @@ async function handle(ctx, req, res) {
         } catch (error) {
           send(200, { ok: false, reason: 'invalid-config', detail: clipText(error && error.message ? error.message : error) })
         }
+        return
+      }
+      if (step === 'pulls') {
+        send(200, await githubPulls(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('state') ?? 'open'))
+        return
+      }
+      if (step === 'pr/create') {
+        send(200, await githubPrCreate(ctx, await readPayload(req)))
+        return
+      }
+      if (step === 'pr/merge') {
+        send(200, await githubPrMerge(ctx, await readPayload(req)))
         return
       }
       send(404, { ok: false, reason: 'unknown-action' })

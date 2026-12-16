@@ -410,6 +410,25 @@ check(
   /stashConfirmRequired/.test(client) && /confirm-required/.test(client),
   'confirm-required label missing',
 )
+check(
+  'host: pull-request routes exist with validation',
+  /async function githubPulls/.test(host)
+    && /async function githubPrCreate/.test(host)
+    && /async function githubPrMerge/.test(host)
+    && /step === 'pulls'/.test(host)
+    && /step === 'pr\/create'/.test(host)
+    && /step === 'pr\/merge'/.test(host),
+  'pull request host routes missing',
+)
+check(
+  'client: repo detail can list, create, and merge pull requests',
+  /GITHUB_BASE \+ '\/pulls'/.test(client)
+    && /GITHUB_BASE \+ '\/pr\/create'/.test(client)
+    && /GITHUB_BASE \+ '\/pr\/merge'/.test(client)
+    && /githubPrMergeConfirm/.test(client)
+    && /githubPrDeleteBranch/.test(client),
+  'pull request UI missing',
+)
 // A label added without its zh/en entries silently falls back to English; the
 // dictionaries must both define every worktree key the UI asks for.
 const worktreeKeys = [...new Set([...client.matchAll(/t\('(worktree[^']*)'\)/g)].map((match) => match[1]))]

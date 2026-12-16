@@ -1,0 +1,283 @@
+process.env.DSH_GIT_BAR_MCP = 'off'
+for (const key of Object.keys(process.env)) {
+  if (key === 'GIT_CONFIG_COUNT' || /^GIT_CONFIG_(KEY|VALUE)_\d+$/.test(key)) delete process.env[key]
+}
+
+// Offline checks for the pull-request routes against a mocked GitHub API.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { EventEmitter } from 'node:events'
+import { apply } from '../index.js'
+
+const dataDir = mkdtempSync(join(tmpdir(), 'dshgit-pr-data-'))
+process.env.DSH_GIT_BAR_DATA_DIR = dataDir
+process.env.DSH_GIT_BAR_DISABLE_ROUTE_CACHE = '1'
+process.env.DSH_GIT_BAR_HTTP_PROXY = 'none'
+
+const results = []
+const check = (name, ok, detail) => results.push({ name, ok: Boolean(ok), detail: detail === undefined ? '' : String(detail) })
+
+// ── mocked GitHub API ─────────────────────────────────────────────────────
+const realFetch = globalThis.fetch
+const fetchQueue = []
+const queued = (handler) => fetchQueue.push(handler)
+const json = (body, init = {}) =>
+  new Response(body === null ? null : JSON.stringify(body), {
+    status: init.status ?? 200,
+    headers: { 'content-type': 'application/json', 'x-oauth-scopes': 'repo, read:user', ...(init.headers ?? {}) },
+  })
+globalThis.fetch = async (url, init) => {
+  const handler = fetchQueue.shift()
+  if (!handler) throw new Error(`unexpected fetch: ${String(url)}`)
+  return handler(String(url), init ?? {})
+}
+
+async function ask(path, method = 'GET', body = null) {
+  const routes = []
+  const ctx = {
+    get(name) {
+      if (name === 'webServer') return { register: (route) => (routes.push(route), () => {}) }
+      if (name === 'workingDirectory') return { defaultDirectory: dataDir, get: () => dataDir }
+      if (name === 'sessions') return { get: (id) => ({ id }) }
+      return undefined
+    },
+    effect: (fn) => fn(),
+    logger: { info: () => {} },
+  }
+  apply(ctx)
+  return new Promise((done) => {
+    const req = new EventEmitter()
+    req.method = method
+    req.url = path
+    process.nextTick(() => {
+      if (body !== null) req.emit('data', Buffer.from(JSON.stringify(body)))
+      req.emit('end')
+    })
+    routes[0].handler(req, { writeHead() {}, end: (raw) => done(JSON.parse(raw)) })
+  })
+}
+
+// Sign in with a PAT so githubAccessToken finds a grant.
+queued(() => json({ login: 'octo', id: 42, html_url: 'https://github.com/octo' }))
+const login = await ask('/dsh-git-bar/github/login', 'POST', { token: 'ghp_test_token' })
+check('pulls: login prerequisite works', login.ok === true && login.signedIn === true, JSON.stringify(login))
+
+// ── list ─────────────────────────────────────────────────────────────────
+queued((url, init) => {
+  check(
+    'pulls: list URL and auth are correct',
+    url === 'https://api.github.com/repos/o/r/pulls?state=open&sort=updated&direction=desc&per_page=30'
+      && init.headers.authorization === 'Bearer ghp_test_token',
+    `${url} ${init.headers.authorization}`,
+  )
+  return json([
+    {
+      number: 7,
+      title: 'Feature',
+      state: 'open',
+      draft: true,
+      user: { login: 'octo' },
+      head: { ref: 'feat', sha: 'aaa', repo: { full_name: 'o/r' } },
+      base: { ref: 'main', repo: { full_name: 'o/r' } },
+      html_url: 'https://github.com/o/r/pull/7',
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-02T00:00:00Z',
+      comments: 2,
+      commits: 3,
+      additions: 10,
+      deletions: 4,
+      changed_files: 2,
+      mergeable: true,
+      mergeable_state: 'clean',
+    },
+    { number: 8, title: 'Merged', state: 'closed', merged_at: '2026-01-03T00:00:00Z' },
+    { number: 0, title: 'Invalid' },
+  ])
+})
+const listed = await ask('/dsh-git-bar/github/pulls?name=o/r&state=open')
+check('pulls: list returns mapped pulls', listed.ok === true && listed.pulls.length === 2, JSON.stringify(listed))
+const first = listed.pulls[0] || {}
+check(
+  'pulls: summary carries the useful fields',
+  first.number === 7
+    && first.title === 'Feature'
+    && first.author === 'octo'
+    && first.headRef === 'feat'
+    && first.baseRef === 'main'
+    && first.merged === false
+    && first.draft === true
+    && first.mergeable === true
+    && first.mergeableState === 'clean'
+    && first.additions === 10
+    && first.htmlUrl === 'https://github.com/o/r/pull/7',
+  JSON.stringify(first),
+)
+check('pulls: closed PR with merged_at is marked merged', listed.pulls[1] && listed.pulls[1].merged === true, JSON.stringify(listed.pulls[1]))
+check('pulls: entries without a number are dropped', listed.pulls.every((pull) => pull.number > 0), JSON.stringify(listed.pulls))
+
+const badName = await ask('/dsh-git-bar/github/pulls?name=not-a-repo')
+check('pulls: invalid repo name is rejected before networking', badName.ok === false && badName.reason === 'bad-repo', JSON.stringify(badName))
+const traversal = await ask('/dsh-git-bar/github/pulls?name=' + encodeURIComponent('../x'))
+check('pulls: dot-segment repo names are rejected', traversal.ok === false && traversal.reason === 'bad-repo', JSON.stringify(traversal))
+
+// ── create ───────────────────────────────────────────────────────────────
+const badTitle = await ask('/dsh-git-bar/github/pr/create', 'POST', { name: 'o/r', title: '   ', head: 'feat', base: 'main' })
+check('pr/create: empty title rejected', badTitle.ok === false && badTitle.reason === 'bad-title', JSON.stringify(badTitle))
+const badHead = await ask('/dsh-git-bar/github/pr/create', 'POST', { name: 'o/r', title: 'T', head: '-x', base: 'main' })
+check('pr/create: option-like head rejected', badHead.ok === false && badHead.reason === 'bad-branch', JSON.stringify(badHead))
+const same = await ask('/dsh-git-bar/github/pr/create', 'POST', { name: 'o/r', title: 'T', head: 'main', base: 'main' })
+check('pr/create: same head/base rejected', same.ok === false && same.reason === 'same-branch', JSON.stringify(same))
+const longBody = await ask('/dsh-git-bar/github/pr/create', 'POST', { name: 'o/r', title: 'T', head: 'feat', base: 'main', body: 'x'.repeat(65537) })
+check('pr/create: oversized body rejected', longBody.ok === false && longBody.reason === 'body-too-long', JSON.stringify(longBody))
+const longTitle = await ask('/dsh-git-bar/github/pr/create', 'POST', { name: 'o/r', title: 'x'.repeat(257), head: 'feat', base: 'main' })
+check('pr/create: oversized title has its own reason', longTitle.ok === false && longTitle.reason === 'title-too-long', JSON.stringify(longTitle))
+
+queued((url, init) => {
+  const sent = JSON.parse(init.body)
+  check(
+    'pr/create: posts the expected payload',
+    url === 'https://api.github.com/repos/o/r/pulls'
+      && init.method === 'POST'
+      && sent.title === 'New feature'
+      && sent.head === 'feat'
+      && sent.base === 'main'
+      && sent.body === 'Body text'
+      && sent.draft === true,
+    JSON.stringify({ url, method: init.method, sent }),
+  )
+  return json({ number: 9, title: 'New feature', draft: true, html_url: 'https://github.com/o/r/pull/9' }, { status: 201 })
+})
+const created = await ask('/dsh-git-bar/github/pr/create', 'POST', {
+  name: 'o/r',
+  title: 'New feature',
+  head: 'feat',
+  base: 'main',
+  body: 'Body text',
+  draft: true,
+})
+check(
+  'pr/create: returns the new PR',
+  created.ok === true && created.number === 9 && created.draft === true && created.htmlUrl === 'https://github.com/o/r/pull/9',
+  JSON.stringify(created),
+)
+
+queued(() => json({ message: 'Validation Failed: head branch does not exist' }, { status: 422 }))
+const invalid = await ask('/dsh-git-bar/github/pr/create', 'POST', { name: 'o/r', title: 'T', head: 'nope', base: 'main' })
+check(
+  'pr/create: 422 is reported with GitHub detail',
+  invalid.ok === false && invalid.reason === 'invalid-pr' && /Validation Failed/.test(invalid.detail),
+  JSON.stringify(invalid),
+)
+
+// ── merge ────────────────────────────────────────────────────────────────
+const mergePull = (overrides = {}) =>
+  json({
+    number: 9,
+    state: 'open',
+    merged_at: null,
+    head: { ref: 'feat', repo: { full_name: 'o/r' } },
+    base: { ref: 'main', repo: { full_name: 'o/r' } },
+    ...overrides,
+  })
+
+const badNumber = await ask('/dsh-git-bar/github/pr/merge', 'POST', { name: 'o/r', number: 0 })
+check('pr/merge: bad number rejected', badNumber.ok === false && badNumber.reason === 'bad-number', JSON.stringify(badNumber))
+const booleanNumber = await ask('/dsh-git-bar/github/pr/merge', 'POST', { name: 'o/r', number: true })
+check('pr/merge: boolean is not coerced into a PR number', booleanNumber.ok === false && booleanNumber.reason === 'bad-number', JSON.stringify(booleanNumber))
+const badMethod = await ask('/dsh-git-bar/github/pr/merge', 'POST', { name: 'o/r', number: 9, method: 'fast-forward' })
+check('pr/merge: unknown merge method rejected before networking', badMethod.ok === false && badMethod.reason === 'bad-method', JSON.stringify(badMethod))
+
+queued(() => json({ message: 'Not Found' }, { status: 404 }))
+const missingPr = await ask('/dsh-git-bar/github/pr/merge', 'POST', { name: 'o/r', number: 404 })
+check('pr/merge: a missing PR reports pr-not-found', missingPr.ok === false && missingPr.reason === 'pr-not-found', JSON.stringify(missingPr))
+
+queued(() => mergePull())
+queued((url, init) => {
+  const sent = JSON.parse(init.body)
+  check(
+    'pr/merge: PUT merge with the chosen method',
+    url === 'https://api.github.com/repos/o/r/pulls/9/merge' && init.method === 'PUT' && sent.merge_method === 'squash',
+    JSON.stringify({ url, method: init.method, sent }),
+  )
+  return json({ merged: true, sha: 'abc123', message: 'Pull Request successfully merged' })
+})
+queued((url, init) => {
+  check('pr/merge: deletes the head ref when asked', url === 'https://api.github.com/repos/o/r/git/refs/heads/feat' && init.method === 'DELETE', `${url} ${init.method}`)
+  return json(null, { status: 204 })
+})
+const merged = await ask('/dsh-git-bar/github/pr/merge', 'POST', {
+  name: 'o/r',
+  number: 9,
+  method: 'squash',
+  deleteBranch: true,
+})
+check(
+  'pr/merge: merges and deletes the head branch',
+  merged.ok === true && merged.merged === true && merged.alreadyMerged === false && merged.method === 'squash'
+    && merged.sha === 'abc123' && merged.branchDeleted === true,
+  JSON.stringify(merged),
+)
+
+queued(() => mergePull({ merged_at: '2026-01-04T00:00:00Z', merge_commit_sha: 'older' }))
+const already = await ask('/dsh-git-bar/github/pr/merge', 'POST', { name: 'o/r', number: 9, deleteBranch: true })
+check(
+  'pr/merge: already merged is reported without another PUT',
+  already.ok === true && already.alreadyMerged === true && already.branchDeleted === false,
+  JSON.stringify(already),
+)
+
+queued(() => mergePull())
+queued(() => json({ message: 'Pull Request is not mergeable' }, { status: 405 }))
+const blocked = await ask('/dsh-git-bar/github/pr/merge', 'POST', { name: 'o/r', number: 9 })
+check(
+  'pr/merge: 405 becomes not-mergeable',
+  blocked.ok === false && blocked.reason === 'not-mergeable' && /not mergeable/.test(blocked.detail),
+  JSON.stringify(blocked),
+)
+
+queued(() => mergePull())
+queued(() => json({ merged: true, sha: 'xyz', message: 'ok' }))
+queued(() => json({ message: 'Reference does not exist' }, { status: 422 }))
+const alreadyGone = await ask('/dsh-git-bar/github/pr/merge', 'POST', { name: 'o/r', number: 9, deleteBranch: true })
+check(
+  'pr/merge: a branch that is already gone counts as deleted',
+  alreadyGone.ok === true && alreadyGone.merged === true && alreadyGone.branchDeleted === true,
+  JSON.stringify(alreadyGone),
+)
+
+queued(() => mergePull())
+queued(() => json({ merged: true, sha: 'def', message: 'ok' }))
+queued(() => json({ message: 'Reference is protected' }, { status: 422 }))
+const protectedBranch = await ask('/dsh-git-bar/github/pr/merge', 'POST', { name: 'o/r', number: 9, deleteBranch: true })
+check(
+  'pr/merge: branch delete failure keeps the merge success',
+  protectedBranch.ok === true && protectedBranch.merged === true && protectedBranch.branchDeleted === false
+    && protectedBranch.branchDeleteReason === 'protected',
+  JSON.stringify(protectedBranch),
+)
+
+queued(() => mergePull({ head: { ref: 'feat', repo: { full_name: 'fork/r' } } }))
+queued(() => json({ merged: true, sha: 'ghi', message: 'ok' }))
+const fork = await ask('/dsh-git-bar/github/pr/merge', 'POST', { name: 'o/r', number: 9, deleteBranch: true })
+check(
+  'pr/merge: never deletes a fork branch',
+  fork.ok === true && fork.merged === true && fork.branchDeleted === false && fork.branchDeleteReason === 'fork',
+  JSON.stringify(fork),
+)
+
+queued(() => mergePull({ state: 'closed' }))
+const closed = await ask('/dsh-git-bar/github/pr/merge', 'POST', { name: 'o/r', number: 9 })
+check('pr/merge: closed PR refused', closed.ok === false && closed.reason === 'not-open', JSON.stringify(closed))
+
+// ── signed out ───────────────────────────────────────────────────────────
+rmSync(join(dataDir, 'github-token.json'), { force: true })
+const signedOut = await ask('/dsh-git-bar/github/pulls?name=o/r')
+check('pulls: signed-out request reports not-signed-in', signedOut.ok === false && signedOut.reason === 'not-signed-in', JSON.stringify(signedOut))
+
+globalThis.fetch = realFetch
+rmSync(dataDir, { recursive: true, force: true })
+console.log(JSON.stringify(results, null, 2))
+const failed = results.filter((entry) => !entry.ok)
+console.log(failed.length === 0 ? 'ALL CHECKS PASSED' : `FAILED: ${failed.map((entry) => entry.name).join(', ')}`)
+process.exitCode = failed.length === 0 ? 0 : 1

@@ -3,6 +3,31 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.18.1] - 2026-12-16
+
+### 复核修复
+
+- 标题超长返回 `title-too-long`（客户端输入框 `maxLength=256`），不再误报「字段缺失」。
+- 合并方式只接受 `merge|squash|rebase`，未知值返回 `bad-method`；PR 编号必须是整数，拒绝 bool/数组。
+- 不存在的 PR 返回 `pr-not-found`；草稿 PR 不显示合并按钮。
+- 分支删除遇到 422「does not exist」按已删除处理，只有受保护分支才报 `protected`；比较默认分支后再决定是否删除。
+- 切换会话时清理 PR 的 pending/busy 状态，不会卡在 Loading/Merging。
+- 请求体上限 512KB（含多字节字符的长 PR 描述不会被截断）。
+
+## [1.18.0] - 2026-12-16
+
+### 新功能
+
+- **GitHub Pull requests**：GitHub 账号面板的仓库详情新增 PR 区块：
+  - 列出 `open` / `closed` PR（编号、标题、作者、源/目标分支、草稿；点击在浏览器打开）。
+  - **新建 PR**：源分支、目标分支、标题、描述、草稿；目标分支默认仓库默认分支，源分支默认首个非默认分支。
+  - **合并 PR**：先展开确认条，再选 `merge` / `squash` / `rebase` 并确认；可选「合并后删除源分支」。
+    只在同仓库、非目标分支、非保护分支时删除；fork、保护分支、删除失败都不会让已成功的合并报错。
+- Host 新路由：`GET /github/pulls`、`POST /github/pr/create`、`POST /github/pr/merge`。PR 编号、仓库名、分支名、
+  标题/描述长度都有校验；仓库名拒绝 `.`/`..` 段，避免 API 路径穿越。
+- 测试：新增 `test/pulls.test.mjs`（mock GitHub API：列表/创建/合并/已合并/405/受保护分支/fork/关闭/未登录/路径穿越/
+  超长标题/非法合并方式），15 个测试文件全过；PR UI 与路由加了契约检查。
+
 ## [1.17.1] - 2026-12-14
 
 ### 体验与安全
