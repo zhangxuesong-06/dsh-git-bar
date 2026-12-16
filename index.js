@@ -1918,6 +1918,30 @@ async function detachTo(root, requested) {
   return { ok: true, detach: full, hash: full.slice(0, 7) }
 }
 
+/** Parse a POST body; a body over the transport limit is reported explicitly. */
+async function readPrPayload(req) {
+  const payload = await readPayload(req)
+  if (req && req.dshGitBarTooLarge === true) return { __tooLarge: true }
+  return payload
+}
+
+/** Whether a mutating browser request came from this same origin. */
+function requestSameOrigin(req) {
+  try {
+    const headers = req && req.headers && typeof req.headers === 'object' ? req.headers : {}
+    const site = typeof headers['sec-fetch-site'] === 'string' ? headers['sec-fetch-site'].toLowerCase() : ''
+    if (site === 'cross-site') return false
+    const origin = typeof headers.origin === 'string' ? headers.origin : ''
+    if (origin === '' || origin === 'null') return true
+    if (!/^https?:\/\//i.test(origin)) return true
+    const host = typeof headers.host === 'string' ? headers.host : ''
+    if (host === '') return true
+    return new URL(origin).host.toLowerCase() === host.toLowerCase()
+  } catch {
+    return false
+  }
+}
+
 /** Collect one request body as UTF-8 text, bounded. */
 function readBody(req, limit = 512 * 1024) {
   return new Promise((done) => {
@@ -1932,6 +1956,7 @@ function readBody(req, limit = 512 * 1024) {
     req.on('data', (chunk) => {
       size += chunk.length
       if (size <= limit) chunks.push(chunk)
+      else if (req) req.dshGitBarTooLarge = true
     })
     req.on('end', () => finish(Buffer.concat(chunks).toString('utf8')))
     req.on('error', () => finish(''))
@@ -2921,15 +2946,32 @@ async function githubRequest(path, options = {}) {
     data = null
   }
   if (!response.ok) {
-    const reason =
-      response.status === 401
+    const remaining = response.headers.get('x-ratelimit-remaining') ?? ''
+    const retryAfter = response.headers.get('retry-after') ?? ''
+    const resetAt = response.headers.get('x-ratelimit-reset') ?? ''
+    const message = (data && data.message) ?? text
+    const rateLimited =
+      response.status === 429
+      || (response.status === 403 && (remaining === '0' || /rate limit|secondary rate/i.test(String(message))))
+    const reason = rateLimited
+      ? 'rate-limit'
+      : response.status === 401
         ? 'bad-credentials'
         : response.status === 404
           ? 'not-found'
           : response.status === 403
             ? 'forbidden'
             : 'http-error'
-    return { ok: false, reason, status: response.status, detail: clipText((data && data.message) ?? text), scopes }
+    return {
+      ok: false,
+      reason,
+      status: response.status,
+      detail: clipText(message),
+      scopes,
+      retryAfter,
+      rateLimitRemaining: remaining,
+      rateLimitReset: resetAt,
+    }
   }
   return { ok: true, data, scopes, tokenExpiration }
 }
@@ -4231,24 +4273,56 @@ function githubPrNumber(value) {
   return Number.isInteger(number) && number > 0 && number <= 2_147_483_647 ? number : 0
 }
 
-/** List recent pull requests for one repository. */
-async function githubPulls(ctx, fullName, requestedState) {
+/** List recent pull requests for one repository, 30 per page. */
+async function githubPulls(ctx, fullName, requestedState, requestedPage) {
   const access = await githubAccessToken(ctx)
   if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
   const name = githubRepoSlug(fullName)
   if (name === '') return { ok: false, reason: 'bad-repo' }
   const wanted = String(requestedState ?? 'open').trim().toLowerCase()
   const state = GITHUB_PR_STATES.has(wanted) ? wanted : 'open'
+  const page = Math.max(1, Math.min(1000, Number(requestedPage) || 1))
+  const perPage = 30
   const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
   const result = await githubRequest(
-    `/repos/${encoded}/pulls?state=${state}&sort=updated&direction=desc&per_page=30`,
+    `/repos/${encoded}/pulls?state=${state}&sort=updated&direction=desc&per_page=${perPage}&page=${page}`,
     { token: access.token },
   )
   if (!result.ok) return { ok: false, reason: result.reason ?? 'http-error', detail: result.detail ?? '' }
-  const pulls = (Array.isArray(result.data) ? result.data : [])
-    .map(githubPrSummary)
-    .filter((pull) => pull.number > 0)
-  return { ok: true, repo: name, state, pulls }
+  const raw = Array.isArray(result.data) ? result.data : []
+  const pulls = raw.map(githubPrSummary).filter((pull) => pull.number > 0)
+  return { ok: true, repo: name, state, page, perPage, hasMore: raw.length >= perPage, pulls }
+}
+
+/** One PR's mergeability/detail, used by the merge confirmation before merging. */
+async function githubPrDetail(ctx, fullName, requestedNumber) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(fullName)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const number = githubPrNumber(requestedNumber)
+  if (number === 0) return { ok: false, reason: 'bad-number' }
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const result = await githubRequest(`/repos/${encoded}/pulls/${number}`, { token: access.token })
+  if (!result.ok) {
+    return {
+      ok: false,
+      reason: result.status === 404 ? 'pr-not-found' : (result.reason ?? 'http-error'),
+      detail: result.detail ?? '',
+      status: result.status ?? 0,
+    }
+  }
+  const data = result.data && typeof result.data === 'object' ? result.data : {}
+  return {
+    ok: true,
+    repo: name,
+    number,
+    pr: {
+      ...githubPrSummary(data),
+      body: asText(data.body),
+      baseDefault: asText(data.base && data.base.repo && data.base.repo.default_branch),
+    },
+  }
 }
 
 /** Open a pull request from a head branch into a base branch. */
@@ -5937,7 +6011,11 @@ async function handle(ctx, req, res) {
     return
   }
   const action = url.pathname.slice(PREFIX.length).replace(/^\/+/, '').replace(/\/+$/, '')
-  if (req.method !== 'GET') {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && !requestSameOrigin(req)) {
+    send(403, { ok: false, reason: 'bad-origin' })
+    return
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
     routeCache.clear()
     routeCacheEpoch += 1
   }
@@ -6038,7 +6116,7 @@ async function handle(ctx, req, res) {
         send(200, await githubStatus(ctx))
         return
       }
-      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls') {
+      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls' && step !== 'pr/detail') {
         send(405, { ok: false, reason: 'method-not-allowed' })
         return
       }
@@ -6169,19 +6247,46 @@ async function handle(ctx, req, res) {
         return
       }
       if (step === 'pulls') {
-        send(200, await githubPulls(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('state') ?? 'open'))
+        send(
+          200,
+          await githubPulls(
+            ctx,
+            url.searchParams.get('name') ?? '',
+            url.searchParams.get('state') ?? 'open',
+            url.searchParams.get('page') ?? '1',
+          ),
+        )
+        return
+      }
+      if (step === 'pr/detail') {
+        send(200, await githubPrDetail(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('number') ?? ''))
         return
       }
       if (step === 'pr/create') {
-        send(200, await githubPrCreate(ctx, await readPayload(req)))
+        const payload = await readPrPayload(req)
+        if (payload.__tooLarge === true) {
+          send(200, { ok: false, reason: 'payload-too-large' })
+          return
+        }
+        send(200, await githubPrCreate(ctx, payload))
         return
       }
       if (step === 'pr/merge') {
-        send(200, await githubPrMerge(ctx, await readPayload(req)))
+        const payload = await readPrPayload(req)
+        if (payload.__tooLarge === true) {
+          send(200, { ok: false, reason: 'payload-too-large' })
+          return
+        }
+        send(200, await githubPrMerge(ctx, payload))
         return
       }
       if (step === 'pr/state') {
-        send(200, await githubPrSetState(ctx, await readPayload(req)))
+        const payload = await readPrPayload(req)
+        if (payload.__tooLarge === true) {
+          send(200, { ok: false, reason: 'payload-too-large' })
+          return
+        }
+        send(200, await githubPrSetState(ctx, payload))
         return
       }
       send(404, { ok: false, reason: 'unknown-action' })

@@ -33,7 +33,7 @@ globalThis.fetch = async (url, init) => {
   return handler(String(url), init ?? {})
 }
 
-async function ask(path, method = 'GET', body = null) {
+async function ask(path, method = 'GET', body = null, headers = null) {
   const routes = []
   const ctx = {
     get(name) {
@@ -50,6 +50,7 @@ async function ask(path, method = 'GET', body = null) {
     const req = new EventEmitter()
     req.method = method
     req.url = path
+    req.headers = headers || {}
     process.nextTick(() => {
       if (body !== null) req.emit('data', Buffer.from(JSON.stringify(body)))
       req.emit('end')
@@ -67,7 +68,7 @@ check('pulls: login prerequisite works', login.ok === true && login.signedIn ===
 queued((url, init) => {
   check(
     'pulls: list URL and auth are correct',
-    url === 'https://api.github.com/repos/o/r/pulls?state=open&sort=updated&direction=desc&per_page=30'
+    url === 'https://api.github.com/repos/o/r/pulls?state=open&sort=updated&direction=desc&per_page=30&page=1'
       && init.headers.authorization === 'Bearer ghp_test_token',
     `${url} ${init.headers.authorization}`,
   )
@@ -120,6 +121,74 @@ const badName = await ask('/dsh-git-bar/github/pulls?name=not-a-repo')
 check('pulls: invalid repo name is rejected before networking', badName.ok === false && badName.reason === 'bad-repo', JSON.stringify(badName))
 const traversal = await ask('/dsh-git-bar/github/pulls?name=' + encodeURIComponent('../x'))
 check('pulls: dot-segment repo names are rejected', traversal.ok === false && traversal.reason === 'bad-repo', JSON.stringify(traversal))
+
+queued((url) => {
+  check('pulls: page parameter reaches GitHub', url.endsWith('&per_page=30&page=2'), url)
+  return json([{ number: 31, title: 'Page two', state: 'open' }])
+})
+const pageTwo = await ask('/dsh-git-bar/github/pulls?name=o/r&state=open&page=2')
+check(
+  'pulls: page two is mapped and hasMore is false under a full page',
+  pageTwo.ok === true && pageTwo.page === 2 && pageTwo.pulls.length === 1 && pageTwo.pulls[0].number === 31 && pageTwo.hasMore === false,
+  JSON.stringify(pageTwo),
+)
+
+queued((url) => {
+  check('pr/detail: requests the PR', url === 'https://api.github.com/repos/o/r/pulls/9', url)
+  return json({
+    number: 9,
+    title: 'Feature',
+    state: 'open',
+    body: 'PR body',
+    mergeable: true,
+    mergeable_state: 'clean',
+    base: { ref: 'main', repo: { full_name: 'o/r', default_branch: 'main' } },
+  })
+})
+const detail = await ask('/dsh-git-bar/github/pr/detail?name=o/r&number=9')
+check(
+  'pr/detail: returns body, mergeability and default branch',
+  detail.ok === true
+    && detail.pr.number === 9
+    && detail.pr.body === 'PR body'
+    && detail.pr.mergeable === true
+    && detail.pr.mergeableState === 'clean'
+    && detail.pr.baseDefault === 'main',
+  JSON.stringify(detail),
+)
+
+queued(() => json({ message: 'API rate limit exceeded' }, { status: 403, headers: { 'x-ratelimit-remaining': '0' } }))
+const limited = await ask('/dsh-git-bar/github/pulls?name=o/r')
+check('pulls: GitHub rate limit has its own reason', limited.ok === false && limited.reason === 'rate-limit', JSON.stringify(limited))
+
+queued(() => json({ message: 'Resource not accessible by integration' }, { status: 403 }))
+const forbidden = await ask('/dsh-git-bar/github/pulls?name=o/r')
+check('pulls: permission denial keeps the forbidden reason', forbidden.ok === false && forbidden.reason === 'forbidden', JSON.stringify(forbidden))
+
+const gigantic = await ask('/dsh-git-bar/github/pr/create', 'POST', {
+  name: 'o/r',
+  title: 'Too big',
+  head: 'feat',
+  base: 'main',
+  body: 'x'.repeat(600 * 1024),
+})
+check('pr/create: oversized transport body is reported clearly', gigantic.ok === false && gigantic.reason === 'payload-too-large', JSON.stringify(gigantic))
+
+const crossOrigin = await ask(
+  '/dsh-git-bar/github/pr/create',
+  'POST',
+  { name: 'o/r', title: 'T', head: 'feat', base: 'main' },
+  { origin: 'https://evil.example', host: '127.0.0.1:50783' },
+)
+check('security: cross-origin POST is rejected', crossOrigin.ok === false && crossOrigin.reason === 'bad-origin', JSON.stringify(crossOrigin))
+
+const sameOrigin = await ask(
+  '/dsh-git-bar/github/pr/state',
+  'POST',
+  { name: 'o/r', number: 9, state: 'bogus' },
+  { origin: 'http://127.0.0.1:50783', host: '127.0.0.1:50783' },
+)
+check('security: same-origin POST reaches validation', sameOrigin.ok === false && sameOrigin.reason === 'bad-state', JSON.stringify(sameOrigin))
 
 // ── create ───────────────────────────────────────────────────────────────
 const badTitle = await ask('/dsh-git-bar/github/pr/create', 'POST', { name: 'o/r', title: '   ', head: 'feat', base: 'main' })

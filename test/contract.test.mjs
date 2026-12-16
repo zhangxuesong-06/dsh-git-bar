@@ -447,6 +447,28 @@ check(
   /function PrCreateForm\(/.test(client) && /h\(PrCreateForm, \{/.test(client),
   'PR form is not isolated',
 )
+check(
+  'client: the whole PR section is isolated and paginated',
+  /function RepoPullsSection\(/.test(client)
+    && /h\(RepoPullsSection, \{/.test(client)
+    && /githubPrLoadMore/.test(client)
+    && /githubPrSearchPlaceholder/.test(client)
+    && /GITHUB_BASE \+ '\/pr\/detail'/.test(client),
+  'PR section isolation/pagination missing',
+)
+check(
+  'host: PR detail, rate limit and payload limit are handled',
+  /async function githubPrDetail/.test(host)
+    && /step === 'pr\/detail'/.test(host)
+    && /'rate-limit'/.test(host)
+    && /reason: 'payload-too-large'/.test(host),
+  'PR detail/rate payload handling missing',
+)
+check(
+  'host: mutating requests check their origin',
+  /function requestSameOrigin/.test(host) && /reason: 'bad-origin'/.test(host),
+  'same-origin guard missing',
+)
 // A label added without its zh/en entries silently falls back to English; the
 // dictionaries must both define every worktree key the UI asks for.
 const worktreeKeys = [...new Set([...client.matchAll(/t\('(worktree[^']*)'\)/g)].map((match) => match[1]))]

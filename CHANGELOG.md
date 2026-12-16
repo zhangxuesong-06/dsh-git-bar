@@ -3,6 +3,23 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.20.0] - 2026-12-16
+
+### 功能与性能
+
+- **PR 区块完整隔离**：列表/确认/错误/详情状态全部搬进 `RepoPullsSection`，展开合并确认、翻页、筛选都只重渲染
+  PR 区，不再带动 GitHub 账号页（仓库列表、资料、贡献图、仓库详情）重渲染。
+- **合并前预检**：点合并先请求 `GET /github/pr/detail`，确认条显示「正在检查合并状态… / 可合并 / 存在冲突 /
+  被保护或检查阻止」；冲突或 blocked 时合并按钮禁用。详情接口同时返回 PR 正文与目标仓库默认分支。
+- **PR 分页与筛选**：列表每页 30 条，底部「加载更多」按页追加；顶部搜索框按标题/作者/分支/编号过滤已加载的 PR。
+- **GitHub 错误分类**：`githubRequest` 识别 403/429 限流（返回 `reason:'rate-limit'` + 重试/剩余/重置头），
+  客户端区分「限流」「权限不足（需要 repo 权限）」「令牌无效」「请求内容过大」。
+- **读取超限明确化**：请求体超过 512KB 时 PR 接口返回 `payload-too-large`，不再静默变成 `bad-repo` 之类错误。
+- **同源保护**：所有非 GET/HEAD 路由检查 `Origin`（http/https 必须匹配 `Host`）与 `Sec-Fetch-Site: cross-site`，
+  跨站 POST 返回 403 `bad-origin`；无 Origin、`Origin: null` 与非 http(s) 的桌面端来源保持放行。
+- 测试：新增 `test/client-smoke.test.mjs`（用 React/slot 桩执行 client.js 并调用 `apply`，验证模块注册、
+  插槽注册、apply 不抛异常）；pulls 测试补分页、详情、限流/权限、超大请求体、同源/跨站；16 个测试文件全过。
+
 ## [1.19.0] - 2026-12-16
 
 ### 功能与性能

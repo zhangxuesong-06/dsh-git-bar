@@ -107,7 +107,8 @@
 | `POST /dsh-git-bar/github/device/poll` | body `{id}`；按 GitHub 的 `interval` 做本地闸门（未到时间直接 `pending` + `retryAfter`），映射 `authorization_pending`/`slow_down`（间隔 +5s）/`expired_token`/`access_denied`；成功则同 login 落库并返回 `{state:'done',account}` |
 | `GET /dsh-git-bar/github/repos?q=&limit=` | `/user/repos?sort=updated&affiliation=owner,collaborator,organization_member`，最多 100 条，Host 侧按名称/描述过滤 |
 | `POST /dsh-git-bar/github/clone` | body `{repo,branch?,root?}`；`owner/repo` / `github.com/...` / 任意 URL（`file:` 也可，测试用）。目录名 `<owner>-<repo>`，目标非空即 `target-exists`；`root` 可以是本机任意可写目录（盘符根目录 `E:\` 也行，`E:` 等价于 `E:\`；缺失目录按需创建，已存在目录绝不 mkdir），token 走 askpass 的 HTTPS 克隆；错误还包括 `not-signed-in`、`bad-repo`、`not-found`、`auth-failed`、`root-unwritable`、`root-not-directory`、`invalid-root`、`clone-failed` |
-| `GET /dsh-git-bar/github/pulls?name=owner/repo&state=open\|closed\|all` | 列出最近 30 个 PR：`number/title/state/draft/merged/author/headRef/baseRef/htmlUrl/...`；仓库名拒绝 `.`/`..` 段，未登录 `not-signed-in` |
+| `GET /dsh-git-bar/github/pulls?name=owner/repo&state=open\|closed\|all&page=1` | 每页 30 个 PR：`number/title/state/draft/merged/author/headRef/baseRef/htmlUrl/...`，返回 `page/hasMore`；仓库名拒绝 `.`/`..` 段，未登录 `not-signed-in`，限流 `rate-limit`，无权限 `forbidden` |
+| `GET /dsh-git-bar/github/pr/detail?name=owner/repo&number=9` | 单个 PR 详情：在摘要字段上增加 `body`、`baseDefault`；用于合并确认前显示 mergeable/冲突，404 `pr-not-found` |
 | `POST /dsh-git-bar/github/pr/create` | body `{name, head, base, title, body?, draft?}`；校验仓库/分支/标题/描述长度（标题 >256 为 `title-too-long`，描述 >65536 为 `body-too-long`），`head === base` 拒绝；成功返回 `number/title/head/base/draft/htmlUrl`，GitHub 422 返回 `invalid-pr` |
 | `POST /dsh-git-bar/github/pr/merge` | body `{name, number, method?: merge\|squash\|rebase, deleteBranch?: boolean}`；编号必须是整数，未知 `method` 返回 `bad-method`；405/409 为 `not-mergeable`，404 为 `pr-not-found`；已合并返回 `alreadyMerged:true`；`deleteBranch` 只删除同仓库、非目标/默认、合法的源分支，fork/保护分支/删除失败只写 `branchDeleteReason`，不把已成功的合并变成失败；422 且 detail 表示分支已不存在时按已删除处理 |
 | `POST /dsh-git-bar/github/pr/state` | body `{name, number, state: open\|closed}`：关闭或重新打开 PR；已合并返回 `already-merged`（不允许改状态），同状态返回 `unchanged:true` 不发 PATCH，不存在 `pr-not-found` |
@@ -200,6 +201,8 @@ dsh-git-bar/                # ← 仓库根 = npm 包
   请求合并成一个；任何非 GET 请求清空缓存并用 epoch 丢弃在途旧结果；`fresh=1` 显式绕过缓存。客户端用
   `requestJsonShared` 合并同一 URL 的并发 GET，最后一个订阅者离开才 abort；图谱的 `graphGeometry` 用 `useMemo`、
   `GraphCanvas` 用 `React.memo`。
+- 写请求保护：所有非 GET/HEAD 路由要求 `Origin` 与 `Host` 同源（http/https），并拒绝 `Sec-Fetch-Site: cross-site`；
+  无 Origin、`Origin: null`、非 http(s) 的桌面端来源放行。PR 读取超限（>512KB）返回 `payload-too-large`。
 
 ## 可调参数
 
