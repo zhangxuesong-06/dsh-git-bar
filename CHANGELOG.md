@@ -3,6 +3,21 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.19.0] - 2026-12-16
+
+### 功能与性能
+
+- **PR 关闭/重新打开**：开放 PR 行增加「关闭」，已关闭未合并的 PR 行增加「重新打开」；都先显示确认条，
+  确认后调用 `POST /github/pr/state`（PATCH GitHub），已合并的 PR 不允许改状态。
+- **PR 列表缓存**：仓库 PR 列表在客户端缓存 15 秒（每个仓库/状态最多 32 条），重开详情瞬间显示；
+  新建/合并/关闭/重开以及登录/登出都会清空，刷新按钮与操作后重新加载都带 `fresh` 绕过。
+- **新建 PR 表单隔离重渲染**：PR 表单拆成 `PrCreateForm` 子组件，输入标题/描述只重渲染这个小组件，
+  不再带动整个 GitHub 账号页（仓库列表、资料、贡献图）重渲染。
+- Host：新增 `POST /github/pr/state`（`{name, number, state: open|closed}`；严格校验编号/仓库，
+  已合并 `already-merged`，不存在 `pr-not-found`，同状态返回 `unchanged:true` 不发 PATCH）。
+- 测试：pulls 测试补关闭、重开、同状态 no-op、已合并拒绝、PR 404；契约测试补 PR 状态路由、列表缓存与
+  表单隔离检查；15 个测试文件全过。
+
 ## [1.18.1] - 2026-12-16
 
 ### 复核修复

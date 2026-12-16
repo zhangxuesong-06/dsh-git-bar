@@ -99,6 +99,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-14 | v1.17.0 | **路由缓存 / 请求合并 / 渲染**：读路由 800ms 读穿缓存 + 在途合并，写操作清空；客户端 `requestJsonShared` 合并并发 GET；`graphGeometry` useMemo + `GraphCanvas` React.memo；新增 cache 测试（14 个测试文件） |
 | 12-14 | v1.17.1 | **刷新绕过缓存与兜底**：`fresh=1` 跳过快照；`confirm-required` 有可读文案；`requestJsonShared` 同步完成也回调；缓存测试覆盖 fresh 绕过 |
 | 12-16 | v1.18.1 | **GitHub PR 列表/创建/合并 + 复核修复**：仓库详情新增 Pull requests 区块；独立 review 后补标题长度 reason、严格编号/合并方式、pr-not-found、草稿不可合并、422 已消失分支、默认分支保护、会话切换重置 busy；请求体 512KB；新增 pulls 测试（15 个测试文件） |
+| 12-16 | v1.19.0 | **PR 关闭/重开 + 列表缓存 + 表单隔离**：`POST /github/pr/state`；客户端 15s PR 列表缓存（登录/登出/操作后清空）；`PrCreateForm` 子组件隔离输入重渲染；pulls 测试扩状态操作 |
 
 ## 4. 关键决策（含理由）
 

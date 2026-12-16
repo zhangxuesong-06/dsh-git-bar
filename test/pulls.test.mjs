@@ -270,6 +270,47 @@ queued(() => mergePull({ state: 'closed' }))
 const closed = await ask('/dsh-git-bar/github/pr/merge', 'POST', { name: 'o/r', number: 9 })
 check('pr/merge: closed PR refused', closed.ok === false && closed.reason === 'not-open', JSON.stringify(closed))
 
+// ── close / reopen ───────────────────────────────────────────────────────
+const badState = await ask('/dsh-git-bar/github/pr/state', 'POST', { name: 'o/r', number: 9, state: 'merged' })
+check('pr/state: unknown state rejected', badState.ok === false && badState.reason === 'bad-state', JSON.stringify(badState))
+
+queued(() => mergePull())
+queued((url, init) => {
+  const sent = JSON.parse(init.body)
+  check(
+    'pr/state: PATCH closes an open PR',
+    url === 'https://api.github.com/repos/o/r/pulls/9' && init.method === 'PATCH' && sent.state === 'closed',
+    JSON.stringify({ url, method: init.method, sent }),
+  )
+  return json({ number: 9, state: 'closed', title: 'Feature' })
+})
+const closedPr = await ask('/dsh-git-bar/github/pr/state', 'POST', { name: 'o/r', number: 9, state: 'closed' })
+check('pr/state: close returns the new state', closedPr.ok === true && closedPr.state === 'closed' && closedPr.unchanged === false, JSON.stringify(closedPr))
+
+queued(() => mergePull({ state: 'closed' }))
+queued((url, init) => {
+  check(
+    'pr/state: PATCH reopens a closed PR',
+    url === 'https://api.github.com/repos/o/r/pulls/9' && init.method === 'PATCH' && JSON.parse(init.body).state === 'open',
+    `${url} ${init.method}`,
+  )
+  return json({ number: 9, state: 'open', title: 'Feature' })
+})
+const reopened = await ask('/dsh-git-bar/github/pr/state', 'POST', { name: 'o/r', number: 9, state: 'open' })
+check('pr/state: reopen works', reopened.ok === true && reopened.state === 'open' && reopened.unchanged === false, JSON.stringify(reopened))
+
+queued(() => mergePull())
+const noop = await ask('/dsh-git-bar/github/pr/state', 'POST', { name: 'o/r', number: 9, state: 'open' })
+check('pr/state: same state is a no-op without PATCH', noop.ok === true && noop.unchanged === true, JSON.stringify(noop))
+
+queued(() => mergePull({ merged_at: '2026-01-05T00:00:00Z' }))
+const mergedNoChange = await ask('/dsh-git-bar/github/pr/state', 'POST', { name: 'o/r', number: 9, state: 'closed' })
+check('pr/state: merged PR cannot be reopened/closed', mergedNoChange.ok === false && mergedNoChange.reason === 'already-merged', JSON.stringify(mergedNoChange))
+
+queued(() => json({ message: 'Not Found' }, { status: 404 }))
+const state404 = await ask('/dsh-git-bar/github/pr/state', 'POST', { name: 'o/r', number: 404, state: 'closed' })
+check('pr/state: missing PR reports pr-not-found', state404.ok === false && state404.reason === 'pr-not-found', JSON.stringify(state404))
+
 // ── signed out ───────────────────────────────────────────────────────────
 rmSync(join(dataDir, 'github-token.json'), { force: true })
 const signedOut = await ask('/dsh-git-bar/github/pulls?name=o/r')

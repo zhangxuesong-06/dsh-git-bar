@@ -4222,6 +4222,15 @@ function githubPrSummary(pull) {
 const GITHUB_PR_STATES = new Set(['open', 'closed', 'all'])
 const GITHUB_PR_METHODS = new Set(['merge', 'squash', 'rebase'])
 
+/** Strict PR number: positive integer (or a digit string), never bool/array/float. */
+function githubPrNumber(value) {
+  const number =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value.trim()) : Number.NaN
+  return Number.isInteger(number) && number > 0 && number <= 2_147_483_647 ? number : 0
+}
+
 /** List recent pull requests for one repository. */
 async function githubPulls(ctx, fullName, requestedState) {
   const access = await githubAccessToken(ctx)
@@ -4290,12 +4299,8 @@ async function githubPrMerge(ctx, payload = {}) {
   if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
   const name = githubRepoSlug(payload.name)
   if (name === '') return { ok: false, reason: 'bad-repo' }
-  const rawNumber = payload.number
-  const number =
-    typeof rawNumber === 'number'
-      ? rawNumber
-      : typeof rawNumber === 'string' && /^\d+$/.test(rawNumber.trim()) ? Number(rawNumber.trim()) : Number.NaN
-  if (!Number.isInteger(number) || number <= 0 || number > 2_147_483_647) return { ok: false, reason: 'bad-number' }
+  const number = githubPrNumber(payload.number)
+  if (number === 0) return { ok: false, reason: 'bad-number' }
   const rawMethod = payload.method
   let method = 'merge'
   if (rawMethod !== undefined && rawMethod !== null && String(rawMethod).trim() !== '') {
@@ -4390,6 +4395,51 @@ async function githubPrMerge(ctx, payload = {}) {
     branchDeleted,
     branchDeleteReason,
   }
+}
+
+/** Close or reopen one PR (never a merged one). */
+async function githubPrSetState(ctx, payload = {}) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(payload.name)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const number = githubPrNumber(payload.number)
+  if (number === 0) return { ok: false, reason: 'bad-number' }
+  const wanted = String(payload.state ?? '').trim().toLowerCase()
+  if (wanted !== 'open' && wanted !== 'closed') return { ok: false, reason: 'bad-state' }
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const pullResult = await githubRequest(`/repos/${encoded}/pulls/${number}`, { token: access.token })
+  if (!pullResult.ok) {
+    return {
+      ok: false,
+      reason: pullResult.status === 404 ? 'pr-not-found' : (pullResult.reason ?? 'http-error'),
+      detail: pullResult.detail ?? '',
+      status: pullResult.status ?? 0,
+    }
+  }
+  const pull = pullResult.data && typeof pullResult.data === 'object' ? pullResult.data : {}
+  if (asText(pull.merged_at) !== '' || pull.merged === true) {
+    return { ok: false, reason: 'already-merged', detail: '' }
+  }
+  const current = asText(pull.state)
+  if (current === wanted) {
+    return { ok: true, repo: name, number, state: wanted, unchanged: true, title: asText(pull.title) }
+  }
+  const result = await githubRequest(`/repos/${encoded}/pulls/${number}`, {
+    token: access.token,
+    method: 'PATCH',
+    body: { state: wanted },
+  })
+  if (!result.ok) {
+    return {
+      ok: false,
+      reason: result.status === 422 ? 'invalid-state' : (result.reason ?? 'http-error'),
+      detail: result.detail ?? '',
+      status: result.status ?? 0,
+    }
+  }
+  const data = result.data && typeof result.data === 'object' ? result.data : {}
+  return { ok: true, repo: name, number, state: wanted, unchanged: false, title: asText(data.title) }
 }
 
 /** Directories a local repository scan never descends into. */
@@ -6128,6 +6178,10 @@ async function handle(ctx, req, res) {
       }
       if (step === 'pr/merge') {
         send(200, await githubPrMerge(ctx, await readPayload(req)))
+        return
+      }
+      if (step === 'pr/state') {
+        send(200, await githubPrSetState(ctx, await readPayload(req)))
         return
       }
       send(404, { ok: false, reason: 'unknown-action' })

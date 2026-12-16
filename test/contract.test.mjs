@@ -429,6 +429,24 @@ check(
     && /githubPrDeleteBranch/.test(client),
   'pull request UI missing',
 )
+check(
+  'host: pull requests can be closed and reopened',
+  /async function githubPrSetState/.test(host) && /step === 'pr\/state'/.test(host),
+  'PR state route missing',
+)
+check(
+  'client: PR close/reopen and list cache exist',
+  /GITHUB_BASE \+ '\/pr\/state'/.test(client)
+    && /githubPrCloseConfirm/.test(client)
+    && /githubPrReopenConfirm/.test(client)
+    && /githubPrListCache/.test(client),
+  'PR state UI or cache missing',
+)
+check(
+  'client: new-PR typing is isolated in its own component',
+  /function PrCreateForm\(/.test(client) && /h\(PrCreateForm, \{/.test(client),
+  'PR form is not isolated',
+)
 // A label added without its zh/en entries silently falls back to English; the
 // dictionaries must both define every worktree key the UI asks for.
 const worktreeKeys = [...new Set([...client.matchAll(/t\('(worktree[^']*)'\)/g)].map((match) => match[1]))]

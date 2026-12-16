@@ -110,6 +110,7 @@
 | `GET /dsh-git-bar/github/pulls?name=owner/repo&state=open\|closed\|all` | 列出最近 30 个 PR：`number/title/state/draft/merged/author/headRef/baseRef/htmlUrl/...`；仓库名拒绝 `.`/`..` 段，未登录 `not-signed-in` |
 | `POST /dsh-git-bar/github/pr/create` | body `{name, head, base, title, body?, draft?}`；校验仓库/分支/标题/描述长度（标题 >256 为 `title-too-long`，描述 >65536 为 `body-too-long`），`head === base` 拒绝；成功返回 `number/title/head/base/draft/htmlUrl`，GitHub 422 返回 `invalid-pr` |
 | `POST /dsh-git-bar/github/pr/merge` | body `{name, number, method?: merge\|squash\|rebase, deleteBranch?: boolean}`；编号必须是整数，未知 `method` 返回 `bad-method`；405/409 为 `not-mergeable`，404 为 `pr-not-found`；已合并返回 `alreadyMerged:true`；`deleteBranch` 只删除同仓库、非目标/默认、合法的源分支，fork/保护分支/删除失败只写 `branchDeleteReason`，不把已成功的合并变成失败；422 且 detail 表示分支已不存在时按已删除处理 |
+| `POST /dsh-git-bar/github/pr/state` | body `{name, number, state: open\|closed}`：关闭或重新打开 PR；已合并返回 `already-merged`（不允许改状态），同状态返回 `unchanged:true` 不发 PATCH，不存在 `pr-not-found` |
 | `POST /dsh-git-bar/github/config` | 改 `cloneRoot`/`deviceClientId`/`useGithubIdentity`（写到插件数据目录 `github.json`）；client id 非法返回 `invalid-config` |
 | `GET /dsh-git-bar/github/network` | 连通状态：`proxy{mode:'direct'\|'proxy'\|'unknown',url}`（Electron `resolveProxy` → Windows 注册表 → `https_proxy`/`DSH_GIT_BAR_HTTP_PROXY`，`none` 强制直连）、`github{reachable,status,latencyMs}`（15s 缓存）、`git{usesProxyForPush}`、`push{transport:'https'\|'ssh'\|'none',remote,url}`。推送与克隆只在**单条 git 命令**上加 `-c http.proxy=… -c https.proxy=…`，不改全局配置 |
 | `GET /dsh-git-bar/health` | 存活探针 |
@@ -213,7 +214,7 @@ Host 侧位于 `index.js` 顶部：`MAX_DIFF_CHARS`、`COMMIT_LIMIT`、`GRAPH_LI
 - 切换分支/检出提交会真实改动用户的工作区（git 自身的保护仍然生效：会拒绝覆盖本地改动，插件把 git 原文显示出来）；插件不会自动重试。
 - 写操作只有「切分支」和「检出为游离 HEAD」，其余（暂存、提交、丢弃改动）都不提供；游离 HEAD 一定先经过确认条。
 - 不同分支上的远程提交可以被检出，但不会创建本地跟踪分支（要建分支请用 git 或终端）。
-- GitHub PR：只支持同仓库分支之间创建/合并；不支持从 fork 创建、关闭/重开、评论或审查；合并后的源分支删除只对同仓库且非目标、非保护分支生效。
+- GitHub PR：只支持同仓库分支之间创建/合并/关闭/重开；不支持从 fork 创建、评论或审查；合并后的源分支删除只对同仓库且非目标、非保护分支生效；客户端 PR 列表缓存 15 秒，刷新/操作/登录登出会清空。
 - 同一类标签只有一份：再点别的文件会聚焦同一个审查标签并换成新目标，不会堆出多个标签。
 - 图谱一次最多 120 条提交、最多 8 条泳道；更早的历史不画；极多分支的仓库会被折到 8 列内。
 - 仅在本机 Web 载体下工作（依赖 `ctx.webServer`）；没有 Web 载体的组合中插件会自动降级为不注册路由。

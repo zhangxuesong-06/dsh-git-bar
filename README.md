@@ -45,11 +45,11 @@
 | 方式 | 输入 |
 | --- | --- |
 | **性能** | Host 对 state/graph/branches/tags/stashes/worktrees 做 800ms 读穿缓存并在写操作后清空；客户端同一 GET 请求合并；图谱 SVG 使用 memo |
-| **GitHub PR** | GitHub 账号面板的仓库详情列出 open/closed PR，可新建 PR（源/目标分支、标题、描述、草稿）并合并（merge/squash/rebase，确认后执行，可选删除源分支）；仅同仓库非保护源分支会被删除 |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.18.1` |
+| **GitHub PR** | GitHub 账号面板的仓库详情列出 open/closed PR，可新建 PR（源/目标分支、标题、描述、草稿）、合并（merge/squash/rebase，确认后执行，可选删除源分支）、关闭/重新打开（确认后执行）；仅同仓库非保护源分支会被删除；PR 列表 15s 缓存，新建表单独立渲染 |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.19.0` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.18.1.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.19.0.tgz` |
 
 对应的工具调用：
 
