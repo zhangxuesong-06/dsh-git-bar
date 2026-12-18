@@ -264,6 +264,8 @@ window.__ModuleLoader__.load({
       githubPrDetails: '详情',
       githubPrHide: '收起',
       githubPrNoBody: '没有描述',
+      githubPrFilesTitle: '文件（{n}）',
+      githubPrChecksTitle: '检查',
       githubRepoOpenSite: '打开主页',
       githubRepoNotFound: '仓库不存在或无权访问',
       githubRepoBadName: '仓库名称不合法',
@@ -935,6 +937,8 @@ window.__ModuleLoader__.load({
       githubPrDetails: 'Details',
       githubPrHide: 'Hide',
       githubPrNoBody: 'No description',
+      githubPrFilesTitle: 'Files ({n})',
+      githubPrChecksTitle: 'Checks',
       githubRepoOpenSite: 'Open homepage',
       githubRepoNotFound: 'Repository not found or not accessible',
       githubRepoBadName: 'Invalid repository name',
@@ -4901,11 +4905,20 @@ window.__ModuleLoader__.load({
     /** PR lists are external state; a short cache avoids re-fetching on every detail reopen. */
     var GITHUB_PR_CACHE_TTL_MS = 15_000
     var githubPrListCache = new Map()
+    var GITHUB_PR_DETAIL_TTL_MS = 30_000
+    var githubPrDetailCache = new Map()
+
+    function prDetailCacheKey(name, number) {
+      return toText(name).toLowerCase() + '|' + String(Number(number) || 0)
+    }
 
     function invalidatePrListCache(name) {
       var prefix = toText(name).toLowerCase() + '|'
       Array.from(githubPrListCache.keys()).forEach(function (key) {
         if (String(key).indexOf(prefix) === 0) githubPrListCache.delete(key)
+      })
+      Array.from(githubPrDetailCache.keys()).forEach(function (key) {
+        if (String(key).indexOf(prefix) === 0) githubPrDetailCache.delete(key)
       })
     }
 
@@ -5214,6 +5227,14 @@ window.__ModuleLoader__.load({
       }
 
       function loadMergeInfo(number) {
+        var cached = githubPrDetailCache.get(prDetailCacheKey(repoName, number))
+        if (cached && Date.now() - cached.at < GITHUB_PR_DETAIL_TTL_MS) {
+          setPr(function (previous) {
+            if (previous.confirm !== number || previous.confirmAction !== 'merge') return previous
+            return Object.assign({}, previous, { mergeInfo: cached.pr, mergeInfoPending: false, mergeInfoError: '' })
+          })
+          return
+        }
         try {
           if (prInfoAbort.current) prInfoAbort.current()
         } catch (error) {
@@ -5232,6 +5253,13 @@ window.__ModuleLoader__.load({
           function (result) {
             prInfoAbort.current = null
             if (!alive.current) return
+            if (result && result.ok === true && result.pr) {
+              githubPrDetailCache.set(prDetailCacheKey(repoName, number), { at: Date.now(), pr: result.pr })
+              if (githubPrDetailCache.size > 64) {
+                var oldest = githubPrDetailCache.keys().next().value
+                if (oldest !== undefined) githubPrDetailCache.delete(oldest)
+              }
+            }
             setPr(function (previous) {
               if (previous.confirm !== number || previous.confirmAction !== 'merge') return previous
               if (result && result.ok === true && result.pr) {
@@ -5271,6 +5299,18 @@ window.__ModuleLoader__.load({
           /* ignore */
         }
         prDetailAbort.current = null
+        var cachedDetail = githubPrDetailCache.get(prDetailCacheKey(repoName, number))
+        if (cachedDetail && Date.now() - cachedDetail.at < GITHUB_PR_DETAIL_TTL_MS) {
+          setPr(function (previous) {
+            return Object.assign({}, previous, {
+              expanded: number,
+              rowDetail: cachedDetail.pr,
+              detailPending: false,
+              detailError: ''
+            })
+          })
+          return
+        }
         setPr(function (previous) {
           return Object.assign({}, previous, {
             expanded: number,
@@ -5288,6 +5328,13 @@ window.__ModuleLoader__.load({
           function (result) {
             prDetailAbort.current = null
             if (!alive.current) return
+            if (result && result.ok === true && result.pr) {
+              githubPrDetailCache.set(prDetailCacheKey(repoName, number), { at: Date.now(), pr: result.pr })
+              if (githubPrDetailCache.size > 64) {
+                var oldestDetail = githubPrDetailCache.keys().next().value
+                if (oldestDetail !== undefined) githubPrDetailCache.delete(oldestDetail)
+              }
+            }
             setPr(function (previous) {
               if (previous.expanded !== number) return previous
               if (result && result.ok === true && result.pr) {
@@ -5825,7 +5872,71 @@ window.__ModuleLoader__.load({
                                       ? h('span', { className: 'gitbar-github-chip gitbar-pr-confirm-ok' }, t('githubPrMergeClean'))
                                       : null
                               ),
-                              h('div', { className: 'gitbar-pr-bodytext' }, toText(pr.rowDetail.body) || t('githubPrNoBody'))
+                              h('div', { className: 'gitbar-pr-bodytext' }, toText(pr.rowDetail.body) || t('githubPrNoBody')),
+                              Array.isArray(pr.rowDetail.files) && pr.rowDetail.files.length > 0
+                                ? h(
+                                  'div',
+                                  { className: 'gitbar-pr-files' },
+                                  h(
+                                    'div',
+                                    { className: 'gitbar-pr-subtitle' },
+                                    toText(t('githubPrFilesTitle')).replace('{n}', String(pr.rowDetail.files.length))
+                                  ),
+                                  h(
+                                    'div',
+                                    { className: 'gitbar-pr-filelist' },
+                                    pr.rowDetail.files.slice(0, 20).map(function (file, index) {
+                                      return h(
+                                        'div',
+                                        { className: 'gitbar-pr-file', key: 'file-' + index + '-' + toText(file.filename) },
+                                        h('span', { className: 'gitbar-pr-filename' }, toText(file.filename)),
+                                        h(
+                                          'span',
+                                          { className: 'gitbar-pr-filemeta' },
+                                          (toText(file.status) || 'changed') +
+                                            ' +' +
+                                            String(Number(file.additions) || 0) +
+                                            ' -' +
+                                            String(Number(file.deletions) || 0)
+                                        )
+                                      )
+                                    })
+                                  )
+                                )
+                                : null,
+                              Array.isArray(pr.rowDetail.checks) && pr.rowDetail.checks.length > 0
+                                ? h(
+                                  'div',
+                                  { className: 'gitbar-pr-checks' },
+                                  h('div', { className: 'gitbar-pr-subtitle' }, t('githubPrChecksTitle')),
+                                  h(
+                                    'div',
+                                    { className: 'gitbar-pr-checklist' },
+                                    pr.rowDetail.checks.slice(0, 10).map(function (run, index) {
+                                      var conclusion = toText(run.conclusion)
+                                      var status = toText(run.status)
+                                      var tone =
+                                        conclusion === 'success'
+                                          ? 'ok'
+                                          : conclusion === 'failure' || conclusion === 'cancelled' || conclusion === 'timed_out'
+                                            ? 'danger'
+                                            : status === 'completed'
+                                              ? ''
+                                              : 'pending'
+                                      return h(
+                                        'div',
+                                        { className: 'gitbar-pr-checkitem', key: 'check-' + index + '-' + toText(run.name) },
+                                        h('span', { className: 'gitbar-pr-checkname' }, toText(run.name)),
+                                        h(
+                                          'span',
+                                          { className: 'gitbar-pr-checkstate' + (tone ? ' gitbar-pr-check-' + tone : '') },
+                                          conclusion || status || ''
+                                        )
+                                      )
+                                    })
+                                  )
+                                )
+                                : null
                             )
                             : null
                     )
@@ -7933,6 +8044,7 @@ window.__ModuleLoader__.load({
       function performLogout() {
         cancelLogoutConfirm()
         githubPrListCache.clear()
+        githubPrDetailCache.clear()
         requestJson(withQuery(GITHUB_BASE + '/logout', [{ key: 'session', value: sessionId }]), { method: 'POST', body: '{}' }, function (result) {
           if (!alive.current) return
           if (result && result.ok === true) {
@@ -9868,6 +9980,16 @@ window.__ModuleLoader__.load({
       '.gitbar-pr-confirm-ok{color:var(--dsw-alias-state-success-primary)}',
       '.gitbar-pr-detail{display:flex;flex-direction:column;gap:4px;padding:4px 0 2px}',
       '.gitbar-pr-bodytext{white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto;font-size:11.5px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);border-radius:6px;padding:6px 8px}',
+      '.gitbar-pr-subtitle{font-size:10.5px;color:var(--dsw-alias-label-secondary);margin-top:2px}',
+      '.gitbar-pr-filelist,.gitbar-pr-checklist{display:flex;flex-direction:column;gap:2px;max-height:120px;overflow:auto}',
+      '.gitbar-pr-file,.gitbar-pr-checkitem{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;padding:1px 0}',
+      '.gitbar-pr-filename{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,"Cascadia Code",Consolas,monospace}',
+      '.gitbar-pr-filemeta{flex:0 0 auto;color:var(--dsw-alias-label-secondary);font-size:10.5px}',
+      '.gitbar-pr-checkname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-pr-checkstate{flex:0 0 auto;font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-pr-check-ok{color:var(--dsw-alias-state-success-primary)}',
+      '.gitbar-pr-check-danger{color:var(--dsw-alias-state-error-primary)}',
+      '.gitbar-pr-check-pending{color:var(--dsw-alias-state-warn-primary)}',
       '.gitbar-pr-notice{font-size:11px;color:var(--dsw-alias-state-success-primary)}',
       '.gitbar-pr-error{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-repo-section-title{font-size:11px;font-weight:600}',
@@ -14818,6 +14940,7 @@ window.__ModuleLoader__.load({
         setLoginPending(true)
         setError('')
         githubPrListCache.clear()
+        githubPrDetailCache.clear()
         send(githubUrl('/login', sessionId), { token: token }, function (result) {
           setLoginPending(false)
           setLoginPat('')
@@ -16099,6 +16222,7 @@ window.__ModuleLoader__.load({
         setPending('login')
         setError('')
         githubPrListCache.clear()
+        githubPrDetailCache.clear()
         send(githubUrl('/login', sessionId), { token: token }, function (result) {
           setPending('')
           // One-shot token: never keep it in component state.

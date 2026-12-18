@@ -482,6 +482,11 @@ check(
   /function togglePrDetail/.test(client) && /githubPrDetails/.test(client) && /gitbar-pr-bodytext/.test(client),
   'PR detail view missing',
 )
+check(
+  'client: PR detail renders files and checks',
+  /githubPrFilesTitle/.test(client) && /githubPrChecksTitle/.test(client) && /gitbar-pr-filelist/.test(client) && /githubPrDetailCache/.test(client),
+  'PR files/checks detail missing',
+)
 // A label added without its zh/en entries silently falls back to English; the
 // dictionaries must both define every worktree key the UI asks for.
 const worktreeKeys = [...new Set([...client.matchAll(/t\('(worktree[^']*)'\)/g)].map((match) => match[1]))]

@@ -142,19 +142,42 @@ queued((url) => {
     body: 'PR body',
     mergeable: true,
     mergeable_state: 'clean',
+    head: { ref: 'feat', sha: 'abc123', repo: { full_name: 'o/r' } },
     base: { ref: 'main', repo: { full_name: 'o/r', default_branch: 'main' } },
   })
 })
+queued((url) => {
+  check('pr/detail: requests the files', url === 'https://api.github.com/repos/o/r/pulls/9/files?per_page=50', url)
+  return json([{ filename: 'a.js', status: 'modified', additions: 2, deletions: 1, changes: 3 }])
+})
+queued((url) => {
+  check('pr/detail: requests check runs for the head sha', url === 'https://api.github.com/repos/o/r/commits/abc123/check-runs?per_page=20', url)
+  return json({ total_count: 1, check_runs: [{ name: 'ci', status: 'completed', conclusion: 'success', html_url: 'https://github.com/o/r/runs/1' }] })
+})
 const detail = await ask('/dsh-git-bar/github/pr/detail?name=o/r&number=9')
 check(
-  'pr/detail: returns body, mergeability and default branch',
+  'pr/detail: returns body, mergeability, files and checks',
   detail.ok === true
     && detail.pr.number === 9
     && detail.pr.body === 'PR body'
     && detail.pr.mergeable === true
     && detail.pr.mergeableState === 'clean'
-    && detail.pr.baseDefault === 'main',
+    && detail.pr.baseDefault === 'main'
+    && detail.pr.files.length === 1
+    && detail.pr.files[0].filename === 'a.js'
+    && detail.pr.checks.length === 1
+    && detail.pr.checks[0].conclusion === 'success',
   JSON.stringify(detail),
+)
+
+queued(() => json({ number: 9, state: 'open', head: { sha: 'def456' } }))
+queued(() => json({ message: 'Server error' }, { status: 500 }))
+queued(() => json({ message: 'Resource not accessible' }, { status: 403 }))
+const partial = await ask('/dsh-git-bar/github/pr/detail?name=o/r&number=9')
+check(
+  'pr/detail: files/checks failures do not fail the PR detail',
+  partial.ok === true && Array.isArray(partial.pr.files) && partial.pr.files.length === 0 && Array.isArray(partial.pr.checks) && partial.pr.checks.length === 0,
+  JSON.stringify(partial),
 )
 
 queued(() => json({ message: 'API rate limit exceeded' }, { status: 403, headers: { 'x-ratelimit-remaining': '0' } }))

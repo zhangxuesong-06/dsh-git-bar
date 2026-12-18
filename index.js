@@ -4314,7 +4314,10 @@ async function githubPrDetail(ctx, fullName, requestedNumber) {
   const number = githubPrNumber(requestedNumber)
   if (number === 0) return { ok: false, reason: 'bad-number' }
   const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
-  const result = await githubRequest(`/repos/${encoded}/pulls/${number}`, { token: access.token })
+  const [result, filesResult] = await Promise.all([
+    githubRequest(`/repos/${encoded}/pulls/${number}`, { token: access.token }),
+    githubRequest(`/repos/${encoded}/pulls/${number}/files?per_page=50`, { token: access.token }),
+  ])
   if (!result.ok) {
     return {
       ok: false,
@@ -4324,6 +4327,36 @@ async function githubPrDetail(ctx, fullName, requestedNumber) {
     }
   }
   const data = result.data && typeof result.data === 'object' ? result.data : {}
+  const files = (filesResult.ok && Array.isArray(filesResult.data) ? filesResult.data : [])
+    .map((file) => ({
+      filename: asText(file && file.filename),
+      status: asText(file && file.status),
+      additions: Number(file && file.additions) || 0,
+      deletions: Number(file && file.deletions) || 0,
+      changes: Number(file && file.changes) || 0,
+    }))
+    .filter((file) => file.filename !== '')
+    .slice(0, 50)
+  const headSha = asText(data.head && data.head.sha)
+  let checks = []
+  if (headSha !== '') {
+    const checksResult = await githubRequest(
+      `/repos/${encoded}/commits/${encodeURIComponent(headSha)}/check-runs?per_page=20`,
+      { token: access.token },
+    )
+    if (checksResult.ok && checksResult.data && Array.isArray(checksResult.data.check_runs)) {
+      checks = checksResult.data.check_runs
+        .filter((run) => run && typeof run === 'object')
+        .map((run) => ({
+          name: asText(run.name),
+          status: asText(run.status),
+          conclusion: asText(run.conclusion),
+          htmlUrl: asText(run.html_url),
+        }))
+        .filter((run) => run.name !== '')
+        .slice(0, 20)
+    }
+  }
   return {
     ok: true,
     repo: name,
@@ -4332,6 +4365,8 @@ async function githubPrDetail(ctx, fullName, requestedNumber) {
       ...githubPrSummary(data),
       body: asText(data.body),
       baseDefault: asText(data.base && data.base.repo && data.base.repo.default_branch),
+      files,
+      checks,
     },
   }
 }
