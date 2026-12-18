@@ -148,7 +148,7 @@ queued((url) => {
 })
 queued((url) => {
   check('pr/detail: requests the files', url === 'https://api.github.com/repos/o/r/pulls/9/files?per_page=50', url)
-  return json([{ filename: 'a.js', status: 'modified', additions: 2, deletions: 1, changes: 3 }])
+  return json([{ filename: 'a.js', status: 'modified', additions: 2, deletions: 1, changes: 3, blob_url: 'https://github.com/o/r/blob/main/a.js' }])
 })
 queued((url) => {
   check('pr/detail: requests check runs for the head sha', url === 'https://api.github.com/repos/o/r/commits/abc123/check-runs?per_page=20', url)
@@ -165,6 +165,7 @@ check(
     && detail.pr.baseDefault === 'main'
     && detail.pr.files.length === 1
     && detail.pr.files[0].filename === 'a.js'
+    && detail.pr.files[0].blobUrl === 'https://github.com/o/r/blob/main/a.js'
     && detail.pr.checks.length === 1
     && detail.pr.checks[0].conclusion === 'success',
   JSON.stringify(detail),

@@ -4334,6 +4334,7 @@ async function githubPrDetail(ctx, fullName, requestedNumber) {
       additions: Number(file && file.additions) || 0,
       deletions: Number(file && file.deletions) || 0,
       changes: Number(file && file.changes) || 0,
+      blobUrl: asText(file && file.blob_url),
     }))
     .filter((file) => file.filename !== '')
     .slice(0, 50)

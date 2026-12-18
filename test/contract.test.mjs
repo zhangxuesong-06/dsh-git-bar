@@ -487,6 +487,16 @@ check(
   /githubPrFilesTitle/.test(client) && /githubPrChecksTitle/.test(client) && /gitbar-pr-filelist/.test(client) && /githubPrDetailCache/.test(client),
   'PR files/checks detail missing',
 )
+check(
+  'client: manual stash save asks for confirmation',
+  /stashSaveConfirmAction/.test(client) && /setSaveConfirm\(true\)/.test(client) && /gitbar-stash-saveconfirm/.test(client),
+  'stash save confirmation missing',
+)
+check(
+  'client: PR file/check rows open GitHub',
+  /function openLink/.test(client) && /openLink\(file\.blobUrl\)/.test(client) && /openLink\(run\.htmlUrl\)/.test(client),
+  'PR detail links missing',
+)
 // A label added without its zh/en entries silently falls back to English; the
 // dictionaries must both define every worktree key the UI asks for.
 const worktreeKeys = [...new Set([...client.matchAll(/t\('(worktree[^']*)'\)/g)].map((match) => match[1]))]

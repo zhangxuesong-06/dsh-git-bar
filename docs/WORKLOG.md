@@ -103,6 +103,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-16 | v1.20.0 | **PR 区块完整隔离 + 合并预检 + 分页/筛选 + 安全**：`RepoPullsSection`；`GET /github/pr/detail`；加载更多/筛选；限流/权限错误分类；`payload-too-large`；POST 同源校验；新增 `client-smoke` 测试（16 个测试文件） |
 | 12-18 | v1.21.0 | **安全/舒适度**：通用 Content-Length 保护；GitHub tree/file 拒绝 `.`/`..` 段；PR 行内详情（正文/可合并状态）；标签创建成功提示；pulls 测试扩路径与 Content-Length |
 | 12-18 | v1.22.0 | **PR 详情文件/检查 + 详情缓存**：`pr/detail` 并行取 files（50）与 check-runs（20），失败降级；客户端 30s 详情缓存与行内文件/检查展示 |
+| 12-18 | v1.23.0 | **手动 stash 确认 + PR 详情链接**：保存 stash 先确认；PR 文件/检查项点击打开 GitHub（附 blobUrl）；契约测试补两项 |
 
 ## 4. 关键决策（含理由）
 

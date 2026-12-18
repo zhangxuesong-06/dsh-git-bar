@@ -714,6 +714,8 @@ window.__ModuleLoader__.load({
       stashIncludeUntracked: '包含未跟踪文件',
       stashSave: '保存当前改动',
       stashSaved: '已保存到 stash',
+      stashSaveConfirm: '确认将当前改动保存到 stash？',
+      stashSaveConfirmAction: '确认保存',
       stashNothing: '没有可保存的改动',
       stashApply: '应用',
       stashPop: '弹出',
@@ -1387,6 +1389,8 @@ window.__ModuleLoader__.load({
       stashIncludeUntracked: 'Include untracked files',
       stashSave: 'Stash changes',
       stashSaved: 'Saved to the stash',
+      stashSaveConfirm: 'Save the current changes to the stash?',
+      stashSaveConfirmAction: 'Confirm save',
       stashNothing: 'Nothing to stash',
       stashApply: 'Apply',
       stashPop: 'Pop',
@@ -5354,6 +5358,25 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function openLink(url) {
+        var target = toText(url)
+        if (!target) return
+        var opened = null
+        try {
+          if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
+            opened = window.open(target, '_blank', 'noopener,noreferrer')
+          }
+        } catch (error) {
+          opened = null
+        }
+        if (!opened) {
+          copyClientText(target)
+          setPr(function (previous) {
+            return Object.assign({}, previous, { notice: t('githubLinkCopied') })
+          })
+        }
+      }
+
       function openPrUrl(pull) {
         var url = toText(pull && pull.htmlUrl)
         if (!url) return
@@ -5887,8 +5910,14 @@ window.__ModuleLoader__.load({
                                     { className: 'gitbar-pr-filelist' },
                                     pr.rowDetail.files.slice(0, 20).map(function (file, index) {
                                       return h(
-                                        'div',
-                                        { className: 'gitbar-pr-file', key: 'file-' + index + '-' + toText(file.filename) },
+                                        'button',
+                                        {
+                                          type: 'button',
+                                          className: 'gitbar-pr-file',
+                                          key: 'file-' + index + '-' + toText(file.filename),
+                                          title: toText(file.blobUrl),
+                                          onClick: function () { openLink(file.blobUrl) }
+                                        },
                                         h('span', { className: 'gitbar-pr-filename' }, toText(file.filename)),
                                         h(
                                           'span',
@@ -5924,8 +5953,14 @@ window.__ModuleLoader__.load({
                                               ? ''
                                               : 'pending'
                                       return h(
-                                        'div',
-                                        { className: 'gitbar-pr-checkitem', key: 'check-' + index + '-' + toText(run.name) },
+                                        'button',
+                                        {
+                                          type: 'button',
+                                          className: 'gitbar-pr-checkitem',
+                                          key: 'check-' + index + '-' + toText(run.name),
+                                          title: toText(run.htmlUrl),
+                                          onClick: function () { openLink(run.htmlUrl) }
+                                        },
                                         h('span', { className: 'gitbar-pr-checkname' }, toText(run.name)),
                                         h(
                                           'span',
@@ -9982,7 +10017,7 @@ window.__ModuleLoader__.load({
       '.gitbar-pr-bodytext{white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto;font-size:11.5px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);border-radius:6px;padding:6px 8px}',
       '.gitbar-pr-subtitle{font-size:10.5px;color:var(--dsw-alias-label-secondary);margin-top:2px}',
       '.gitbar-pr-filelist,.gitbar-pr-checklist{display:flex;flex-direction:column;gap:2px;max-height:120px;overflow:auto}',
-      '.gitbar-pr-file,.gitbar-pr-checkitem{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;padding:1px 0}',
+      '.gitbar-pr-file,.gitbar-pr-checkitem{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;padding:1px 0;border:none;background:transparent;color:inherit;font-family:inherit;text-align:left;cursor:pointer}',
       '.gitbar-pr-filename{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,"Cascadia Code",Consolas,monospace}',
       '.gitbar-pr-filemeta{flex:0 0 auto;color:var(--dsw-alias-label-secondary);font-size:10.5px}',
       '.gitbar-pr-checkname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
@@ -10372,6 +10407,8 @@ window.__ModuleLoader__.load({
       '.gitbar-stash-title{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary)}',
       '.gitbar-stash-save{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
       '.gitbar-stash-save .gitbar-github-input{flex:1 1 160px;min-width:0}',
+      '.gitbar-stash-saveconfirm{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px 8px;border:1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 40%, transparent);border-radius:8px;background:var(--dsw-alias-bg-layer-1);font-size:11px;color:var(--dsw-alias-state-warn-primary)}',
+      '.gitbar-stash-saveconfirm-text{flex:1 1 auto;min-width:0}',
       '.gitbar-stash-check{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--dsw-alias-label-secondary);white-space:nowrap}',
       '.gitbar-stash-list{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}',
       '.gitbar-stash-row{display:flex;flex-direction:column;gap:3px;padding:6px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}',
@@ -10938,6 +10975,9 @@ window.__ModuleLoader__.load({
       var noticeHook = useState('')
       var notice = noticeHook[0]
       var setNotice = noticeHook[1]
+      var saveConfirmHook = useState(false)
+      var saveConfirm = saveConfirmHook[0]
+      var setSaveConfirm = saveConfirmHook[1]
       var alive = useRef(true)
       var abort = useRef(null)
 
@@ -10995,6 +11035,7 @@ window.__ModuleLoader__.load({
       }
 
       function save() {
+        setSaveConfirm(false)
         act(STASH_PUSH_URL, { message: message, includeUntracked: untracked }, 'save', function (result) {
           if (result.created === false) {
             setNotice(t('stashNothing'))
@@ -11091,7 +11132,7 @@ window.__ModuleLoader__.load({
                   if (!event) return
                   if (event.key !== 'Enter' && event.keyCode !== 13) return
                   if (typeof event.preventDefault === 'function') event.preventDefault()
-                  if (pending === '') save()
+                  if (pending === '') setSaveConfirm(true)
                 } catch (error2) { /* ignore */ }
               }
             }),
@@ -11108,10 +11149,42 @@ window.__ModuleLoader__.load({
             ),
             h(
               'button',
-              { type: 'button', className: 'gitbar-btn gitbar-github-primary', disabled: pending === 'save', onClick: save },
+              {
+                type: 'button',
+                className: 'gitbar-btn gitbar-github-primary',
+                disabled: pending === 'save' || saveConfirm,
+                onClick: function () { setSaveConfirm(true) }
+              },
               pending === 'save' ? t('loading') : t('stashSave')
             )
           ),
+          saveConfirm
+            ? h(
+              'div',
+              { className: 'gitbar-stash-saveconfirm', role: 'alert' },
+              h('span', { className: 'gitbar-stash-saveconfirm-text' }, t('stashSaveConfirm')),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn gitbar-github-primary',
+                  disabled: pending === 'save',
+                  onClick: save
+                },
+                t('stashSaveConfirmAction')
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn',
+                  disabled: pending === 'save',
+                  onClick: function () { setSaveConfirm(false) }
+                },
+                t('cancel')
+              )
+            )
+            : null,
           error ? h('div', { className: 'gitbar-gp-error', role: 'alert' }, error) : null,
           notice ? h('div', { className: 'gitbar-wt-notice', role: 'status' }, notice) : null,
           content
