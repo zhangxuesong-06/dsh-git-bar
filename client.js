@@ -261,6 +261,9 @@ window.__ModuleLoader__.load({
       githubPrLoadMore: '加载更多',
       githubPrNoMatch: '没有匹配的 PR',
       githubPrSearchPlaceholder: '筛选 PR（标题/分支/作者）',
+      githubPrDetails: '详情',
+      githubPrHide: '收起',
+      githubPrNoBody: '没有描述',
       githubRepoOpenSite: '打开主页',
       githubRepoNotFound: '仓库不存在或无权访问',
       githubRepoBadName: '仓库名称不合法',
@@ -745,6 +748,7 @@ window.__ModuleLoader__.load({
       tagMessagePlaceholder: '说明（可选，填写后为附注标签）',
       tagBad: '标签名不合法',
       tagExists: '标签已存在',
+      tagCreated: '已创建标签 {name}',
       switchDirtyTitle: '有 {n} 个未提交改动',
       switchStashFirst: '先 stash 再切换',
       stashConfirmTitle: '确认 stash 当前改动并切换到 {branch}？',
@@ -928,6 +932,9 @@ window.__ModuleLoader__.load({
       githubPrLoadMore: 'Load more',
       githubPrNoMatch: 'No matching pull requests',
       githubPrSearchPlaceholder: 'Filter PRs (title/branch/author)',
+      githubPrDetails: 'Details',
+      githubPrHide: 'Hide',
+      githubPrNoBody: 'No description',
       githubRepoOpenSite: 'Open homepage',
       githubRepoNotFound: 'Repository not found or not accessible',
       githubRepoBadName: 'Invalid repository name',
@@ -1412,6 +1419,7 @@ window.__ModuleLoader__.load({
       tagMessagePlaceholder: 'Message (optional, annotated tag)',
       tagBad: 'Invalid tag name',
       tagExists: 'That tag already exists',
+      tagCreated: 'Created tag {name}',
       switchDirtyTitle: '{n} uncommitted changes',
       switchStashFirst: 'Stash first, then switch',
       stashConfirmTitle: 'Stash the current changes and switch to {branch}?',
@@ -5055,6 +5063,10 @@ window.__ModuleLoader__.load({
         page: 1,
         hasMore: false,
         morePending: false,
+        expanded: 0,
+        rowDetail: null,
+        detailPending: false,
+        detailError: '',
         createOpen: false,
         defaultHead: '',
         defaultBase: '',
@@ -5073,6 +5085,7 @@ window.__ModuleLoader__.load({
       var prAbort = useRef(null)
       var prActionAbort = useRef(null)
       var prInfoAbort = useRef(null)
+      var prDetailAbort = useRef(null)
       var prBusyRef = useRef('')
 
       function mergePulls(first, second) {
@@ -5109,6 +5122,10 @@ window.__ModuleLoader__.load({
               return Object.assign({}, previous, {
                 pending: false,
                 morePending: false,
+        expanded: 0,
+        rowDetail: null,
+        detailPending: false,
+        detailError: '',
                 pulls: append ? mergePulls(previous.pulls, cached.pulls) : cached.pulls,
                 page: page,
                 hasMore: cached.hasMore === true,
@@ -5162,6 +5179,10 @@ window.__ModuleLoader__.load({
                 return Object.assign({}, previous, {
                   pending: false,
                   morePending: false,
+        expanded: 0,
+        rowDetail: null,
+        detailPending: false,
+        detailError: '',
                   pulls: append ? mergePulls(previous.pulls, pulls) : pulls,
                   page: Number(result.page) || page,
                   hasMore: result.hasMore === true,
@@ -5174,6 +5195,10 @@ window.__ModuleLoader__.load({
               return Object.assign({}, previous, {
                 pending: false,
                 morePending: false,
+        expanded: 0,
+        rowDetail: null,
+        detailPending: false,
+        detailError: '',
                 pulls: append ? previous.pulls : [],
                 error: toText(result && result.reason) || 'error',
                 detail: githubDetailText(result && result.detail)
@@ -5216,6 +5241,66 @@ window.__ModuleLoader__.load({
                 mergeInfo: null,
                 mergeInfoPending: false,
                 mergeInfoError: toText(result && result.reason) || 'error'
+              })
+            })
+          }
+        )
+      }
+
+      function togglePrDetail(number) {
+        if (pr.expanded === number) {
+          try {
+            if (prDetailAbort.current) prDetailAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          prDetailAbort.current = null
+          setPr(function (previous) {
+            return Object.assign({}, previous, {
+              expanded: 0,
+              rowDetail: null,
+              detailPending: false,
+              detailError: ''
+            })
+          })
+          return
+        }
+        try {
+          if (prDetailAbort.current) prDetailAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        prDetailAbort.current = null
+        setPr(function (previous) {
+          return Object.assign({}, previous, {
+            expanded: number,
+            rowDetail: null,
+            detailPending: true,
+            detailError: ''
+          })
+        })
+        prDetailAbort.current = requestJson(
+          withQuery(GITHUB_BASE + '/pr/detail', [
+            { key: 'name', value: repoName },
+            { key: 'number', value: String(number) }
+          ]),
+          null,
+          function (result) {
+            prDetailAbort.current = null
+            if (!alive.current) return
+            setPr(function (previous) {
+              if (previous.expanded !== number) return previous
+              if (result && result.ok === true && result.pr) {
+                return Object.assign({}, previous, {
+                  rowDetail: result.pr,
+                  detailPending: false,
+                  detailError: ''
+                })
+              }
+              return Object.assign({}, previous, {
+                rowDetail: null,
+                detailPending: false,
+                detailError: toText(result && result.reason) || 'error'
               })
             })
           }
@@ -5513,6 +5598,10 @@ window.__ModuleLoader__.load({
           page: 1,
           hasMore: false,
           morePending: false,
+        expanded: 0,
+        rowDetail: null,
+        detailPending: false,
+        detailError: '',
           createOpen: false,
           defaultHead: '',
           defaultBase: '',
@@ -5546,6 +5635,12 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
           prInfoAbort.current = null
+          try {
+            if (prDetailAbort.current) prDetailAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          prDetailAbort.current = null
           prBusyRef.current = ''
         }
       }, [repoName])
@@ -5703,6 +5798,38 @@ window.__ModuleLoader__.load({
                         toText(pull && pull.baseRef)
                     )
                   ),
+                  pr.expanded === number
+                    ? h(
+                      'div',
+                      { className: 'gitbar-pr-detail' },
+                      pr.detailPending
+                        ? h('div', { className: 'gitbar-repo-hint' }, t('loading'))
+                        : pr.detailError
+                          ? h(
+                            'div',
+                            { className: 'gitbar-pr-error', role: 'alert' },
+                            githubPrErrorText(t, pr.detailError, '')
+                          )
+                          : pr.rowDetail
+                            ? h(
+                              'div',
+                              null,
+                              h(
+                                'div',
+                                { className: 'gitbar-pr-meta' },
+                                pr.rowDetail.mergeable === false || pr.rowDetail.mergeableState === 'dirty'
+                                  ? h('span', { className: 'gitbar-github-chip gitbar-pr-confirm-danger' }, t('githubPrMergeConflict'))
+                                  : pr.rowDetail.mergeableState === 'blocked'
+                                    ? h('span', { className: 'gitbar-github-chip gitbar-pr-confirm-danger' }, t('githubPrMergeBlocked'))
+                                    : pr.rowDetail.mergeable === true || pr.rowDetail.mergeableState === 'clean'
+                                      ? h('span', { className: 'gitbar-github-chip gitbar-pr-confirm-ok' }, t('githubPrMergeClean'))
+                                      : null
+                              ),
+                              h('div', { className: 'gitbar-pr-bodytext' }, toText(pr.rowDetail.body) || t('githubPrNoBody'))
+                            )
+                            : null
+                    )
+                    : null,
                   confirming && pr.confirmAction === 'merge' && canMerge
                     ? h(
                       'div',
@@ -5842,7 +5969,16 @@ window.__ModuleLoader__.load({
                             },
                             t('githubPrReopen')
                           )
-                          : null
+                          : null,
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'gitbar-btn gitbar-github-btn',
+                            onClick: function () { togglePrDetail(number) }
+                          },
+                          pr.expanded === number ? t('githubPrHide') : t('githubPrDetails')
+                        )
                       )
                 )
               })
@@ -9730,6 +9866,8 @@ window.__ModuleLoader__.load({
       '.gitbar-pr-confirm-status{font-size:11px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-pr-confirm-danger{color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-pr-confirm-ok{color:var(--dsw-alias-state-success-primary)}',
+      '.gitbar-pr-detail{display:flex;flex-direction:column;gap:4px;padding:4px 0 2px}',
+      '.gitbar-pr-bodytext{white-space:pre-wrap;word-break:break-word;max-height:180px;overflow:auto;font-size:11.5px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-1);border-radius:6px;padding:6px 8px}',
       '.gitbar-pr-notice{font-size:11px;color:var(--dsw-alias-state-success-primary)}',
       '.gitbar-pr-error{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-repo-section-title{font-size:11px;font-weight:600}',
@@ -10131,6 +10269,7 @@ window.__ModuleLoader__.load({
       '.gitbar-branchops-row .gitbar-github-input{min-width:0;flex:1 1 80px}',
       '.gitbar-branchops-row .gitbar-github-input{flex:1 1 auto;min-width:0}',
       '.gitbar-branchops-error{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--dsw-alias-state-error-primary)}',
+      '.gitbar-branchops-notice{font-size:11px;color:var(--dsw-alias-state-success-primary)}',
       '.gitbar-branchops-detail{font-size:10.5px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-pushoptions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:2px 0}',
       '.gitbar-pushoptions-warn{font-size:11px;color:var(--dsw-alias-state-warn-primary)}',
@@ -10912,6 +11051,9 @@ window.__ModuleLoader__.load({
       var tagErrorHook = useState('')
       var tagError = tagErrorHook[0]
       var setTagError = tagErrorHook[1]
+      var tagNoticeHook = useState('')
+      var tagNotice = tagNoticeHook[0]
+      var setTagNotice = tagNoticeHook[1]
       var dirtyPromptHook = useState(null)
       var dirtyPrompt = dirtyPromptHook[0]
       var setDirtyPrompt = dirtyPromptHook[1]
@@ -11094,6 +11236,7 @@ window.__ModuleLoader__.load({
         if (name === '' || tagBusy) return
         setTagBusy(true)
         setTagError('')
+        setTagNotice('')
         requestJson(
           withQuery(TAG_CREATE_URL, [{ key: 'session', value: sessionId }]),
           {
@@ -11113,6 +11256,7 @@ window.__ModuleLoader__.load({
             }
             setTagName('')
             setTagMessage('')
+            setTagNotice(toText(t('tagCreated')).replace('{name}', name))
             setReload(function (value) { return value + 1 })
           }
         )
@@ -11402,6 +11546,7 @@ window.__ModuleLoader__.load({
             )
           ),
           tagError ? h('div', { className: 'gitbar-branchops-error', role: 'alert' }, tagError) : null,
+          tagNotice ? h('div', { className: 'gitbar-branchops-notice', role: 'status' }, tagNotice) : null,
           tags.length > 0
             ? h(
               'div',

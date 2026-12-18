@@ -101,6 +101,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-16 | v1.18.1 | **GitHub PR 列表/创建/合并 + 复核修复**：仓库详情新增 Pull requests 区块；独立 review 后补标题长度 reason、严格编号/合并方式、pr-not-found、草稿不可合并、422 已消失分支、默认分支保护、会话切换重置 busy；请求体 512KB；新增 pulls 测试（15 个测试文件） |
 | 12-16 | v1.19.0 | **PR 关闭/重开 + 列表缓存 + 表单隔离**：`POST /github/pr/state`；客户端 15s PR 列表缓存（登录/登出/操作后清空）；`PrCreateForm` 子组件隔离输入重渲染；pulls 测试扩状态操作 |
 | 12-16 | v1.20.0 | **PR 区块完整隔离 + 合并预检 + 分页/筛选 + 安全**：`RepoPullsSection`；`GET /github/pr/detail`；加载更多/筛选；限流/权限错误分类；`payload-too-large`；POST 同源校验；新增 `client-smoke` 测试（16 个测试文件） |
+| 12-18 | v1.21.0 | **安全/舒适度**：通用 Content-Length 保护；GitHub tree/file 拒绝 `.`/`..` 段；PR 行内详情（正文/可合并状态）；标签创建成功提示；pulls 测试扩路径与 Content-Length |
 
 ## 4. 关键决策（含理由）
 

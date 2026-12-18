@@ -190,6 +190,23 @@ const sameOrigin = await ask(
 )
 check('security: same-origin POST reaches validation', sameOrigin.ok === false && sameOrigin.reason === 'bad-state', JSON.stringify(sameOrigin))
 
+const declaredTooLarge = await ask(
+  '/dsh-git-bar/worktree/backfill?session=s1',
+  'POST',
+  {},
+  { 'content-length': String(600 * 1024) },
+)
+check(
+  'security: oversized Content-Length is rejected before reading',
+  declaredTooLarge.ok === false && declaredTooLarge.reason === 'payload-too-large',
+  JSON.stringify(declaredTooLarge),
+)
+
+const badTree = await ask('/dsh-git-bar/github/tree?name=o/r&path=' + encodeURIComponent('../secret'))
+check('github/tree: dot segments are rejected', badTree.ok === false && badTree.reason === 'bad-path', JSON.stringify(badTree))
+const badFile = await ask('/dsh-git-bar/github/file?name=o/r&file=' + encodeURIComponent('a/../b'))
+check('github/file: dot segments are rejected', badFile.ok === false && badFile.reason === 'bad-path', JSON.stringify(badFile))
+
 // ── create ───────────────────────────────────────────────────────────────
 const badTitle = await ask('/dsh-git-bar/github/pr/create', 'POST', { name: 'o/r', title: '   ', head: 'feat', base: 'main' })
 check('pr/create: empty title rejected', badTitle.ok === false && badTitle.reason === 'bad-title', JSON.stringify(badTitle))

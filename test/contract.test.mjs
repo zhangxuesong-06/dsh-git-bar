@@ -469,6 +469,19 @@ check(
   /function requestSameOrigin/.test(host) && /reason: 'bad-origin'/.test(host),
   'same-origin guard missing',
 )
+check(
+  'host: oversized Content-Length and dot-segment paths are rejected',
+  /declaredLength > 512 \* 1024/.test(host)
+    && /function githubContentSegments/.test(host)
+    && /githubContentSegments\(dir\)/.test(host)
+    && /githubContentSegments\(filePath\)/.test(host),
+  'transport/path guards missing',
+)
+check(
+  'client: PR rows expose an inline detail view',
+  /function togglePrDetail/.test(client) && /githubPrDetails/.test(client) && /gitbar-pr-bodytext/.test(client),
+  'PR detail view missing',
+)
 // A label added without its zh/en entries silently falls back to English; the
 // dictionaries must both define every worktree key the UI asks for.
 const worktreeKeys = [...new Set([...client.matchAll(/t\('(worktree[^']*)'\)/g)].map((match) => match[1]))]

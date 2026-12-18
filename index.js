@@ -4227,6 +4227,17 @@ function githubBranchName(value) {
   return name
 }
 
+/** Path segments for GitHub contents endpoints; null when a dot segment is present. */
+function githubContentSegments(value) {
+  const text = String(value ?? '').trim().replace(/\\/g, '/')
+  if (text === '') return []
+  const parts = text.split('/').filter((part) => part !== '')
+  for (const part of parts) {
+    if (part === '.' || part === '..' || part.length > 200) return null
+  }
+  return parts
+}
+
 /** Shape one pull request for the browser without leaking the whole API payload. */
 function githubPrSummary(pull) {
   const item = pull && typeof pull === 'object' ? pull : {}
@@ -4769,7 +4780,8 @@ async function githubTree(ctx, fullName, dir, ref) {
   const name = String(fullName ?? '').trim()
   if (githubRepoSlug(name) === '') return { ok: false, reason: 'bad-repo' }
   const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
-  const segments = String(dir ?? '').split('/').filter(Boolean)
+  const segments = githubContentSegments(dir)
+  if (segments === null) return { ok: false, reason: 'bad-path' }
   const suffix = segments.length > 0 ? `/${segments.map((part) => encodeURIComponent(part)).join('/')}` : ''
   const query = ref ? `?ref=${encodeURIComponent(ref)}` : ''
   const result = await githubRequest(`/repos/${encoded}/contents${suffix}${query}`, { token: access.token })
@@ -4794,8 +4806,8 @@ async function githubFile(ctx, fullName, filePath, ref) {
   if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
   const name = String(fullName ?? '').trim()
   if (githubRepoSlug(name) === '') return { ok: false, reason: 'bad-repo' }
-  const relative = String(filePath ?? '').split('/').filter(Boolean)
-  if (relative.length === 0) return { ok: false, reason: 'bad-path' }
+  const relative = githubContentSegments(filePath)
+  if (relative === null || relative.length === 0) return { ok: false, reason: 'bad-path' }
   const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
   const query = ref ? `?ref=${encodeURIComponent(ref)}` : ''
   const result = await githubRequest(`/repos/${encoded}/contents/${relative.map((part) => encodeURIComponent(part)).join('/')}${query}`, { token: access.token })
@@ -6016,6 +6028,11 @@ async function handle(ctx, req, res) {
     return
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
+    const declaredLength = Number(req.headers && req.headers['content-length'])
+    if (Number.isFinite(declaredLength) && declaredLength > 512 * 1024) {
+      send(413, { ok: false, reason: 'payload-too-large' })
+      return
+    }
     routeCache.clear()
     routeCacheEpoch += 1
   }

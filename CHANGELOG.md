@@ -3,6 +3,18 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.21.0] - 2026-12-18
+
+### 安全与舒适度
+
+- **通用请求大小保护**：所有非 GET/HEAD 请求在读取前检查 `Content-Length`，超过 512KB 直接返回 413
+  `payload-too-large`；PR 路由对无长度（chunked）的超限 body 仍返回 `payload-too-large`。
+- **GitHub 内容路径校验**：`github/tree` 与 `github/file` 拒绝 `.`/`..` 路径段与超长段（`bad-path`），
+  避免 contents API 路径穿越；之前只有仓库名做了校验。
+- **PR 行内详情**：每条 PR 增加「详情」按钮，展开后读取 `/github/pr/detail`，显示可合并/冲突/blocked
+  状态与 PR 正文（纯文本、滚动区域）；再次点击收起。
+- **标签创建反馈**：分支面板创建标签成功后显示「已创建标签 <name>」，失败仍显示具体原因。
+
 ## [1.20.0] - 2026-12-16
 
 ### 功能与性能
