@@ -3,6 +3,19 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.24.0] - 2026-12-20
+
+### 性能与舒适度
+
+- **GitHub 只读接口缓存**：`github/repos`、`github/repo`、`github/tree`、`github/file`、`github/profile`、
+  `github/activity`、`github/contributions`、`github/pulls`、`github/pr/detail` 走 10 秒共享读缓存（只缓存
+  `ok:true`，按 URL 键）；任何非 GET 请求清空并递增 epoch；`github/repo?fresh=1` 可绕过（手动重试带 fresh）。
+  沿用 `DSH_GIT_BAR_DISABLE_ROUTE_CACHE=1` 开关。
+- **GitHub 账号页重绘减负**：去掉每 30 秒 `setNowTick` 触发的整页重渲染（相对时间改按 `Date.now()` 计算），
+  账号状态轮询 30s → 60s。
+- **错误反馈**：仓库详情错误文案区分 `rate-limit` / `forbidden` / `bad-credentials` / `network`。
+- 新增 `test/github-cache.test.mjs`（缓存命中与写操作失效）；17 个测试文件全过。
+
 ## [1.23.2] - 2026-12-20
 
 ### 复查修复

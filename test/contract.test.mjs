@@ -504,6 +504,16 @@ check(
     && /\.gitbar-repo-body\{[^}]*flex:1 1 auto/.test(client),
   'repo detail dialog pointer-events fix missing',
 )
+check(
+  'host: GitHub read routes use the short shared read cache',
+  /function cachedGithubRead/.test(host) && /cachedGithubRead\('gh-repos\|'/.test(host) && /githubReadCache\.clear\(\)/.test(host),
+  'GitHub read cache missing',
+)
+check(
+  'client: repo detail error text maps rate limit and permission reasons',
+  /detailError === 'rate-limit'/.test(client) && /detailError === 'forbidden'/.test(client),
+  'repo detail error mapping missing',
+)
 // A label added without its zh/en entries silently falls back to English; the
 // dictionaries must both define every worktree key the UI asks for.
 const worktreeKeys = [...new Set([...client.matchAll(/t\('(worktree[^']*)'\)/g)].map((match) => match[1]))]

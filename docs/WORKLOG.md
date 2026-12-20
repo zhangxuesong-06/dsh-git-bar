@@ -106,6 +106,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-18 | v1.23.0 | **手动 stash 确认 + PR 详情链接**：保存 stash 先确认；PR 文件/检查项点击打开 GitHub（附 blobUrl）；契约测试补两项 |
 | 12-20 | v1.23.1 | **修复仓库详情不可点击/滚动**：`.gitbar-gp-dialog` 的 pointer-events:none 由 `.gitbar-repo-dialog` 恢复 auto（内联也设），repo-body flex 1 1 auto；clone-progress 对话框同步修 |
 | 12-20 | v1.23.2 | **复查补强**：RepoPullsSection key 带仓库名重挂载；stash 确认在会话切换时重置；独立复审核对 pointer-events 与其它 dialog 无回归 |
+| 12-20 | v1.24.0 | **GitHub 只读缓存 + 账号页重绘减负**：9 个 GitHub GET 路由 10s 缓存（non-GET 清、repo?fresh=1 绕过）；去掉 nowTick 每 30s 全页重渲染、轮询 60s；详情错误区分限流/权限/网络；新增 github-cache 测试 |
 
 ## 4. 关键决策（含理由）
 

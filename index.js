@@ -6031,6 +6031,30 @@ async function cachedRoute(key, producer, bypass = false) {
   }
 }
 
+// GitHub read routes are slower and rate-limited; a 10s cache avoids the
+// account page's bursts without hiding fresh data for long. Login/logout and
+// any mutation clear it via the same non-GET path as routeCache.
+const GITHUB_READ_CACHE_TTL_MS = 10_000
+const GITHUB_READ_CACHE_MAX = 128
+const githubReadCache = new Map()
+let githubReadEpoch = 0
+
+async function cachedGithubRead(key, producer, bypass = false) {
+  if (bypass || !routeCacheEnabled()) return producer()
+  const hit = githubReadCache.get(key)
+  if (hit && Date.now() - hit.at < GITHUB_READ_CACHE_TTL_MS) return hit.value
+  const epoch = githubReadEpoch
+  const value = await producer()
+  if (value && value.ok === true && epoch === githubReadEpoch) {
+    githubReadCache.set(key, { at: Date.now(), value })
+    if (githubReadCache.size > GITHUB_READ_CACHE_MAX) {
+      const oldest = githubReadCache.keys().next().value
+      if (oldest !== undefined) githubReadCache.delete(oldest)
+    }
+  }
+  return value
+}
+
 /** Answer one HTTP request from this plugin's route family. */
 async function handle(ctx, req, res) {
   const send = (status, body) => {
@@ -6071,6 +6095,8 @@ async function handle(ctx, req, res) {
     }
     routeCache.clear()
     routeCacheEpoch += 1
+    githubReadCache.clear()
+    githubReadEpoch += 1
   }
 
   try {
@@ -6237,34 +6263,53 @@ async function handle(ctx, req, res) {
         return
       }
       if (step === 'contributions') {
-        send(200, await githubContributions(ctx))
+        send(200, await cachedGithubRead('gh-contributions|' + url.search, () => githubContributions(ctx)))
         return
       }
       if (step === 'activity') {
-        send(200, await githubActivity(ctx))
+        send(200, await cachedGithubRead('gh-activity|' + url.search, () => githubActivity(ctx)))
         return
       }
       if (step === 'profile') {
-        send(200, await githubProfile(ctx))
+        send(200, await cachedGithubRead('gh-profile|' + url.search, () => githubProfile(ctx)))
         return
       }
       if (step === 'repos') {
         send(
           200,
-          await githubRepos(ctx, url.searchParams.get('q') ?? '', url.searchParams.get('limit') ?? ''),
+          await cachedGithubRead('gh-repos|' + url.search, () =>
+            githubRepos(ctx, url.searchParams.get('q') ?? '', url.searchParams.get('limit') ?? ''),
+          ),
         )
         return
       }
       if (step === 'repo') {
-        send(200, await githubRepoDetail(ctx, url.searchParams.get('name') ?? ''))
+        send(
+          200,
+          await cachedGithubRead(
+            'gh-repo|' + url.search,
+            () => githubRepoDetail(ctx, url.searchParams.get('name') ?? ''),
+            url.searchParams.get('fresh') === '1',
+          ),
+        )
         return
       }
       if (step === 'tree') {
-        send(200, await githubTree(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('path') ?? '', url.searchParams.get('ref') ?? ''))
+        send(
+          200,
+          await cachedGithubRead('gh-tree|' + url.search, () =>
+            githubTree(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('path') ?? '', url.searchParams.get('ref') ?? ''),
+          ),
+        )
         return
       }
       if (step === 'file') {
-        send(200, await githubFile(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('file') ?? '', url.searchParams.get('ref') ?? ''))
+        send(
+          200,
+          await cachedGithubRead('gh-file|' + url.search, () =>
+            githubFile(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('file') ?? '', url.searchParams.get('ref') ?? ''),
+          ),
+        )
         return
       }
       if (step === 'clone/preview') {
@@ -6302,17 +6347,24 @@ async function handle(ctx, req, res) {
       if (step === 'pulls') {
         send(
           200,
-          await githubPulls(
-            ctx,
-            url.searchParams.get('name') ?? '',
-            url.searchParams.get('state') ?? 'open',
-            url.searchParams.get('page') ?? '1',
+          await cachedGithubRead('gh-pulls|' + url.search, () =>
+            githubPulls(
+              ctx,
+              url.searchParams.get('name') ?? '',
+              url.searchParams.get('state') ?? 'open',
+              url.searchParams.get('page') ?? '1',
+            ),
           ),
         )
         return
       }
       if (step === 'pr/detail') {
-        send(200, await githubPrDetail(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('number') ?? ''))
+        send(
+          200,
+          await cachedGithubRead('gh-pr-detail|' + url.search, () =>
+            githubPrDetail(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('number') ?? ''),
+          ),
+        )
         return
       }
       if (step === 'pr/create') {

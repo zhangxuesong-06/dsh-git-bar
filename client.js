@@ -6232,9 +6232,6 @@ window.__ModuleLoader__.load({
       var lastRefreshHook = useState(0)
       var lastRefresh = lastRefreshHook[0]
       var setLastRefresh = lastRefreshHook[1]
-      var nowTickHook = useState(Date.now())
-      var nowTick = nowTickHook[0]
-      var setNowTick = nowTickHook[1]
       var detailOpenHook = useState(false)
       var detailOpen = detailOpenHook[0]
       var setDetailOpen = detailOpenHook[1]
@@ -6445,7 +6442,6 @@ window.__ModuleLoader__.load({
           detailDialog.current = null
           if (!alive.current) return
           setLastRefresh(Date.now())
-          setNowTick(Date.now())
           setRefreshPending(false)
           if (typeof done === 'function') done()
         })
@@ -6538,8 +6534,10 @@ window.__ModuleLoader__.load({
         abortRepoDetail()
         setDetailPending(true)
         setDetailError('')
+        var detailParams = [{ key: 'name', value: name }]
+        if (force === true) detailParams.push({ key: 'fresh', value: '1' })
         detailAbort.current = requestJson(
-          withQuery(GITHUB_REPO_DETAIL_URL, [{ key: 'name', value: name }]),
+          withQuery(GITHUB_REPO_DETAIL_URL, detailParams),
           null,
           function (result) {
             if (!alive.current) return
@@ -6819,8 +6817,7 @@ window.__ModuleLoader__.load({
               /* treat as visible */
             }
             loadStatus()
-            setNowTick(Date.now())
-          }, 30000)
+          }, 60000)
         } catch (error) {
           timer.current = null
         }
@@ -7180,7 +7177,7 @@ window.__ModuleLoader__.load({
         )
       }
 
-      var lastRefreshText = toText(t('githubLastRefresh')).replace('{when}', lastRefresh ? formatAgoText(t, lastRefresh, nowTick) : t('githubAgoJustNow'))
+      var lastRefreshText = toText(t('githubLastRefresh')).replace('{when}', lastRefresh ? formatAgoText(t, lastRefresh, Date.now()) : t('githubAgoJustNow'))
 
       function filterChip(key, label) {
         return h(
@@ -7216,7 +7213,15 @@ window.__ModuleLoader__.load({
             ? t('githubRepoNotFound')
             : detailError === 'bad-repo'
               ? t('githubRepoBadName')
-              : t('githubRepoDetailError')
+              : detailError === 'rate-limit'
+                ? t('githubRateLimited')
+                : detailError === 'forbidden'
+                  ? t('githubForbidden')
+                  : detailError === 'bad-credentials'
+                    ? t('githubBadCredentials')
+                    : detailError === 'network'
+                      ? t('githubNetworkFailed')
+                      : t('githubRepoDetailError')
         repoDetailBody.push(
           h('div', { className: 'gitbar-repo-state gitbar-repo-error', key: 'error', role: 'alert' },
             h('span', null, detailErrorText),
@@ -7381,7 +7386,7 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'gitbar-repo-commit-sha' }, toText(commit && commit.shortSha)),
                   h('span', { className: 'gitbar-repo-commit-msg' }, toText(commit && commit.message)),
                   h('span', { className: 'gitbar-repo-commit-meta' }, toText(commit && commit.author)),
-                  h('span', { className: 'gitbar-repo-commit-meta' }, formatAgoText(t, commit && commit.date, nowTick))
+                  h('span', { className: 'gitbar-repo-commit-meta' }, formatAgoText(t, commit && commit.date, Date.now()))
                 )
               })
               )

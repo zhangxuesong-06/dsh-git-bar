@@ -204,6 +204,9 @@ dsh-git-bar/                # ← 仓库根 = npm 包
 - 写请求保护：所有非 GET/HEAD 路由要求 `Origin` 与 `Host` 同源（http/https），并拒绝 `Sec-Fetch-Site: cross-site`；
   无 Origin、`Origin: null`、非 http(s) 的桌面端来源放行。声明的 `Content-Length` 超过 512KB 直接返回 413
   `payload-too-large`（PR 路由对 chunked 超限 body 也返回同一原因）；GitHub 内容路径拒绝 `.`/`..` 段。
+- GitHub 只读缓存：`github/repos|repo|tree|file|profile|activity|contributions|pulls|pr/detail` 走 10 秒内存缓存
+  （仅 `ok:true`，按 URL 键），任何非 GET 清空；`github/repo?fresh=1` 绕过。`DSH_GIT_BAR_DISABLE_ROUTE_CACHE=1`
+  同时关闭这层缓存。
 
 ## 可调参数
 
