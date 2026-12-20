@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.23.1] - 2026-12-20
+
+### 修复
+
+- **GitHub 仓库详情无法点击/滚动**：共享的 `.gitbar-gp-dialog{pointer-events:none}` 被判给仓库详情对话框，
+  但它没有 `.gitbar-gp` 子节点来恢复 `pointer-events:auto`。现在给 `.gitbar-repo-dialog` 加
+  `pointer-events:auto`（内联样式同样设置），并把 `.gitbar-repo-body` 设为 `flex:1 1 auto` 保证可滚动。
+- 同样修复 `.gitbar-clone-progress-dialog`（克隆进度对话框同样缺 `.gitbar-gp` 子节点，按钮此前不可点）。
+- 契约测试新增仓库详情 dialog 的可交互性/滚动兜底检查；16 个测试文件全过。
+
 ## [1.23.0] - 2026-12-18
 
 ### 安全与舒适度

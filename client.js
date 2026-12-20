@@ -7548,6 +7548,7 @@ window.__ModuleLoader__.load({
                 maxWidth: 'none',
                 maxHeight: 'none',
                 width: 'min(460px, calc(100vw - 32px))',
+                pointerEvents: 'auto',
                 zIndex: 2147483647
               },
               'aria-label': t('githubCloneProgressTitle').replace('{repo}', toText(cloneJob.repo)),
@@ -7615,6 +7616,7 @@ window.__ModuleLoader__.load({
                 display: fileBrowser ? 'none' : 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                pointerEvents: 'auto',
                 zIndex: 2147483647
               },
               'aria-label': detailName || t('githubRepoDetailLoading'),
@@ -9985,7 +9987,7 @@ window.__ModuleLoader__.load({
       '.gitbar-repo-heading{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}',
       '.gitbar-repo-title{font-weight:600;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-repo-subtitle{font-size:11px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.gitbar-repo-body{display:flex;flex-direction:column;gap:8px;padding:10px 12px;overflow:auto;min-height:0}',
+      '.gitbar-repo-body{display:flex;flex-direction:column;gap:8px;padding:10px 12px;overflow:auto;min-height:0;flex:1 1 auto}',
       '.gitbar-repo-chips{display:flex;flex-wrap:wrap;gap:4px}',
       '.gitbar-repo-section{display:flex;flex-direction:column;gap:4px}',
       '.gitbar-pr-section{gap:6px}',
@@ -10367,6 +10369,8 @@ window.__ModuleLoader__.load({
       'dialog.gitbar-gp-dialog:not([open]){display:none}',
       'dialog.gitbar-gp-dialog[open]{display:flex}',
       '.gitbar-gp-dialog .gitbar-gp{pointer-events:auto}',
+      '.gitbar-repo-dialog{pointer-events:auto}',
+      '.gitbar-clone-progress-dialog{pointer-events:auto}',
       '.gitbar-gp-overlay{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--dsw-alias-bg-mask-1, color-mix(in srgb, var(--dsw-alias-bg-base) 45%, transparent))}',
       '.gitbar-gp{display:flex;flex-direction:column;width:min(520px,100%);max-height:min(78vh,620px);box-sizing:border-box;background:var(--dsw-alias-bg-overlay);border:1px solid var(--dsw-alias-border-l2);border-radius:12px;box-shadow:0 12px 32px color-mix(in srgb, var(--dsw-alias-label-primary) 20%, transparent);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:1.45;overflow:hidden;animation:gitbar-gp-in 150ms cubic-bezier(0.2,0,0,1) both;text-align:left}',
       '.gitbar-gp-head{display:flex;align-items:center;gap:8px;flex:0 0 auto;height:32px;box-sizing:border-box;padding:0 8px;border-bottom:1px solid var(--dsw-alias-border-l1)}',

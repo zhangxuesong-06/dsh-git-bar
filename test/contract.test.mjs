@@ -497,6 +497,13 @@ check(
   /function openLink/.test(client) && /openLink\(file\.blobUrl\)/.test(client) && /openLink\(run\.htmlUrl\)/.test(client),
   'PR detail links missing',
 )
+check(
+  'client: repo detail dialog stays interactive above the shared pointer-events:none',
+  /\.gitbar-repo-dialog\{pointer-events:auto\}/.test(client)
+    && /pointerEvents: 'auto'/.test(client)
+    && /\.gitbar-repo-body\{[^}]*flex:1 1 auto/.test(client),
+  'repo detail dialog pointer-events fix missing',
+)
 // A label added without its zh/en entries silently falls back to English; the
 // dictionaries must both define every worktree key the UI asks for.
 const worktreeKeys = [...new Set([...client.matchAll(/t\('(worktree[^']*)'\)/g)].map((match) => match[1]))]
