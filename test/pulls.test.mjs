@@ -181,6 +181,28 @@ check(
   JSON.stringify(partial),
 )
 
+queued((url) => {
+  check('pr/comments: requests issue comments', url === 'https://api.github.com/repos/o/r/issues/9/comments?per_page=50', url)
+  return json([{ id: 1, user: { login: 'octo' }, body: 'Looks good', created_at: '2026-01-01T00:00:00Z', html_url: 'https://github.com/o/r/pull/9#issuecomment-1' }])
+})
+queued((url) => {
+  check('pr/comments: requests reviews', url === 'https://api.github.com/repos/o/r/pulls/9/reviews?per_page=30', url)
+  return json([{ id: 2, user: { login: 'rev' }, state: 'APPROVED', body: 'LGTM', submitted_at: '2026-01-02T00:00:00Z', html_url: 'https://github.com/o/r/pull/9#pullrequestreview-2' }])
+})
+const prComments = await ask('/dsh-git-bar/github/pr/comments?name=o/r&number=9')
+check(
+  'pr/comments: returns comments and reviews',
+  prComments.ok === true
+    && prComments.comments.length === 1
+    && prComments.comments[0].author === 'octo'
+    && prComments.comments[0].body === 'Looks good'
+    && prComments.reviews.length === 1
+    && prComments.reviews[0].state === 'APPROVED',
+  JSON.stringify(prComments),
+)
+const prCommentsBad = await ask('/dsh-git-bar/github/pr/comments?name=o/r&number=nope')
+check('pr/comments: invalid number rejected', prCommentsBad.ok === false && prCommentsBad.reason === 'bad-number', JSON.stringify(prCommentsBad))
+
 queued(() => json({ message: 'API rate limit exceeded' }, { status: 403, headers: { 'x-ratelimit-remaining': '0' } }))
 const limited = await ask('/dsh-git-bar/github/pulls?name=o/r')
 check('pulls: GitHub rate limit has its own reason', limited.ok === false && limited.reason === 'rate-limit', JSON.stringify(limited))

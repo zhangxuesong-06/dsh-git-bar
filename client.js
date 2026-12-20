@@ -266,6 +266,8 @@ window.__ModuleLoader__.load({
       githubPrNoBody: '没有描述',
       githubPrFilesTitle: '文件（{n}）',
       githubPrChecksTitle: '检查',
+      githubPrCommentsTitle: '讨论',
+      githubPrNoComments: '暂无评论或评审',
       githubRepoOpenSite: '打开主页',
       githubRepoNotFound: '仓库不存在或无权访问',
       githubRepoBadName: '仓库名称不合法',
@@ -728,6 +730,8 @@ window.__ModuleLoader__.load({
       stashUnknown: 'stash 不存在',
       branchCreate: '新建分支',
       branchNamePlaceholder: '分支名',
+      branchSearchPlaceholder: '筛选分支…',
+      branchNoMatch: '没有匹配的分支',
       branchFrom: '起点',
       branchCreateSwitch: '创建并切换',
       branchRename: '重命名当前分支',
@@ -941,6 +945,8 @@ window.__ModuleLoader__.load({
       githubPrNoBody: 'No description',
       githubPrFilesTitle: 'Files ({n})',
       githubPrChecksTitle: 'Checks',
+      githubPrCommentsTitle: 'Discussion',
+      githubPrNoComments: 'No comments or reviews yet',
       githubRepoOpenSite: 'Open homepage',
       githubRepoNotFound: 'Repository not found or not accessible',
       githubRepoBadName: 'Invalid repository name',
@@ -1403,6 +1409,8 @@ window.__ModuleLoader__.load({
       stashUnknown: 'That stash does not exist',
       branchCreate: 'New branch',
       branchNamePlaceholder: 'Branch name',
+      branchSearchPlaceholder: 'Filter branches…',
+      branchNoMatch: 'No matching branches',
       branchFrom: 'From',
       branchCreateSwitch: 'Create and switch',
       branchRename: 'Rename current branch',
@@ -5084,6 +5092,9 @@ window.__ModuleLoader__.load({
         rowDetail: null,
         detailPending: false,
         detailError: '',
+        comments: null,
+        commentsPending: false,
+        commentsError: '',
         createOpen: false,
         defaultHead: '',
         defaultBase: '',
@@ -5103,6 +5114,7 @@ window.__ModuleLoader__.load({
       var prActionAbort = useRef(null)
       var prInfoAbort = useRef(null)
       var prDetailAbort = useRef(null)
+      var prCommentsAbort = useRef(null)
       var prBusyRef = useRef('')
 
       function mergePulls(first, second) {
@@ -5304,6 +5316,7 @@ window.__ModuleLoader__.load({
         }
         prDetailAbort.current = null
         var cachedDetail = githubPrDetailCache.get(prDetailCacheKey(repoName, number))
+        loadPrComments(number)
         if (cachedDetail && Date.now() - cachedDetail.at < GITHUB_PR_DETAIL_TTL_MS) {
           setPr(function (previous) {
             return Object.assign({}, previous, {
@@ -5358,9 +5371,51 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function loadPrComments(number) {
+        try {
+          if (prCommentsAbort.current) prCommentsAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        prCommentsAbort.current = null
+        setPr(function (previous) {
+          if (previous.expanded !== number) return previous
+          return Object.assign({}, previous, { comments: null, commentsPending: true, commentsError: '' })
+        })
+        prCommentsAbort.current = requestJson(
+          withQuery(GITHUB_BASE + '/pr/comments', [
+            { key: 'name', value: repoName },
+            { key: 'number', value: String(number) }
+          ]),
+          null,
+          function (result) {
+            prCommentsAbort.current = null
+            if (!alive.current) return
+            setPr(function (previous) {
+              if (previous.expanded !== number) return previous
+              if (result && result.ok === true) {
+                return Object.assign({}, previous, {
+                  comments: {
+                    comments: Array.isArray(result.comments) ? result.comments : [],
+                    reviews: Array.isArray(result.reviews) ? result.reviews : []
+                  },
+                  commentsPending: false,
+                  commentsError: ''
+                })
+              }
+              return Object.assign({}, previous, {
+                comments: null,
+                commentsPending: false,
+                commentsError: toText(result && result.reason) || 'error'
+              })
+            })
+          }
+        )
+      }
+
       function openLink(url) {
-        var target = toText(url)
-        if (!target) return
+        var target = toText(url).trim()
+        if (!/^https?:\/\//i.test(target)) return
         var opened = null
         try {
           if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
@@ -5378,8 +5433,8 @@ window.__ModuleLoader__.load({
       }
 
       function openPrUrl(pull) {
-        var url = toText(pull && pull.htmlUrl)
-        if (!url) return
+        var url = toText(pull && pull.htmlUrl).trim()
+        if (!/^https?:\/\//i.test(url)) return
         var opened = null
         try {
           if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
@@ -5672,6 +5727,9 @@ window.__ModuleLoader__.load({
         rowDetail: null,
         detailPending: false,
         detailError: '',
+        comments: null,
+        commentsPending: false,
+        commentsError: '',
           createOpen: false,
           defaultHead: '',
           defaultBase: '',
@@ -5711,6 +5769,12 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
           prDetailAbort.current = null
+          try {
+            if (prCommentsAbort.current) prCommentsAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          prCommentsAbort.current = null
           prBusyRef.current = ''
         }
       }, [repoName])
@@ -5971,7 +6035,59 @@ window.__ModuleLoader__.load({
                                     })
                                   )
                                 )
-                                : null
+                                : null,
+                              pr.commentsPending
+                                ? h('div', { className: 'gitbar-repo-hint' }, t('loading'))
+                                : pr.commentsError
+                                  ? h('div', { className: 'gitbar-pr-error' }, githubPrErrorText(t, pr.commentsError, ''))
+                                  : pr.comments
+                                    ? (function () {
+                                      var commentItems = []
+                                      var comments = Array.isArray(pr.comments.comments) ? pr.comments.comments : []
+                                      var reviews = Array.isArray(pr.comments.reviews) ? pr.comments.reviews : []
+                                      if (comments.length === 0 && reviews.length === 0) {
+                                        return h('div', { className: 'gitbar-repo-hint' }, t('githubPrNoComments'))
+                                      }
+                                      comments.slice(0, 10).forEach(function (comment, index) {
+                                        commentItems.push(
+                                          h(
+                                            'div',
+                                            { className: 'gitbar-pr-comment', key: 'comment-' + index },
+                                            h(
+                                              'div',
+                                              { className: 'gitbar-pr-comment-head' },
+                                              (toText(comment.author) || '?') + ' · ' + toText(comment.createdAt)
+                                            ),
+                                            h('div', { className: 'gitbar-pr-comment-body' }, toText(comment.body))
+                                          )
+                                        )
+                                      })
+                                      reviews.slice(0, 10).forEach(function (review, index) {
+                                        commentItems.push(
+                                          h(
+                                            'div',
+                                            { className: 'gitbar-pr-comment', key: 'review-' + index },
+                                            h(
+                                              'div',
+                                              { className: 'gitbar-pr-comment-head' },
+                                              (toText(review.author) || '?') + ' · ' + toText(review.state) + ' · ' + toText(review.submittedAt)
+                                            ),
+                                            toText(review.body) ? h('div', { className: 'gitbar-pr-comment-body' }, toText(review.body)) : null
+                                          )
+                                        )
+                                      })
+                                      return h(
+                                        'div',
+                                        { className: 'gitbar-pr-comments' },
+                                        h(
+                                          'div',
+                                          { className: 'gitbar-pr-subtitle' },
+                                          t('githubPrCommentsTitle') + ' · ' + String(comments.length + reviews.length)
+                                        ),
+                                        h('div', { className: 'gitbar-pr-commentlist' }, commentItems)
+                                      )
+                                    })()
+                                    : null
                             )
                             : null
                     )
@@ -9670,6 +9786,7 @@ window.__ModuleLoader__.load({
       '.gitbar-picker{display:flex;flex-direction:column;min-height:0;animation:gitbar-picker-in 140ms cubic-bezier(0.2,0,0,1) both}',
       '@keyframes gitbar-picker-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}',
       '.gitbar-picker-head{display:flex;align-items:center;gap:6px;padding:5px 8px;border-bottom:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary);font-size:11px;font-weight:600}',
+      '.gitbar-branch-search{box-sizing:border-box;width:calc(100% - 16px);margin:6px 8px 0}',
       '.gitbar-picker-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-picker-rows{display:flex;flex-direction:column;padding:4px 5px 6px}',
       '.gitbar-picker-row{animation:gitbar-row-in 140ms cubic-bezier(0.2,0,0,1) both}',
@@ -10032,6 +10149,11 @@ window.__ModuleLoader__.load({
       '.gitbar-pr-check-ok{color:var(--dsw-alias-state-success-primary)}',
       '.gitbar-pr-check-danger{color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-pr-check-pending{color:var(--dsw-alias-state-warn-primary)}',
+      '.gitbar-pr-comments{display:flex;flex-direction:column;gap:3px}',
+      '.gitbar-pr-commentlist{display:flex;flex-direction:column;gap:4px;max-height:160px;overflow:auto}',
+      '.gitbar-pr-comment{display:flex;flex-direction:column;gap:1px;padding:3px 0;border-top:1px solid var(--dsw-alias-border-l1)}',
+      '.gitbar-pr-comment-head{font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-pr-comment-body{font-size:11.5px;white-space:pre-wrap;word-break:break-word;color:var(--dsw-alias-label-primary)}',
       '.gitbar-pr-notice{font-size:11px;color:var(--dsw-alias-state-success-primary)}',
       '.gitbar-pr-error{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-repo-section-title{font-size:11px;font-weight:600}',
@@ -11265,6 +11387,9 @@ window.__ModuleLoader__.load({
       var stashConfirmHook = useState(null)
       var stashConfirm = stashConfirmHook[0]
       var setStashConfirm = stashConfirmHook[1]
+      var branchQueryHook = useState('')
+      var branchQueryState = branchQueryHook[0]
+      var setBranchQueryState = branchQueryHook[1]
 
       useEffect(function () {
         alive.current = true
@@ -11469,9 +11594,15 @@ window.__ModuleLoader__.load({
 
       try {
         var branches = listing && listing.ok === true ? listing.branches : []
+        var branchSearchText = toText(branchQueryState).trim().toLowerCase()
+        var visibleBranches = branchSearchText === ''
+          ? branches
+          : branches.filter(function (item) {
+            return toText(item && item.name).toLowerCase().includes(branchSearchText)
+          })
         var rows = []
-        for (var index = 0; index < branches.length; index += 1) {
-          var branch = branches[index] && typeof branches[index] === 'object' ? branches[index] : {}
+        for (var index = 0; index < visibleBranches.length; index += 1) {
+          var branch = visibleBranches[index] && typeof visibleBranches[index] === 'object' ? visibleBranches[index] : {}
           var name = toText(branch.name)
           var isCurrent = branch.current === true || name === (listing && listing.current)
           var isPending = pending === name
@@ -11766,7 +11897,8 @@ window.__ModuleLoader__.load({
         var content
         if (!listing || listing.loading === true) content = h('div', { className: 'gitbar-empty' }, t('loading'))
         else if (listing.ok !== true) content = h('div', { className: 'gitbar-empty' }, t('error'))
-        else if (rows.length === 0) content = h('div', { className: 'gitbar-empty' }, t('noBranches'))
+        else if (branches.length === 0) content = h('div', { className: 'gitbar-empty' }, t('noBranches'))
+        else if (visibleBranches.length === 0) content = h('div', { className: 'gitbar-empty' }, t('branchNoMatch'))
         else content = h('div', { className: 'gitbar-picker-rows' }, rows)
 
         return h(
@@ -11794,6 +11926,16 @@ window.__ModuleLoader__.load({
               closeGlyph()
             )
           ),
+          h('input', {
+            type: 'text',
+            className: 'gitbar-github-input gitbar-branch-search',
+            value: branchQueryState,
+            placeholder: t('branchSearchPlaceholder'),
+            'aria-label': t('branchSearchPlaceholder'),
+            onChange: function (event) {
+              setBranchQueryState(event && event.target ? event.target.value : '')
+            }
+          }),
           failureNode,
           dirtyNode,
           content,

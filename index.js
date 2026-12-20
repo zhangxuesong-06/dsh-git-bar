@@ -4305,6 +4305,52 @@ async function githubPulls(ctx, fullName, requestedState, requestedPage) {
   return { ok: true, repo: name, state, page, perPage, hasMore: raw.length >= perPage, pulls }
 }
 
+/** Read issue comments and reviews for one PR (used by the inline discussion view). */
+async function githubPrComments(ctx, fullName, requestedNumber) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(fullName)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const number = githubPrNumber(requestedNumber)
+  if (number === 0) return { ok: false, reason: 'bad-number' }
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const [commentsResult, reviewsResult] = await Promise.all([
+    githubRequest(`/repos/${encoded}/issues/${number}/comments?per_page=50`, { token: access.token }),
+    githubRequest(`/repos/${encoded}/pulls/${number}/reviews?per_page=30`, { token: access.token }),
+  ])
+  if (!commentsResult.ok) {
+    return {
+      ok: false,
+      reason: commentsResult.status === 404 ? 'pr-not-found' : (commentsResult.reason ?? 'http-error'),
+      detail: commentsResult.detail ?? '',
+      status: commentsResult.status ?? 0,
+    }
+  }
+  const comments = (Array.isArray(commentsResult.data) ? commentsResult.data : [])
+    .filter((comment) => comment && typeof comment === 'object')
+    .map((comment) => ({
+      id: Number(comment.id) || 0,
+      author: asText(comment.user && comment.user.login),
+      body: asText(comment.body),
+      createdAt: asText(comment.created_at),
+      htmlUrl: asText(comment.html_url),
+    }))
+    .filter((comment) => comment.body !== '')
+    .slice(0, 50)
+  const reviews = (reviewsResult.ok && Array.isArray(reviewsResult.data) ? reviewsResult.data : [])
+    .filter((review) => review && typeof review === 'object')
+    .map((review) => ({
+      id: Number(review.id) || 0,
+      author: asText(review.user && review.user.login),
+      state: asText(review.state),
+      body: asText(review.body),
+      submittedAt: asText(review.submitted_at),
+      htmlUrl: asText(review.html_url),
+    }))
+    .slice(0, 30)
+  return { ok: true, repo: name, number, comments, reviews }
+}
+
 /** One PR's mergeability/detail, used by the merge confirmation before merging. */
 async function githubPrDetail(ctx, fullName, requestedNumber) {
   const access = await githubAccessToken(ctx)
@@ -6195,7 +6241,7 @@ async function handle(ctx, req, res) {
         send(200, await githubStatus(ctx))
         return
       }
-      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls' && step !== 'pr/detail') {
+      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls' && step !== 'pr/detail' && step !== 'pr/comments') {
         send(405, { ok: false, reason: 'method-not-allowed' })
         return
       }
@@ -6363,6 +6409,15 @@ async function handle(ctx, req, res) {
           200,
           await cachedGithubRead('gh-pr-detail|' + url.search, () =>
             githubPrDetail(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('number') ?? ''),
+          ),
+        )
+        return
+      }
+      if (step === 'pr/comments') {
+        send(
+          200,
+          await cachedGithubRead('gh-pr-comments|' + url.search, () =>
+            githubPrComments(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('number') ?? ''),
           ),
         )
         return
@@ -6959,6 +7014,7 @@ export function apply(ctx) {
       webServer.register({
         kind: 'prefix',
         path: PREFIX,
+        auth: 'required',
         handler: (req, res) => handle(ctx, req, res),
       }),
     )

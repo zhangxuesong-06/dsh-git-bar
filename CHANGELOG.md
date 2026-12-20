@@ -3,6 +3,29 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.25.1] - 2026-12-20
+
+### DSH 0.3.0-rc.4 兼容
+
+- `cordis.patch.yml` 的 `!!js` 必须是真正的 YAML 标签标量（之前是带引号的字符串）。DSH 0.3 的
+  Cordis Loader 1.0.0-rc.9 会再次校验 entry options，带引号的 `'!!js ...'` 会报
+  `disabled must be a boolean`；现在改成 `disabled: !!js "!process.env..."` 与 `Authorization: !!js '...'`。
+- `engines.dsh` 更新为 `^0.3.0-rc.4`（当前运行时）。
+- 审核 webServer 0.3 路由准入：显式声明 `auth: 'required'`（默认也是 required），不允许匿名访问。
+- `dsh-git-bar/github-mcp` 行不再因 entry 校验失败而被跳过；bundle 安装恢复 `application: applied`。
+- 17 个测试文件全过。
+
+## [1.25.0] - 2026-12-20
+
+### 功能与舒适度
+
+- **PR 讨论只读视图**：新增 `GET /github/pr/comments?name=owner/repo&number=9`，读取 issue 评论（最多 50）与
+  PR 评审（最多 30，author/state/body/submittedAt）；走 10 秒读缓存。PR 行内详情展开后自动加载并显示
+  「讨论 · N」列表（作者、时间/评审状态、正文）；评论接口失败降级为错误提示，不影响详情。
+- **分支选择器筛选**：BranchPicker 顶部增加「筛选分支…」输入框，按名称过滤；无匹配有提示。
+- **外部链接协议校验**：`openLink` / `openPrUrl` 仅接受 `http(s)://` URL，拒绝异常协议。
+- 测试：pulls 测试补 `pr/comments` 正反例；契约测试补评论 UI 与分支筛选；17 个测试文件全过。
+
 ## [1.24.0] - 2026-12-20
 
 ### 性能与舒适度

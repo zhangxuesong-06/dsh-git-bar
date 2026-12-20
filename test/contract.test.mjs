@@ -59,6 +59,12 @@ check('client: uses dsw theme tokens', (client.match(/--dsw-alias-/g) || []).len
 // ── host half: route family, no shell, real exports ──────────────────────
 check('host: exports apply', /export function apply\s*\(/.test(host), 'missing apply')
 check('host: waits for webServer', /export const inject = \['webServer'\]/.test(host), 'missing inject list')
+check(
+  'host: webServer route declares auth required (DSH 0.3 route admission)',
+  /auth:\s*'required'/.test(host.slice(host.indexOf('webServer.register'), host.indexOf('webServer.register') + 400)),
+  'webServer auth required missing',
+)
+check('manifest: engines.dsh targets the running DSH 0.3 line', /^\^0\.3\.0-rc\.4$/.test(String(pkg.engines && pkg.engines.dsh)), JSON.stringify(pkg.engines))
 check('host: prefix has no trailing slash', /const PREFIX = '\/dsh-git-bar'\r?\n/.test(host), 'prefix must be /dsh-git-bar without trailing slash')
 check('host: registers a prefix route', /kind:\s*'prefix'/.test(host), 'missing prefix registration')
 check('host: imports execFile and spawn only', /import \{ execFile, spawn \} from 'node:child_process'/.test(host), 'unexpected child_process import')
@@ -514,6 +520,16 @@ check(
   /detailError === 'rate-limit'/.test(client) && /detailError === 'forbidden'/.test(client),
   'repo detail error mapping missing',
 )
+check(
+  'host+client: PR comments and reviews are read and shown',
+  /async function githubPrComments/.test(host) && /step === 'pr\/comments'/.test(host) && /function loadPrComments/.test(client) && /githubPrCommentsTitle/.test(client),
+  'PR comments feature missing',
+)
+check(
+  'client: branch picker has a name filter',
+  /branchSearchPlaceholder/.test(client) && /visibleBranches/.test(client) && /branchNoMatch/.test(client),
+  'branch filter missing',
+)
 // A label added without its zh/en entries silently falls back to English; the
 // dictionaries must both define every worktree key the UI asks for.
 const worktreeKeys = [...new Set([...client.matchAll(/t\('(worktree[^']*)'\)/g)].map((match) => match[1]))]
@@ -535,8 +551,8 @@ const patch = read('cordis.patch.yml')
 check('patch: inserts rows', (patch.match(/- insert:/g) || []).length === 1, patch.trim())
 check('patch: row id matches the package', new RegExp(`id:\\s*${pkg.name}`).test(patch), patch.trim())
 check('patch: ships the github MCP row', /id:\s*dsh-git-bar\/github-mcp/.test(patch) && /name:\s*'@deepseek-ai\/dsh-mcp-client'/.test(patch), patch.trim())
-check('patch: MCP row gated by the token variable', /disabled:\s*'!!js !process\.env\.DSH_GIT_BAR_GITHUB_TOKEN'/.test(patch), patch.trim())
-check('patch: MCP header reads the variable', /Authorization:\s*'!!js `Bearer \$\{process\.env\.DSH_GIT_BAR_GITHUB_TOKEN \?\? ""\}`'/.test(patch), patch.trim())
+check('patch: MCP row gated by the token variable', /disabled:\s*!!js\s+"?!process\.env\.DSH_GIT_BAR_GITHUB_TOKEN/.test(patch), patch.trim())
+check('patch: MCP header reads the variable', /Authorization:\s*!!js\s+'`Bearer \$\{process\.env\.DSH_GIT_BAR_GITHUB_TOKEN \?\? ""\}`'/.test(patch), patch.trim())
 check('patch: no token literal', !/gh[pousr]_[A-Za-z0-9]{10,}/.test(patch), 'secret in the patch')
 
 console.log(JSON.stringify(results, null, 2))

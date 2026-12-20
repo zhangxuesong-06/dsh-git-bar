@@ -9,11 +9,11 @@
     # so an ordinary install needs no setup. The token never appears in this file.
     - id: dsh-git-bar/github-mcp
       name: '@deepseek-ai/dsh-mcp-client'
-      disabled: '!!js !process.env.DSH_GIT_BAR_GITHUB_TOKEN'
+      disabled: !!js "!process.env.DSH_GIT_BAR_GITHUB_TOKEN"
       config:
         serverName: github
         transport: streamable-http
         url: https://api.githubcopilot.com/mcp/
         failOnStartupError: false
         headers:
-          Authorization: '!!js `Bearer ${process.env.DSH_GIT_BAR_GITHUB_TOKEN ?? ""}`'
+          Authorization: !!js '`Bearer ${process.env.DSH_GIT_BAR_GITHUB_TOKEN ?? ""}`'
