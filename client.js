@@ -7332,7 +7332,7 @@ window.__ModuleLoader__.load({
 
         repoDetailBody.push(
           h(RepoPullsSection, {
-            key: 'pulls',
+            key: 'pulls-' + (toText(detailRepo.fullName) || detailName),
             t: t,
             repoName: toText(detailRepo.fullName) || detailName,
             branches: Array.isArray(detailData.branches) ? detailData.branches : [],
@@ -11004,6 +11004,7 @@ window.__ModuleLoader__.load({
 
       useEffect(function () {
         alive.current = true
+        setSaveConfirm(false)
         load()
         return function () {
           alive.current = false

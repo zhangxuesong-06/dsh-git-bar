@@ -3,6 +3,15 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.23.2] - 2026-12-20
+
+### 复查修复
+
+- `RepoPullsSection` 的 `key` 带上仓库全名：切换仓库时连同未完成的 PR 请求/确认状态一起重置，避免一帧旧列表。
+- Stash 保存确认条在 `sessionId`/`token` 变化时自动收起，不会带到新会话。
+- 复查确认 pointer-events 修复顺序与其它 `.gitbar-gp-dialog` 用户（`gitbar-gp` 子节点）无回归；未发现其他缺陷。
+- 16 个测试文件全过，`git diff --check` 干净。
+
 ## [1.23.1] - 2026-12-20
 
 ### 修复
