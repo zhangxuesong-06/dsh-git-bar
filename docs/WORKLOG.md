@@ -117,6 +117,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-22 | v1.31.0 | **讨论展示打磨**：githubTimeText 统一相对时间（PR/Issue 评论、评审、Issues 更新时间）；PR 评论/评审展示上限 20，Issue 评论上限 50 |
 | 12-22 | v1.31.1 | **安全复查修复**：PR 讨论先展开再加载、清旧评论/中止请求；Issue `commentList` 字段统一；`routeMutationDepth` 写期间绕过缓存+写后清空；设备登录/登出清 PR 缓存；OAuth refresh single-flight + auth generation 防登出竞态；新增并发刷新测试 |
 | 12-22 | v1.32.0 | **可测试性**：PR 详情/讨论状态纯函数化（5 个 reducer 风格 helper + 非枚举测试钩子）；client-smoke 加 8 条串号/迟到/收起/刷新/错误断言；github-cache 加延迟 fetch 的写期间缓存竞态测试 |
+| 12-22 | v1.32.1 | **发布前总检**：对齐 README 到 DSH 0.3.0-rc.4、修正 MCP 运行时挂载/安全边界/测试数量/PR+Issues 描述；契约测试加文档一致性门禁；17 测试全过 |
 
 ## 4. 关键决策（含理由）
 

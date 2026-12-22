@@ -25,7 +25,7 @@
 | **GitHub 登录** | 面板顶部一张 GitHub 卡片：未登录可点「登录 GitHub」，支持 **Personal Access Token 粘贴** 或 **OAuth Device Flow**（显示 8 位码，浏览器授权后自动完成）；登录后显示头像与登录名，可退出 |
 | **以 GitHub 身份提交/推送** | 登录后插件创建的提交使用 `<名字> <id+login@users.noreply.github.com>` 作为作者与提交者；推送用登录 token 通过临时 askpass 助手认证（SSH 远端只在这一次推送里改写成 HTTPS，remote 配置不动）。提交面板显示「将以 `<login>` 身份提交」并可随时关掉 |
 | **从 GitHub 新建工作区** | 卡片里可搜索自己的仓库（或手填 `owner/repo`），点「克隆并打开」：Host 克隆到 `~/dsh-workspaces/<owner>-<repo>`（默认；根目录可改成**本机任意可写目录**，盘符根目录如 `E:\` 可直接作为父目录），随后自动建工作区并打开一个新会话 |
-| **GitHub MCP** | 登录后把 token 写进 Harness 家目录的 `.env`，随包附带的 `dsh-mcp-client` 行会连接 GitHub 官方远程 MCP（`https://api.githubcopilot.com/mcp/`），会话里出现 `mcp__github__*` 工具；**重启 DSH 后生效**，退出登录会清掉变量与连接 |
+| **GitHub MCP** | 登录后 token 保存在 DSH 凭据库（启动时会清理旧版本遗留的 `.env` 行）；Host 通过 `@deepseek-ai/dsh-mcp-client` 在运行时挂载 GitHub 官方远程 MCP（`https://api.githubcopilot.com/mcp/`），会话里出现 `mcp__github__*` 工具；也可用环境变量 `DSH_GIT_BAR_GITHUB_TOKEN` 走 `cordis.patch.yml` 的声明行（`DSH_GIT_BAR_MCP=off` 关闭运行时挂载）；退出登录会清理运行时连接与凭据 |
 | 右侧栏「开始」页 | 一张「代码审查」卡片：没选文件时列出现有改动，点一条即审查 |
 | 新会话的建议行 | 输入框上方一行建议（来自当前工作区的 Git 状态与远端仓库）：**每次进入新会话只展示一条**（不轮播），悬停显示详细解释，点击把提示词填入对话框。位置锚定在输入区布局里——输入框变高、左右侧栏开合、窗口缩放时**同一帧跟着走**，不会滞后或停在原地 |
 | **工作树管理** | 胶囊头部的「工作树」按钮（新会话页工作区行也有入口）列出仓库全部检出：路径、分支/游离 HEAD、短哈希、主检出/锁定/失效登记；可**打开为工作区**、**移除**（非主检出、未锁定，二次确认，脏工作树拒绝）、**清理失效登记**；首次列出时自动**登记旧工作树**（旧版本创建、未登记的 `dsh-*` 工作树按 Session 前缀补登记，归档时自动清理；手动按钮可补扫）。官方 worktree 已启用时只做这些补全；未启用时还能**新建**（分支 + 起点 + 默认 `.agents/worktrees/<分支>`，建完直接开新工作区） |
@@ -45,12 +45,12 @@
 | 方式 | 输入 |
 | --- | --- |
 | **性能** | Host 对 state/graph/branches/tags/stashes/worktrees 做 800ms 读穿缓存并在写操作后清空；客户端同一 GET 请求合并；图谱 SVG 使用 memo |
-| **GitHub PR** | GitHub 账号面板的仓库详情列出 open/closed PR（每页 30 条，可加载更多/本地筛选），行内详情显示正文、改动文件与检查状态；可新建、合并（预检 mergeable + 确认，可选删除源分支）、关闭/重新打开；PR 与详情各有 15s/30s 缓存，整个区块独立渲染 |
-| **GitHub Issues** | 仓库详情内只读 Issues 区：open/closed、每页 30 条加载更多、本地筛选（标题/作者/标签/编号）、标签与评论数、行内详情（正文/标签/评论）、点击打开 GitHub；独立组件与状态 |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.32.0` |
+| **GitHub PR** | GitHub 账号面板的仓库详情列出 open/closed PR（每页 30 条，可加载更多/本地筛选），行内详情显示标签、正文、改动文件、检查状态与讨论（评论/评审，可刷新、可跳转 GitHub）；可新建、合并（预检 mergeable + 确认，可选删除源分支）、关闭/重新打开；PR/详情/讨论各有 15s/30s/15s 缓存，整个区块独立渲染 |
+| **GitHub Issues** | 仓库详情内只读 Issues 区：open/closed、每页 30 条加载更多、本地筛选（标题/作者/标签/编号）、标签与评论数、行内详情（正文/标签/评论/跳转 GitHub 评论）；独立组件与状态 |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.32.1` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.32.0.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.32.1.tgz` |
 
 对应的工具调用：
 
@@ -70,7 +70,7 @@ plugin_manager  action=install_bundle  target=link:<仓库绝对路径>
 
 要求：
 
-- DSH **0.2.1-rc.5** 或兼容版本（用到了 `webServer`、`sessions`、`workingDirectory`、`sidebarRightTabs`、`sidebarRight` 这些扩展点）；
+- DSH **0.3.0-rc.4** 或兼容版本（`engines.dsh: ^0.3.0-rc.4`；用到了 `webServer`、`sessions`、`workingDirectory`、`sidebarRightTabs`、`sidebarRight` 这些扩展点）；
 - 有 Web 载体（`ctx.webServer`）——桌面版与 `dsh web` 都有；Headless 组合下插件会自动降级为不注册路由；
 - 本机 `git` 2.x（应用进程 PATH 里找不到时会再试常见安装路径，也可用环境变量 `DSH_GIT_BIN` 指定）；
 - 「自动提交」的**推送**步骤优先使用应用进程可见的 git 凭据（SSH key/agent、或 HTTPS remote + credential helper）；
@@ -239,10 +239,10 @@ root 可在卡片里改），然后调用 DSH 的 `workspaces.create({path})` + 
 ## 开发与调试
 
 - 语法检查：`npm run check`（等价 `node --check index.js && node --check client.js`）。
-- 自测：`npm test`（`node --test`，10 个测试文件、约 15 秒）。测试会在临时目录里造真实 git 仓库
+- 自测：`npm test`（`node --test`，17 个测试文件）。测试会在临时目录里造真实 git 仓库
   （含 bare 远端、冲突、游离 HEAD、无上游、凭据 askpass 等场景），用 mock 的 `ctx`/`req`/`res` 直接驱动
   Host 路由，用 mock 的 `fetch` 驱动 GitHub 路由，不需要启动 DSH 也不需要联网。首次贡献代码前建议先跑一遍。
-- 打包预览：`npm pack --dry-run`（应只包含运行需要的 10 个文件，测试与文档不随包发布）。
+- 打包预览：`npm pack --dry-run`（应只包含运行需要的 10 个文件：运行代码、cordis patch、locale、icon、README、PLUGIN 文档与 LICENSE；测试不随包发布）。
 - 热重载：`plugin_manager action=set_plugin target=include:dsh-git-bar enabled=false` 再 `enabled=true`，Host 与浏览器两半都会换成磁盘上的最新文件（仅 `link:` 安装时跟随磁盘）。
 - 浏览器半边的约束：`window.__ModuleLoader__.load({ id, factory })` 形式（`id` 必须等于包名 `dsh-git-bar`）、只用
   `require('react')`、无 JSX/`import`、样式只用主题 token（`--dsw-alias-*`）、`<style>` 渲染在组件自身子树内、所有 effect 成对清理。
@@ -269,7 +269,7 @@ npm run sync-mirror                      # 发布后同步国内镜像（见下�
 - 发布前会 `npm view` 查这个版本是否已在 npm 上，**已存在就跳过发布**（补推历史 tag 不会变红）；
 - 手工发布仍可用 `npm publish`（需要本机 `~/.npmrc` 里的 npm token），但会绕过 provenance。
 
-- `package.json` 已声明 `engines.dsh`（`>=0.2.1-rc.5 <0.3.0`）：DSH 安装前会按它做兼容性门禁，超出范围会被拒绝；
+- `package.json` 已声明 `engines.dsh`（`^0.3.0-rc.4`）：DSH 安装前会按它做兼容性门禁，超出范围会被拒绝；
 - 版本号遵循 semver，DSH 的 registry 安装锁定精确版本；
 - **发布后务必同步国内镜像**：DSH 的插件安装在官方源之后会退到 `registry.npmmirror.com`，镜像有延迟，
   延迟期间镜像用户会解析到旧版本。`npm run sync-mirror` 会触发镜像同步并轮询到 `latest` 指到本版本、
@@ -279,7 +279,11 @@ npm run sync-mirror                      # 发布后同步国内镜像（见下�
 
 - **绝不写 ~/.dsh/.env**：Harness 的启动环境只从进程环境接收 DSH_GIT_BAR_GITHUB_TOKEN，把该字段写进 .env
   会让 DSH 直接启动失败（1.4.24 及更早版本踩过，详见 CHANGELOG.md 与 docs/WORKLOG.md）。插件只负责清理遗留行。
-- 想启用 GitHub MCP：把 DSH_GIT_BAR_GITHUB_TOKEN 设为**用户/进程环境变量**后重启 DSH。
+- GitHub MCP 有两条路径：在面板里登录 GitHub 后，Host 从 DSH 凭据库读取 token 并在**运行时**挂载远程 MCP
+  （无需 `.env`，退出登录会清理连接）；或者把 `DSH_GIT_BAR_GITHUB_TOKEN` 设为**用户/进程环境变量**后重启 DSH，
+  由随包的 `cordis.patch.yml` 声明行挂载（`DSH_GIT_BAR_MCP=off` 可关闭运行时路径）。
+- Web 路由在 DSH 0.3 中显式声明 `auth: 'required'`（只有已认证的页面会话可调用）；此外 Host 对非 GET 请求检查
+  `Origin` / `Host` 同源与 512KB 请求体上限，GitHub 内容路径拒绝 `.`/`..` 段，外部链接只允许 `http(s)`。
 
 ## 常见问题
 
@@ -302,7 +306,8 @@ npm run sync-mirror                      # 发布后同步国内镜像（见下�
 不会。DSH 目前**没有插件自动更新机制**（自动更新的是 DSH 应用自身，走 electron-updater）。插件升级的方式是：
 
 1. 在插件页/`plugin_manager` 里对 `dsh-git-bar` 重新安装（registry 安装锁定精确版本，所以需要指定新版本或重装）；
-2. 重新安装后**重启一次 DSH**——浏览器半边是「物化」加载的，只刷新页面不会换上新代码。
+2. 重新安装后**刷新页面**；如果页面仍是旧版本或样式异常，**重启一次 DSH**——浏览器半边由 DSH 模块加载器加载，
+   只刷新页面不一定替换已缓存的旧模块。
 
 装好后可以用 `/dsh-git-bar/health` 与插件页显示的版本号确认。
 

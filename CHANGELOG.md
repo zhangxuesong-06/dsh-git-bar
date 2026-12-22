@@ -3,6 +3,18 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.32.1] - 2026-12-22
+
+### 文档与版本对齐（发布前总检）
+
+- README 更新到 DSH **0.3.0-rc.4** / `engines.dsh: ^0.3.0-rc.4`，去掉旧的 0.2.1-rc.5 与 `<0.3.0` 说明。
+- README 的 GitHub MCP 行修正为当前实现：token 存 DSH 凭据库、Host 运行时挂载远程 MCP，不再声称写入
+  Harness 家目录 `.env`；补充环境变量路径与 `DSH_GIT_BAR_MCP=off`。
+- README 安全边界补充：Web 路由 `auth: 'required'`、同源/512KB 限制、路径与 `http(s)` 链接策略。
+- README 测试数量改为 17 个测试文件；更新 GitHub PR / Issues 功能行（讨论、评论/评审、详情）。
+- 契约测试新增文档一致性检查：README/CHANGELOG 当前版本、DSH 兼容范围、MCP/安全文案不得回退。
+- 17 个测试文件全过，`npm run check` 通过。
+
 ## [1.32.0] - 2026-12-22
 
 ### 可测试性与回归保护

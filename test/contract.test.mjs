@@ -26,6 +26,8 @@ const host = read('index.js')
 const pkg = JSON.parse(read('package.json'))
 const zh = JSON.parse(read('locale/zh.json'))
 const en = JSON.parse(read('locale/en.json'))
+const readme = read('README.md')
+const changelog = read('CHANGELOG.md')
 
 // ── client half: loader shape and constraints ────────────────────────────
 check('client: loads through the module loader', /window\.__ModuleLoader__\.load\(\{/.test(client), 'missing loader call')
@@ -641,6 +643,21 @@ check('manifest: web client declared', pkg.dsh && pkg.dsh.client && pkg.dsh.clie
 check('manifest: manifestVersion 1', pkg.dsh && pkg.dsh.manifestVersion === 1, pkg.dsh && pkg.dsh.manifestVersion)
 check('manifest: injects the conversation UI', pkg.dsh && pkg.dsh.client && Array.isArray(pkg.dsh.client.inject) && pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-conversation'), JSON.stringify(pkg.dsh && pkg.dsh.client && pkg.dsh.client.inject))
 check('manifest: engines.dsh declared', Boolean(pkg.engines && pkg.engines.dsh), JSON.stringify(pkg.engines))
+check(
+  'docs: README and CHANGELOG carry the current package version',
+  readme.includes('`' + pkg.name + '@' + pkg.version + '`') && changelog.includes('## [' + pkg.version + ']'),
+  `${pkg.name}@${pkg.version}`,
+)
+check(
+  'docs: README targets DSH 0.3 and has no stale engines range',
+  readme.includes('^0.3.0-rc.4') && !readme.includes('0.2.1-rc.5') && !readme.includes('<0.3.0'),
+  'README DSH compatibility text is stale',
+)
+check(
+  'docs: README security/MCP text matches runtime mounting and route auth',
+  /运行时/.test(readme) && !/写进 Harness 家目录的 `\.env`/.test(readme) && /auth: 'required'/.test(readme),
+  'README security/MCP text is stale',
+)
 check('manifest: files whitelist covers the runtime', ['index.js', 'client.js', 'cordis.patch.yml'].every((name) => (pkg.files || []).includes(name)), JSON.stringify(pkg.files))
 check('locale: zh meta', Boolean(zh.meta && zh.meta.title && zh.meta.description), JSON.stringify(zh))
 check('locale: en meta', Boolean(en.meta && en.meta.title && en.meta.description), JSON.stringify(en))
