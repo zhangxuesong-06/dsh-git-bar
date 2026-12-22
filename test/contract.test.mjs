@@ -526,6 +526,21 @@ check(
   'PR comments feature missing',
 )
 check(
+  'client: external link helpers are http(s)-guarded',
+  /function safeHttpUrl/.test(client)
+    && /safeHttpUrl\(repo && repo\.homepage\)/.test(client)
+    && /safeHttpUrl\(commit && commit\.htmlUrl\)/.test(client)
+    && /safeHttpUrl\(url\)/.test(client),
+  'safeHttpUrl guard missing',
+)
+check(
+  'client: GitHub read errors map rate limit and permission reasons',
+  /function githubLoadErrorText/.test(client)
+    && /githubLoadErrorText\(t, reposError/.test(client)
+    && /githubLoadErrorText\(t, contribError/.test(client),
+  'GitHub read error mapping missing',
+)
+check(
   'client: PR discussion cache, refresh and row stats',
   /githubPrCommentsCache/.test(client)
     && /loadPrComments\(number, true\)/.test(client)

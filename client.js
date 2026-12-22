@@ -1713,6 +1713,12 @@ window.__ModuleLoader__.load({
       return ''
     }
 
+    /** Keep external navigation to http(s); other schemes are never opened. */
+    function safeHttpUrl(value) {
+      var text = toText(value).trim()
+      return /^https?:\/\//i.test(text) ? text : ''
+    }
+
     /**
      * One JSON request with its own AbortController. `done` receives a plain
      * object (never throws); the returned function cancels the request.
@@ -5448,8 +5454,8 @@ window.__ModuleLoader__.load({
       }
 
       function openLink(url) {
-        var target = toText(url).trim()
-        if (!/^https?:\/\//i.test(target)) return
+        var target = safeHttpUrl(url)
+        if (!target) return
         var opened = null
         try {
           if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
@@ -5467,8 +5473,8 @@ window.__ModuleLoader__.load({
       }
 
       function openPrUrl(pull) {
-        var url = toText(pull && pull.htmlUrl).trim()
-        if (!/^https?:\/\//i.test(url)) return
+        var url = safeHttpUrl(pull && pull.htmlUrl)
+        if (!url) return
         var opened = null
         try {
           if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
@@ -6794,7 +6800,7 @@ window.__ModuleLoader__.load({
       }
 
       function openRepoHome(repo) {
-        var url = toText(repo && repo.homepage)
+        var url = safeHttpUrl(repo && repo.homepage)
         if (!url) return
         var opened = null
         try {
@@ -7159,7 +7165,7 @@ window.__ModuleLoader__.load({
       } else if (reposError === 'not-signed-in') {
         rows.push(h('div', { className: 'gitbar-github-repos-state', key: 'signed-out' }, t('githubReposSignIn')))
       } else if (reposError) {
-        rows.push(h('div', { className: 'gitbar-github-repos-state gitbar-github-repos-error', key: 'error', role: 'alert' }, t('githubNetworkFailed')))
+        rows.push(h('div', { className: 'gitbar-github-repos-state gitbar-github-repos-error', key: 'error', role: 'alert' }, githubLoadErrorText(t, reposError, 'githubNetworkFailed')))
       } else if (repos.length === 0) {
         rows.push(h('div', { className: 'gitbar-github-repos-state', key: 'empty' }, t('githubReposEmpty')))
       } else if (filtered.length === 0) {
@@ -7294,7 +7300,7 @@ window.__ModuleLoader__.load({
         contribPane = h('div', { className: 'gitbar-contrib-empty', key: 'contrib-signin' }, t('githubContribSignIn'))
       } else if (contribError) {
         contribPane = h('div', { className: 'gitbar-contrib', key: 'contrib-error' },
-          h('span', { className: 'gitbar-contrib-empty' }, t('githubContribLoadFail')),
+          h('span', { className: 'gitbar-contrib-empty' }, githubLoadErrorText(t, contribError, 'githubContribLoadFail')),
           h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', onClick: function () { loadContributions() } }, t('githubRefresh'))
         )
       } else if (!contributions || !Array.isArray(contributions.days) || contributions.days.length === 0) {
@@ -7442,14 +7448,16 @@ window.__ModuleLoader__.load({
           })))
         }
         function openRefUrl(url) {
+          var href = safeHttpUrl(url)
+          if (!href) return
           var opened = null
           try {
-            if (typeof window !== 'undefined' && window && typeof window.open === 'function') opened = window.open(url, '_blank', 'noopener,noreferrer')
+            if (typeof window !== 'undefined' && window && typeof window.open === 'function') opened = window.open(href, '_blank', 'noopener,noreferrer')
           } catch (error) {
             opened = null
           }
           if (!opened) {
-            copyClientText(url)
+            copyClientText(href)
             showNotice(t('githubLinkCopied'))
           }
         }
@@ -7563,7 +7571,7 @@ window.__ModuleLoader__.load({
                   key: 'commit-' + commitIndex + '-' + toText(commit && commit.sha),
                   title: toText(commit && commit.message),
                   onClick: function () {
-                    var url = toText(commit && commit.htmlUrl)
+                    var url = safeHttpUrl(commit && commit.htmlUrl)
                     if (!url) return
                     var opened = null
                     try {
@@ -8691,8 +8699,8 @@ window.__ModuleLoader__.load({
     }
 
     function markdownOpenLink(url) {
-      var href = toText(url)
-      if (!href || href.charAt(0) === '#') return
+      var href = safeHttpUrl(url)
+      if (!href) return
       try {
         if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
           var opened = window.open(href, '_blank', 'noopener,noreferrer')
@@ -14359,6 +14367,16 @@ window.__ModuleLoader__.load({
       return line
     }
 
+    function githubLoadErrorText(t, reason, fallback) {
+      var safe = toText(reason)
+      if (safe === 'rate-limit') return t('githubRateLimited')
+      if (safe === 'forbidden') return t('githubForbidden')
+      if (safe === 'bad-credentials') return t('githubBadCredentials')
+      if (safe === 'not-signed-in') return t('githubReposSignIn')
+      if (safe === 'network') return t('githubNetworkFailed')
+      return t(fallback || 'error')
+    }
+
     function githubPrErrorText(t, reason, detail) {
       var safe = toText(reason)
       var extra = toText(detail)
@@ -16239,7 +16257,7 @@ window.__ModuleLoader__.load({
       }
 
       function openExternal(url) {
-        var href = toText(url)
+        var href = safeHttpUrl(url)
         if (!href) return
         var opened = null
         try {
