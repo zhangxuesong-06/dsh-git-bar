@@ -6194,7 +6194,7 @@ window.__ModuleLoader__.load({
                                         if (comments.length === 0 && reviews.length === 0) {
                                           return h('div', { className: 'gitbar-repo-hint' }, t('githubPrNoComments'))
                                         }
-                                        comments.slice(0, 10).forEach(function (comment, index) {
+                                        comments.slice(0, 20).forEach(function (comment, index) {
                                           commentItems.push(
                                             h(
                                               'div',
@@ -6207,13 +6207,13 @@ window.__ModuleLoader__.load({
                                                   title: toText(comment.htmlUrl),
                                                   onClick: function () { openLink(comment.htmlUrl) }
                                                 },
-                                                (toText(comment.author) || '?') + ' · ' + toText(comment.createdAt)
+                                                (toText(comment.author) || '?') + ' · ' + githubTimeText(t, comment.createdAt)
                                               ),
                                               h('div', { className: 'gitbar-pr-comment-body' }, toText(comment.body))
                                             )
                                           )
                                         })
-                                        reviews.slice(0, 10).forEach(function (review, index) {
+                                        reviews.slice(0, 20).forEach(function (review, index) {
                                           commentItems.push(
                                             h(
                                               'div',
@@ -6226,7 +6226,7 @@ window.__ModuleLoader__.load({
                                                   title: toText(review.htmlUrl),
                                                   onClick: function () { openLink(review.htmlUrl) }
                                                 },
-                                                (toText(review.author) || '?') + ' · ' + githubReviewStateText(t, review.state) + ' · ' + toText(review.submittedAt)
+                                                (toText(review.author) || '?') + ' · ' + githubReviewStateText(t, review.state) + ' · ' + githubTimeText(t, review.submittedAt)
                                               ),
                                               toText(review.body) ? h('div', { className: 'gitbar-pr-comment-body' }, toText(review.body)) : null
                                             )
@@ -6741,10 +6741,7 @@ window.__ModuleLoader__.load({
                 var issueNumber = Number(issue && issue.number) || 0
                 var issueLabels = Array.isArray(issue && issue.labels) ? issue.labels : []
                 var issueComments = Number(issue && issue.comments) || 0
-                var issueUpdatedMs = Date.parse(toText(issue && issue.updatedAt))
-                var issueUpdatedText = isFinite(issueUpdatedMs)
-                  ? formatAgoText(t, issueUpdatedMs, Date.now())
-                  : toText(issue && issue.updatedAt)
+                var issueUpdatedText = githubTimeText(t, issue && issue.updatedAt)
                 return h(
                   'div',
                   { className: 'gitbar-pr-row', key: 'issue-' + String(issueNumber) },
@@ -6841,7 +6838,7 @@ window.__ModuleLoader__.load({
                                     h(
                                       'div',
                                       { className: 'gitbar-pr-commentlist' },
-                                      detailComments.slice(0, 10).map(function (comment, index) {
+                                      detailComments.slice(0, 50).map(function (comment, index) {
                                         return h(
                                           'div',
                                           { className: 'gitbar-pr-comment', key: 'issue-comment-' + index },
@@ -6853,7 +6850,7 @@ window.__ModuleLoader__.load({
                                               title: toText(comment.htmlUrl),
                                               onClick: function () { openIssue({ htmlUrl: comment.htmlUrl }) }
                                             },
-                                            (toText(comment.author) || '?') + ' · ' + toText(comment.createdAt)
+                                            (toText(comment.author) || '?') + ' · ' + githubTimeText(t, comment.createdAt)
                                           ),
                                           h('div', { className: 'gitbar-pr-comment-body' }, toText(comment.body))
                                         )
@@ -16665,6 +16662,13 @@ window.__ModuleLoader__.load({
       if (hours < 24) return toText(t('githubAgoHours')).replace('{n}', String(hours))
       var days = Math.floor(hours / 24)
       return toText(t('githubAgoDays')).replace('{n}', String(days))
+    }
+
+    function githubTimeText(t, value) {
+      var text = toText(value)
+      if (text === '') return ''
+      var ms = Date.parse(text)
+      return isFinite(ms) ? formatAgoText(t, ms, Date.now()) : text
     }
 
     function formatCountdownText(ms) {

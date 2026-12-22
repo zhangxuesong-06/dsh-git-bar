@@ -544,6 +544,14 @@ check(
   'Issue detail missing',
 )
 check(
+  'client: discussion timestamps use the relative-time helper',
+  /function githubTimeText/.test(client)
+    && /githubTimeText\(t, comment\.createdAt\)/.test(client)
+    && /githubTimeText\(t, review\.submittedAt\)/.test(client)
+    && /detailComments\.slice\(0, 50\)/.test(client),
+  'discussion time helper missing',
+)
+check(
   'client: external link helpers are http(s)-guarded',
   /function safeHttpUrl/.test(client)
     && /safeHttpUrl\(repo && repo\.homepage\)/.test(client)
