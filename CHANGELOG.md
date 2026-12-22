@@ -3,6 +3,19 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.28.0] - 2026-12-22
+
+### 功能
+
+- **GitHub Issues 只读列表**：仓库详情中新增 Issues 区（位于 PR 区之后）：
+  - Host `GET /github/issues?name=owner/repo&state=open|closed&page=1`：每页 30 条，GitHub Issues API 中的
+    PR 条目会被过滤掉；返回 number/title/state/author/labels/comments/createdAt/updatedAt/htmlUrl/hasMore；
+    走 10 秒读缓存。
+  - 客户端独立 `RepoIssuesSection`：open/closed 标签、刷新、本地筛选（标题/作者/标签/编号）、加载更多、
+    点击在浏览器打开 GitHub Issue；错误复用限流/权限/网络分类与重试。
+- 测试：pulls 测试补 issues 列表 URL、PR 过滤、字段映射、closed 第二页与路径校验；契约测试补 Issues 区；
+  17 个测试文件全过。
+
 ## [1.27.0] - 2026-12-22
 
 ### 安全与舒适度

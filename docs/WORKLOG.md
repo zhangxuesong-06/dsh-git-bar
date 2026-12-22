@@ -111,6 +111,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-20 | v1.25.1 | **DSH 0.3.0-rc.4 兼容**：cordis.patch.yml 的 `!!js` 改为真正的 YAML 标量标签（修复 disabled entry 校验）；engines.dsh 改 ^0.3.0-rc.4；webServer.register 显式 auth:'required' |
 | 12-22 | v1.26.0 | **PR 舒适度**：列表行展示增删行数与评论数；讨论 15s 客户端缓存 + 刷新按钮；评论/评审头点击跳转 GitHub |
 | 12-22 | v1.27.0 | **链接安全 + 错误反馈**：safeHttpUrl 统一约束所有 window.open（repo.homepage/ref/commit/markdown/外部打开/PR）；仓库列表与贡献图错误区分 rate-limit/forbidden/bad-credentials/network |
+| 12-22 | v1.28.0 | **GitHub Issues 只读列表**：`/github/issues`（每页 30、过滤 PR、10s 缓存）；仓库详情独立 `RepoIssuesSection`（open/closed、刷新、筛选、加载更多、跳转 GitHub） |
 
 ## 4. 关键决策（含理由）
 

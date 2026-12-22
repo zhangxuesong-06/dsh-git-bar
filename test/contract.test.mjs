@@ -526,6 +526,15 @@ check(
   'PR comments feature missing',
 )
 check(
+  'host+client: GitHub Issues read-only section exists',
+  /async function githubIssues/.test(host)
+    && /step === 'issues'/.test(host)
+    && /function RepoIssuesSection/.test(client)
+    && /h\(RepoIssuesSection/.test(client)
+    && /githubIssuesTitle/.test(client),
+  'GitHub Issues section missing',
+)
+check(
   'client: external link helpers are http(s)-guarded',
   /function safeHttpUrl/.test(client)
     && /safeHttpUrl\(repo && repo\.homepage\)/.test(client)

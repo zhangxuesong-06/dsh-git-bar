@@ -443,6 +443,60 @@ queued(() => json({ message: 'Not Found' }, { status: 404 }))
 const state404 = await ask('/dsh-git-bar/github/pr/state', 'POST', { name: 'o/r', number: 404, state: 'closed' })
 check('pr/state: missing PR reports pr-not-found', state404.ok === false && state404.reason === 'pr-not-found', JSON.stringify(state404))
 
+// ── issues ───────────────────────────────────────────────────────────────
+queued((url) => {
+  check(
+    'issues: list URL and auth are correct',
+    url === 'https://api.github.com/repos/o/r/issues?state=open&per_page=30&page=1&sort=updated&direction=desc',
+    url,
+  )
+  return json([
+    {
+      number: 12,
+      title: 'Broken build',
+      state: 'open',
+      user: { login: 'octo' },
+      labels: [{ name: 'bug' }, { name: 'ci' }],
+      comments: 3,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-02T00:00:00Z',
+      html_url: 'https://github.com/o/r/issues/12',
+    },
+    { number: 13, title: 'A PR shown by the issues API', state: 'open', user: { login: 'octo' }, pull_request: { url: 'x' } },
+    { number: 0, title: 'invalid' },
+  ])
+})
+const issuesOpen = await ask('/dsh-git-bar/github/issues?name=o/r&state=open')
+check(
+  'issues: pull requests are filtered out and fields are mapped',
+  issuesOpen.ok === true
+    && issuesOpen.issues.length === 1
+    && issuesOpen.issues[0].number === 12
+    && issuesOpen.issues[0].title === 'Broken build'
+    && issuesOpen.issues[0].author === 'octo'
+    && issuesOpen.issues[0].labels.length === 2
+    && issuesOpen.issues[0].comments === 3
+    && issuesOpen.issues[0].htmlUrl === 'https://github.com/o/r/issues/12'
+    && issuesOpen.hasMore === false,
+  JSON.stringify(issuesOpen),
+)
+queued((url) => {
+  check(
+    'issues: closed page two reaches GitHub',
+    url === 'https://api.github.com/repos/o/r/issues?state=closed&per_page=30&page=2&sort=updated&direction=desc',
+    url,
+  )
+  return json([])
+})
+const issuesClosed = await ask('/dsh-git-bar/github/issues?name=o/r&state=closed&page=2')
+check(
+  'issues: closed page two is mapped',
+  issuesClosed.ok === true && issuesClosed.state === 'closed' && issuesClosed.page === 2 && issuesClosed.issues.length === 0,
+  JSON.stringify(issuesClosed),
+)
+const issuesBad = await ask('/dsh-git-bar/github/issues?name=' + encodeURIComponent('../x'))
+check('issues: dot-segment repo names are rejected', issuesBad.ok === false && issuesBad.reason === 'bad-repo', JSON.stringify(issuesBad))
+
 // ── signed out ───────────────────────────────────────────────────────────
 rmSync(join(dataDir, 'github-token.json'), { force: true })
 const signedOut = await ask('/dsh-git-bar/github/pulls?name=o/r')

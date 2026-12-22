@@ -260,6 +260,14 @@ window.__ModuleLoader__.load({
       githubPrMergeBlocked: '被分支保护或检查阻止，暂时不能合并',
       githubPrLoadMore: '加载更多',
       githubPrNoMatch: '没有匹配的 PR',
+      githubIssuesTitle: 'Issues',
+      githubIssuesSearchPlaceholder: '筛选 Issue（标题/作者/标签）',
+      githubIssuesEmptyOpen: '没有打开的 Issue',
+      githubIssuesEmptyClosed: '没有已关闭的 Issue',
+      githubIssuesNoMatch: '没有匹配的 Issue',
+      githubIssuesLoadMore: '加载更多 Issue',
+      githubIssuesLoadFail: 'Issues 加载失败',
+      githubIssuesRetry: '重试',
       githubPrSearchPlaceholder: '筛选 PR（标题/分支/作者）',
       githubPrDetails: '详情',
       githubPrHide: '收起',
@@ -940,6 +948,14 @@ window.__ModuleLoader__.load({
       githubPrMergeBlocked: 'Blocked by branch protection or required checks',
       githubPrLoadMore: 'Load more',
       githubPrNoMatch: 'No matching pull requests',
+      githubIssuesTitle: 'Issues',
+      githubIssuesSearchPlaceholder: 'Filter issues (title/author/label)',
+      githubIssuesEmptyOpen: 'No open issues',
+      githubIssuesEmptyClosed: 'No closed issues',
+      githubIssuesNoMatch: 'No matching issues',
+      githubIssuesLoadMore: 'Load more issues',
+      githubIssuesLoadFail: 'Failed to load issues',
+      githubIssuesRetry: 'Retry',
       githubPrSearchPlaceholder: 'Filter PRs (title/branch/author)',
       githubPrDetails: 'Details',
       githubPrHide: 'Hide',
@@ -6371,6 +6387,319 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** Repository issues (read-only). Own state so loading them never re-renders the account page. */
+    function RepoIssuesSection(props) {
+      var t = props.t || translate
+      var repoName = toText(props.repoName)
+      var viewHook = useState({
+        issues: [],
+        pending: true,
+        error: '',
+        detail: '',
+        state: 'open',
+        query: '',
+        page: 1,
+        hasMore: false,
+        morePending: false,
+        notice: ''
+      })
+      var view = viewHook[0]
+      var setView = viewHook[1]
+      var alive = useRef(true)
+      var abort = useRef(null)
+
+      function loadIssues(fullName, requestedState, options) {
+        var name = toText(fullName)
+        if (!name) return
+        var wanted = requestedState === 'closed' ? 'closed' : 'open'
+        var opts = options && typeof options === 'object' ? options : {}
+        var page = Math.max(1, Math.min(1000, Number(opts.page) || 1))
+        var append = opts.append === true
+        try {
+          if (abort.current) abort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        abort.current = null
+        setView(function (previous) {
+          return Object.assign({}, previous, {
+            pending: append !== true,
+            morePending: append === true,
+            error: '',
+            detail: '',
+            state: wanted,
+            page: append === true ? previous.page : page,
+            hasMore: append === true ? previous.hasMore : false
+          })
+        })
+        abort.current = requestJson(
+          withQuery(GITHUB_BASE + '/issues', [
+            { key: 'name', value: name },
+            { key: 'state', value: wanted },
+            { key: 'page', value: String(page) }
+          ]),
+          null,
+          function (result) {
+            abort.current = null
+            if (!alive.current) return
+            if (result && result.ok === true) {
+              var incoming = Array.isArray(result.issues) ? result.issues : []
+              setView(function (previous) {
+                var merged = append ? previous.issues.slice() : []
+                var seen = {}
+                merged.forEach(function (issue) {
+                  seen[Number(issue && issue.number) || 0] = true
+                })
+                incoming.forEach(function (issue) {
+                  var issueNumber = Number(issue && issue.number) || 0
+                  if (issueNumber > 0 && !seen[issueNumber]) {
+                    seen[issueNumber] = true
+                    merged.push(issue)
+                  }
+                })
+                return Object.assign({}, previous, {
+                  pending: false,
+                  morePending: false,
+                  issues: merged,
+                  page: Number(result.page) || page,
+                  hasMore: result.hasMore === true,
+                  error: '',
+                  detail: ''
+                })
+              })
+              return
+            }
+            setView(function (previous) {
+              return Object.assign({}, previous, {
+                pending: false,
+                morePending: false,
+                issues: append ? previous.issues : [],
+                error: toText(result && result.reason) || 'error',
+                detail: githubDetailText(result && result.detail)
+              })
+            })
+          }
+        )
+      }
+
+      function openIssue(issue) {
+        var url = safeHttpUrl(issue && issue.htmlUrl)
+        if (!url) return
+        var opened = null
+        try {
+          if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
+            opened = window.open(url, '_blank', 'noopener,noreferrer')
+          }
+        } catch (error) {
+          opened = null
+        }
+        if (!opened) {
+          copyClientText(url)
+          setView(function (previous) {
+            return Object.assign({}, previous, { notice: t('githubLinkCopied') })
+          })
+        }
+      }
+
+      useEffect(function () {
+        alive.current = true
+        setView({
+          issues: [],
+          pending: true,
+          error: '',
+          detail: '',
+          state: 'open',
+          query: '',
+          page: 1,
+          hasMore: false,
+          morePending: false,
+          notice: ''
+        })
+        loadIssues(repoName, 'open', { page: 1 })
+        return function () {
+          alive.current = false
+          try {
+            if (abort.current) abort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          abort.current = null
+        }
+      }, [repoName])
+
+      try {
+        var issueHead = h(
+          'div',
+          { className: 'gitbar-pr-head', key: 'issues-head' },
+          h(
+            'span',
+            { className: 'gitbar-repo-section-title' },
+            t('githubIssuesTitle') + (view.issues.length > 0 ? ' · ' + String(view.issues.length) : '')
+          ),
+          h('span', { className: 'gitbar-spacer' }),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-pr-tab' + (view.state === 'open' ? ' gitbar-pr-tab-active' : ''),
+              onClick: function () { loadIssues(repoName, 'open', { page: 1 }) }
+            },
+            t('githubPrStateOpen')
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-pr-tab' + (view.state === 'closed' ? ' gitbar-pr-tab-active' : ''),
+              onClick: function () { loadIssues(repoName, 'closed', { page: 1 }) }
+            },
+            t('githubPrStateClosed')
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-btn gitbar-github-btn',
+              disabled: view.pending,
+              onClick: function () { loadIssues(repoName, view.state, { page: 1 }) }
+            },
+            t('githubPullsRefresh')
+          )
+        )
+        var issueSearch = h('input', {
+          type: 'text',
+          className: 'gitbar-pr-search',
+          value: view.query,
+          placeholder: t('githubIssuesSearchPlaceholder'),
+          'aria-label': t('githubIssuesSearchPlaceholder'),
+          onChange: function (event) {
+            setView(function (previous) {
+              return Object.assign({}, previous, { query: event && event.target ? event.target.value : '' })
+            })
+          }
+        })
+        var issueList = null
+        if (view.pending) {
+          issueList = h('div', { className: 'gitbar-repo-hint', key: 'issues-loading' }, t('loading'))
+        } else if (view.error) {
+          issueList = h(
+            'div',
+            { className: 'gitbar-pr-error', key: 'issues-error', role: 'alert' },
+            h('span', null, githubLoadErrorText(t, view.error, 'githubIssuesLoadFail')),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'gitbar-btn gitbar-github-btn',
+                onClick: function () { loadIssues(repoName, view.state, { page: 1 }) }
+              },
+              t('githubIssuesRetry')
+            )
+          )
+        } else if (view.issues.length === 0) {
+          issueList = h(
+            'div',
+            { className: 'gitbar-repo-hint', key: 'issues-empty' },
+            view.state === 'closed' ? t('githubIssuesEmptyClosed') : t('githubIssuesEmptyOpen')
+          )
+        } else {
+          var issueNeedle = toText(view.query).trim().toLowerCase()
+          var visibleIssues = issueNeedle === ''
+            ? view.issues
+            : view.issues.filter(function (issue) {
+              var text =
+                toText(issue && issue.title) + '\n' +
+                toText(issue && issue.author) + '\n' +
+                (Array.isArray(issue && issue.labels) ? issue.labels.join('\n') : '') + '\n#' +
+                String(Number(issue && issue.number) || 0)
+              return text.toLowerCase().includes(issueNeedle)
+            })
+          if (visibleIssues.length === 0) {
+            issueList = h('div', { className: 'gitbar-repo-hint', key: 'issues-no-match' }, t('githubIssuesNoMatch'))
+          } else {
+            issueList = h(
+              'div',
+              { className: 'gitbar-pr-list', key: 'issues-list' },
+              visibleIssues.map(function (issue) {
+                var issueNumber = Number(issue && issue.number) || 0
+                var issueLabels = Array.isArray(issue && issue.labels) ? issue.labels : []
+                var issueComments = Number(issue && issue.comments) || 0
+                var issueUpdatedMs = Date.parse(toText(issue && issue.updatedAt))
+                var issueUpdatedText = isFinite(issueUpdatedMs)
+                  ? formatAgoText(t, issueUpdatedMs, Date.now())
+                  : toText(issue && issue.updatedAt)
+                return h(
+                  'div',
+                  { className: 'gitbar-pr-row', key: 'issue-' + String(issueNumber) },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'gitbar-pr-main',
+                      title: toText(issue && issue.htmlUrl),
+                      onClick: function () { openIssue(issue) }
+                    },
+                    h('span', { className: 'gitbar-pr-number' }, '#' + String(issueNumber)),
+                    h('span', { className: 'gitbar-pr-title' }, toText(issue && issue.title))
+                  ),
+                  h(
+                    'div',
+                    { className: 'gitbar-pr-meta' },
+                    h(
+                      'span',
+                      { className: 'gitbar-github-chip' },
+                      toText(issue && issue.state) === 'closed' ? t('githubPrStateClosed') : t('githubPrStateOpen')
+                    ),
+                    h(
+                      'span',
+                      { className: 'gitbar-pr-branches' },
+                      (toText(issue && issue.author) ? toText(issue && issue.author) + ' · ' : '') + issueUpdatedText
+                    ),
+                    issueLabels.slice(0, 3).map(function (label, index) {
+                      return h('span', { className: 'gitbar-github-chip', key: 'label-' + index }, toText(label))
+                    }),
+                    issueComments > 0
+                      ? h(
+                        'span',
+                        { className: 'gitbar-pr-stat' },
+                        toText(t('githubPrCommentCount')).replace('{n}', String(issueComments))
+                      )
+                      : null
+                  )
+                )
+              })
+            )
+          }
+        }
+        var issueMore = view.hasMore && !view.pending && !view.error
+          ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-btn gitbar-github-btn gitbar-pr-more',
+              disabled: view.morePending,
+              onClick: function () {
+                if (view.morePending || !view.hasMore) return
+                loadIssues(repoName, view.state, { page: view.page + 1, append: true })
+              }
+            },
+            view.morePending ? t('loading') : t('githubIssuesLoadMore')
+          )
+          : null
+        return h(
+          'div',
+          { className: 'gitbar-repo-section gitbar-pr-section gitbar-issue-section' },
+          issueHead,
+          view.notice ? h('div', { className: 'gitbar-pr-notice', role: 'status' }, view.notice) : null,
+          issueSearch,
+          issueList,
+          issueMore
+        )
+      } catch (error) {
+        return h('div', { className: 'gitbar-repo-section gitbar-pr-section' }, h('div', { className: 'gitbar-repo-hint' }, t('error')))
+      }
+    }
+
     // main panel: two columns — account (left) and repositories (right).
     function GithubAccountPage(props) {
       var t = props.t || translate
@@ -7547,6 +7876,13 @@ window.__ModuleLoader__.load({
             onRefreshRepo: function () {
               if (detailName) loadRepoDetail(detailName, true)
             }
+          })
+        )
+        repoDetailBody.push(
+          h(RepoIssuesSection, {
+            key: 'issues-' + (toText(detailRepo.fullName) || detailName),
+            t: t,
+            repoName: toText(detailRepo.fullName) || detailName
           })
         )
 

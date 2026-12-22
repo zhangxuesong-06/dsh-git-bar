@@ -4305,6 +4305,50 @@ async function githubPulls(ctx, fullName, requestedState, requestedPage) {
   return { ok: true, repo: name, state, page, perPage, hasMore: raw.length >= perPage, pulls }
 }
 
+/** Shape one issue for the browser, excluding pull requests from the Issues API. */
+function githubIssueSummary(issue) {
+  const item = issue && typeof issue === 'object' ? issue : {}
+  return {
+    number: Number(item.number) || 0,
+    title: asText(item.title),
+    state: asText(item.state),
+    author: asText(item.user && item.user.login),
+    labels: (Array.isArray(item.labels) ? item.labels : [])
+      .map((label) => asText(label && typeof label === 'object' ? label.name : label))
+      .filter((name) => name !== '')
+      .slice(0, 10),
+    comments: Number(item.comments) || 0,
+    createdAt: asText(item.created_at),
+    updatedAt: asText(item.updated_at),
+    htmlUrl: asText(item.html_url),
+    isPullRequest: Boolean(item.pull_request),
+  }
+}
+
+/** List repository issues (open/closed/all), 30 per page; pull requests are filtered out. */
+async function githubIssues(ctx, fullName, requestedState, requestedPage) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(fullName)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const wanted = String(requestedState ?? 'open').trim().toLowerCase()
+  const state = GITHUB_PR_STATES.has(wanted) ? wanted : 'open'
+  const page = Math.max(1, Math.min(1000, Number(requestedPage) || 1))
+  const perPage = 30
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const result = await githubRequest(
+    `/repos/${encoded}/issues?state=${state}&per_page=${perPage}&page=${page}&sort=updated&direction=desc`,
+    { token: access.token },
+  )
+  if (!result.ok) return { ok: false, reason: result.reason ?? 'http-error', detail: result.detail ?? '' }
+  const raw = Array.isArray(result.data) ? result.data : []
+  const issues = raw
+    .filter((item) => item && typeof item === 'object' && !item.pull_request)
+    .map(githubIssueSummary)
+    .filter((issue) => issue.number > 0 && issue.title !== '')
+  return { ok: true, repo: name, state, page, perPage, hasMore: raw.length >= perPage, issues }
+}
+
 /** Read issue comments and reviews for one PR (used by the inline discussion view). */
 async function githubPrComments(ctx, fullName, requestedNumber) {
   const access = await githubAccessToken(ctx)
@@ -6241,7 +6285,7 @@ async function handle(ctx, req, res) {
         send(200, await githubStatus(ctx))
         return
       }
-      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls' && step !== 'pr/detail' && step !== 'pr/comments') {
+      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls' && step !== 'pr/detail' && step !== 'pr/comments' && step !== 'issues') {
         send(405, { ok: false, reason: 'method-not-allowed' })
         return
       }
@@ -6418,6 +6462,20 @@ async function handle(ctx, req, res) {
           200,
           await cachedGithubRead('gh-pr-comments|' + url.search, () =>
             githubPrComments(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('number') ?? ''),
+          ),
+        )
+        return
+      }
+      if (step === 'issues') {
+        send(
+          200,
+          await cachedGithubRead('gh-issues|' + url.search, () =>
+            githubIssues(
+              ctx,
+              url.searchParams.get('name') ?? '',
+              url.searchParams.get('state') ?? 'open',
+              url.searchParams.get('page') ?? '1',
+            ),
           ),
         )
         return
