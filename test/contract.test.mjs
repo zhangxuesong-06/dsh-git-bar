@@ -535,6 +535,15 @@ check(
   'GitHub Issues section missing',
 )
 check(
+  'host+client: issue detail is read and expandable',
+  /async function githubIssueDetail/.test(host)
+    && /step === 'issue'/.test(host)
+    && /function toggleIssueDetail/.test(client)
+    && /githubIssueDetails/.test(client)
+    && /githubIssueCommentsTitle/.test(client),
+  'Issue detail missing',
+)
+check(
   'client: external link helpers are http(s)-guarded',
   /function safeHttpUrl/.test(client)
     && /safeHttpUrl\(repo && repo\.homepage\)/.test(client)

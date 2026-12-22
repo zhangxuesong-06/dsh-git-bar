@@ -268,6 +268,14 @@ window.__ModuleLoader__.load({
       githubIssuesLoadMore: '加载更多 Issue',
       githubIssuesLoadFail: 'Issues 加载失败',
       githubIssuesRetry: '重试',
+      githubIssueDetails: '详情',
+      githubIssueHide: '收起',
+      githubIssueNoBody: '没有描述',
+      githubIssueNotFound: 'Issue 不存在',
+      githubNotAnIssue: '该编号不是 Issue',
+      githubIssueCommentsTitle: '评论',
+      githubIssueNoComments: '暂无评论',
+      githubIssuesCommentsFail: '评论加载失败',
       githubPrSearchPlaceholder: '筛选 PR（标题/分支/作者）',
       githubPrDetails: '详情',
       githubPrHide: '收起',
@@ -970,6 +978,14 @@ window.__ModuleLoader__.load({
       githubIssuesLoadMore: 'Load more issues',
       githubIssuesLoadFail: 'Failed to load issues',
       githubIssuesRetry: 'Retry',
+      githubIssueDetails: 'Details',
+      githubIssueHide: 'Hide',
+      githubIssueNoBody: 'No description',
+      githubIssueNotFound: 'Issue not found',
+      githubNotAnIssue: 'That number is not an issue',
+      githubIssueCommentsTitle: 'Comments',
+      githubIssueNoComments: 'No comments',
+      githubIssuesCommentsFail: 'Failed to load comments',
       githubPrSearchPlaceholder: 'Filter PRs (title/branch/author)',
       githubPrDetails: 'Details',
       githubPrHide: 'Hide',
@@ -6433,12 +6449,17 @@ window.__ModuleLoader__.load({
         page: 1,
         hasMore: false,
         morePending: false,
+        expanded: 0,
+        issueDetail: null,
+        issueDetailPending: false,
+        issueDetailError: '',
         notice: ''
       })
       var view = viewHook[0]
       var setView = viewHook[1]
       var alive = useRef(true)
       var abort = useRef(null)
+      var detailAbort = useRef(null)
 
       function loadIssues(fullName, requestedState, options) {
         var name = toText(fullName)
@@ -6533,6 +6554,60 @@ window.__ModuleLoader__.load({
         }
       }
 
+      function toggleIssueDetail(number) {
+        try {
+          if (detailAbort.current) detailAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        detailAbort.current = null
+        if (view.expanded === number) {
+          setView(function (previous) {
+            return Object.assign({}, previous, {
+              expanded: 0,
+              issueDetail: null,
+              issueDetailPending: false,
+              issueDetailError: ''
+            })
+          })
+          return
+        }
+        setView(function (previous) {
+          return Object.assign({}, previous, {
+            expanded: number,
+            issueDetail: null,
+            issueDetailPending: true,
+            issueDetailError: ''
+          })
+        })
+        detailAbort.current = requestJson(
+          withQuery(GITHUB_BASE + '/issue', [
+            { key: 'name', value: repoName },
+            { key: 'number', value: String(number) }
+          ]),
+          null,
+          function (result) {
+            detailAbort.current = null
+            if (!alive.current) return
+            setView(function (previous) {
+              if (previous.expanded !== number) return previous
+              if (result && result.ok === true && result.issue) {
+                return Object.assign({}, previous, {
+                  issueDetail: result.issue,
+                  issueDetailPending: false,
+                  issueDetailError: ''
+                })
+              }
+              return Object.assign({}, previous, {
+                issueDetail: null,
+                issueDetailPending: false,
+                issueDetailError: toText(result && result.reason) || 'error'
+              })
+            })
+          }
+        )
+      }
+
       useEffect(function () {
         alive.current = true
         setView({
@@ -6545,6 +6620,10 @@ window.__ModuleLoader__.load({
           page: 1,
           hasMore: false,
           morePending: false,
+          expanded: 0,
+          issueDetail: null,
+          issueDetailPending: false,
+          issueDetailError: '',
           notice: ''
         })
         loadIssues(repoName, 'open', { page: 1 })
@@ -6556,6 +6635,12 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
           abort.current = null
+          try {
+            if (detailAbort.current) detailAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          detailAbort.current = null
         }
       }, [repoName])
 
@@ -6697,7 +6782,103 @@ window.__ModuleLoader__.load({
                         toText(t('githubPrCommentCount')).replace('{n}', String(issueComments))
                       )
                       : null
-                  )
+                  ),
+                  h(
+                    'div',
+                    { className: 'gitbar-pr-rowactions' },
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'gitbar-btn gitbar-github-btn',
+                        onClick: function () { toggleIssueDetail(issueNumber) }
+                      },
+                      view.expanded === issueNumber ? t('githubIssueHide') : t('githubIssueDetails')
+                    )
+                  ),
+                  view.expanded === issueNumber
+                    ? h(
+                      'div',
+                      { className: 'gitbar-pr-detail' },
+                      view.issueDetailPending
+                        ? h('div', { className: 'gitbar-repo-hint' }, t('loading'))
+                        : view.issueDetailError
+                          ? h('div', { className: 'gitbar-pr-error', role: 'alert' }, githubPrErrorText(t, view.issueDetailError, ''))
+                          : view.issueDetail
+                            ? (function () {
+                              var detailIssue = view.issueDetail
+                              var detailLabels = Array.isArray(detailIssue.labels) ? detailIssue.labels : []
+                              var detailComments = Array.isArray(detailIssue.comments) ? detailIssue.comments : []
+                              var detailParts = []
+                              if (detailLabels.length > 0) {
+                                detailParts.push(
+                                  h(
+                                    'div',
+                                    { className: 'gitbar-pr-meta', key: 'issue-labels' },
+                                    detailLabels.map(function (label, index) {
+                                      return h('span', { className: 'gitbar-github-chip', key: 'detail-label-' + index }, toText(label))
+                                    })
+                                  )
+                                )
+                              }
+                              detailParts.push(
+                                h(
+                                  'div',
+                                  { className: 'gitbar-pr-bodytext', key: 'issue-body' },
+                                  toText(detailIssue.body) || t('githubIssueNoBody')
+                                )
+                              )
+                              if (detailComments.length > 0) {
+                                detailParts.push(
+                                  h(
+                                    'div',
+                                    { className: 'gitbar-pr-comments', key: 'issue-comments' },
+                                    h(
+                                      'div',
+                                      { className: 'gitbar-pr-subtitle' },
+                                      t('githubIssueCommentsTitle') + ' · ' + String(detailComments.length)
+                                    ),
+                                    h(
+                                      'div',
+                                      { className: 'gitbar-pr-commentlist' },
+                                      detailComments.slice(0, 10).map(function (comment, index) {
+                                        return h(
+                                          'div',
+                                          { className: 'gitbar-pr-comment', key: 'issue-comment-' + index },
+                                          h(
+                                            'button',
+                                            {
+                                              type: 'button',
+                                              className: 'gitbar-pr-comment-head',
+                                              title: toText(comment.htmlUrl),
+                                              onClick: function () { openIssue({ htmlUrl: comment.htmlUrl }) }
+                                            },
+                                            (toText(comment.author) || '?') + ' · ' + toText(comment.createdAt)
+                                          ),
+                                          h('div', { className: 'gitbar-pr-comment-body' }, toText(comment.body))
+                                        )
+                                      })
+                                    )
+                                  )
+                                )
+                              } else if (detailIssue.commentsError) {
+                                detailParts.push(
+                                  h(
+                                    'div',
+                                    { className: 'gitbar-repo-hint', key: 'issue-comments-error' },
+                                    githubLoadErrorText(t, detailIssue.commentsError, 'githubIssuesCommentsFail')
+                                  )
+                                )
+                              } else {
+                                detailParts.push(
+                                  h('div', { className: 'gitbar-repo-hint', key: 'issue-comments-empty' }, t('githubIssueNoComments'))
+                                )
+                              }
+                              return h('div', { className: 'gitbar-pr-comments' }, detailParts)
+                            })()
+                            : null
+                    )
+                    : null
                 )
               })
             )
@@ -14782,6 +14963,8 @@ window.__ModuleLoader__.load({
       if (safe === 'bad-branch' || safe === 'same-branch') return t('githubPrBranchInvalid')
       if (safe === 'body-too-long') return t('githubPrBodyTooLong')
       if (safe === 'pr-not-found') return t('githubPrNotFound')
+      if (safe === 'issue-not-found') return t('githubIssueNotFound')
+      if (safe === 'not-an-issue') return t('githubNotAnIssue')
       if (safe === 'bad-method') return t('githubPrBadMethod')
       if (safe === 'already-merged') return t('githubPrMergedCannotChange')
       if (safe === 'payload-too-large') return t('githubPrPayloadTooLarge')

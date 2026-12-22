@@ -113,6 +113,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-22 | v1.27.0 | **链接安全 + 错误反馈**：safeHttpUrl 统一约束所有 window.open（repo.homepage/ref/commit/markdown/外部打开/PR）；仓库列表与贡献图错误区分 rate-limit/forbidden/bad-credentials/network |
 | 12-22 | v1.28.0 | **GitHub Issues 只读列表**：`/github/issues`（每页 30、过滤 PR、10s 缓存）；仓库详情独立 `RepoIssuesSection`（open/closed、刷新、筛选、加载更多、跳转 GitHub） |
 | 12-22 | v1.29.0 | **PR 信息本地化**：PR summary 增加 labels（最多 10），列表显示前 3 个标签；check 结论与 review 状态按中英文显示 |
+| 12-22 | v1.30.0 | **Issue 详情只读**：`/github/issue`（issue + 50 评论，PR 编号拒绝，评论失败降级）；Issues 行内详情展示标签/正文/评论并可点击评论跳转 |
 
 ## 4. 关键决策（含理由）
 

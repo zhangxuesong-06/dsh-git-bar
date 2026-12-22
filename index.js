@@ -4353,6 +4353,54 @@ async function githubIssues(ctx, fullName, requestedState, requestedPage) {
   return { ok: true, repo: name, state, page, perPage, hasMore: raw.length >= perPage, issues }
 }
 
+/** Read one issue's body and up to 50 comments for the inline detail view. */
+async function githubIssueDetail(ctx, fullName, requestedNumber) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(fullName)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const number = githubPrNumber(requestedNumber)
+  if (number === 0) return { ok: false, reason: 'bad-number' }
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const [issueResult, commentsResult] = await Promise.all([
+    githubRequest(`/repos/${encoded}/issues/${number}`, { token: access.token }),
+    githubRequest(`/repos/${encoded}/issues/${number}/comments?per_page=50`, { token: access.token }),
+  ])
+  if (!issueResult.ok) {
+    return {
+      ok: false,
+      reason: issueResult.status === 404 ? 'issue-not-found' : (issueResult.reason ?? 'http-error'),
+      detail: issueResult.detail ?? '',
+      status: issueResult.status ?? 0,
+    }
+  }
+  const data = issueResult.data && typeof issueResult.data === 'object' ? issueResult.data : {}
+  if (data.pull_request) return { ok: false, reason: 'not-an-issue' }
+  const summary = githubIssueSummary(data)
+  if (summary.number === 0) return { ok: false, reason: 'issue-not-found' }
+  const comments = (commentsResult.ok && Array.isArray(commentsResult.data) ? commentsResult.data : [])
+    .filter((comment) => comment && typeof comment === 'object')
+    .map((comment) => ({
+      id: Number(comment.id) || 0,
+      author: asText(comment.user && comment.user.login),
+      body: asText(comment.body),
+      createdAt: asText(comment.created_at),
+      htmlUrl: asText(comment.html_url),
+    }))
+    .filter((comment) => comment.body !== '')
+    .slice(0, 50)
+  return {
+    ok: true,
+    repo: name,
+    number,
+    issue: Object.assign({}, summary, {
+      body: asText(data.body),
+      comments,
+      commentsError: commentsResult.ok ? '' : (commentsResult.reason ?? 'http-error'),
+    }),
+  }
+}
+
 /** Read issue comments and reviews for one PR (used by the inline discussion view). */
 async function githubPrComments(ctx, fullName, requestedNumber) {
   const access = await githubAccessToken(ctx)
@@ -6289,7 +6337,7 @@ async function handle(ctx, req, res) {
         send(200, await githubStatus(ctx))
         return
       }
-      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls' && step !== 'pr/detail' && step !== 'pr/comments' && step !== 'issues') {
+      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls' && step !== 'pr/detail' && step !== 'pr/comments' && step !== 'issues' && step !== 'issue') {
         send(405, { ok: false, reason: 'method-not-allowed' })
         return
       }
@@ -6480,6 +6528,15 @@ async function handle(ctx, req, res) {
               url.searchParams.get('state') ?? 'open',
               url.searchParams.get('page') ?? '1',
             ),
+          ),
+        )
+        return
+      }
+      if (step === 'issue') {
+        send(
+          200,
+          await cachedGithubRead('gh-issue|' + url.search, () =>
+            githubIssueDetail(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('number') ?? ''),
           ),
         )
         return

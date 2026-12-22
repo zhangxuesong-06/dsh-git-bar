@@ -499,6 +499,42 @@ check(
 const issuesBad = await ask('/dsh-git-bar/github/issues?name=' + encodeURIComponent('../x'))
 check('issues: dot-segment repo names are rejected', issuesBad.ok === false && issuesBad.reason === 'bad-repo', JSON.stringify(issuesBad))
 
+queued((url) => {
+  check('issue detail: requests the issue', url === 'https://api.github.com/repos/o/r/issues/12', url)
+  return json({
+    number: 12,
+    title: 'Broken build',
+    state: 'open',
+    body: 'Detailed issue body',
+    user: { login: 'octo' },
+    labels: [{ name: 'bug' }],
+    comments: 1,
+    html_url: 'https://github.com/o/r/issues/12',
+  })
+})
+queued((url) => {
+  check('issue detail: requests issue comments', url === 'https://api.github.com/repos/o/r/issues/12/comments?per_page=50', url)
+  return json([{ id: 5, user: { login: 'rev' }, body: 'Fixed in #15', created_at: '2026-01-03T00:00:00Z', html_url: 'https://github.com/o/r/issues/12#issuecomment-5' }])
+})
+const issueDetail = await ask('/dsh-git-bar/github/issue?name=o/r&number=12')
+check(
+  'issue detail: returns body, labels and comments',
+  issueDetail.ok === true
+    && issueDetail.issue.body === 'Detailed issue body'
+    && issueDetail.issue.labels.length === 1
+    && issueDetail.issue.labels[0] === 'bug'
+    && issueDetail.issue.comments.length === 1
+    && issueDetail.issue.comments[0].author === 'rev'
+    && issueDetail.issue.commentsError === '',
+  JSON.stringify(issueDetail),
+)
+queued(() => json({ number: 13, title: 'A PR', pull_request: { url: 'x' } }))
+queued(() => json([]))
+const issueIsPr = await ask('/dsh-git-bar/github/issue?name=o/r&number=13')
+check('issue detail: pull requests are rejected as not-an-issue', issueIsPr.ok === false && issueIsPr.reason === 'not-an-issue', JSON.stringify(issueIsPr))
+const issueBadNumber = await ask('/dsh-git-bar/github/issue?name=o/r&number=nope')
+check('issue detail: invalid number rejected', issueBadNumber.ok === false && issueBadNumber.reason === 'bad-number', JSON.stringify(issueBadNumber))
+
 // ── signed out ───────────────────────────────────────────────────────────
 rmSync(join(dataDir, 'github-token.json'), { force: true })
 const signedOut = await ask('/dsh-git-bar/github/pulls?name=o/r')

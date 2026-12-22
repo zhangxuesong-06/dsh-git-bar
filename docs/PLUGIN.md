@@ -109,6 +109,7 @@
 | `POST /dsh-git-bar/github/clone` | body `{repo,branch?,root?}`；`owner/repo` / `github.com/...` / 任意 URL（`file:` 也可，测试用）。目录名 `<owner>-<repo>`，目标非空即 `target-exists`；`root` 可以是本机任意可写目录（盘符根目录 `E:\` 也行，`E:` 等价于 `E:\`；缺失目录按需创建，已存在目录绝不 mkdir），token 走 askpass 的 HTTPS 克隆；错误还包括 `not-signed-in`、`bad-repo`、`not-found`、`auth-failed`、`root-unwritable`、`root-not-directory`、`invalid-root`、`clone-failed` |
 | `GET /dsh-git-bar/github/pulls?name=owner/repo&state=open\|closed\|all&page=1` | 每页 30 个 PR：`number/title/state/draft/merged/author/headRef/baseRef/htmlUrl/labels(最多10)/...`，返回 `page/hasMore`；仓库名拒绝 `.`/`..` 段，未登录 `not-signed-in`，限流 `rate-limit`，无权限 `forbidden` |
 | `GET /dsh-git-bar/github/issues?name=owner/repo&state=open\|closed\|all&page=1` | 每页 30 个 Issue（GitHub Issues API 中带 `pull_request` 的条目被过滤）：`number/title/state/author/labels/comments/createdAt/updatedAt/htmlUrl`，返回 `page/hasMore`；10s 读缓存 |
+| `GET /dsh-git-bar/github/issue?name=owner/repo&number=12` | 单个 Issue 详情：摘要字段 + `body`、`comments`（最多 50 条评论：author/body/createdAt/htmlUrl）、`commentsError`；PR 编号返回 `not-an-issue`，不存在 `issue-not-found`；10s 读缓存 |
 | `GET /dsh-git-bar/github/pr/detail?name=owner/repo&number=9` | 单个 PR 详情：摘要字段 + `body`、`baseDefault`、`files`（最多 50：filename/status/additions/deletions/blobUrl）、`checks`（head sha 的 check-runs，最多 20：name/status/conclusion/htmlUrl）；文件或检查接口失败不影响主体；用于合并前 mergeable 预检与行内详情 |
 | `GET /dsh-git-bar/github/pr/comments?name=owner/repo&number=9` | PR 讨论只读视图：`comments`（issue 评论，最多 50：author/body/createdAt/htmlUrl）与 `reviews`（评审，最多 30：author/state/body/submittedAt/htmlUrl）；服务端 10s 读缓存，客户端 15s 缓存并可点「刷新」 |
 | `POST /dsh-git-bar/github/pr/create` | body `{name, head, base, title, body?, draft?}`；校验仓库/分支/标题/描述长度（标题 >256 为 `title-too-long`，描述 >65536 为 `body-too-long`），`head === base` 拒绝；成功返回 `number/title/head/base/draft/htmlUrl`，GitHub 422 返回 `invalid-pr` |
@@ -206,7 +207,7 @@ dsh-git-bar/                # ← 仓库根 = npm 包
 - 写请求保护：所有非 GET/HEAD 路由要求 `Origin` 与 `Host` 同源（http/https），并拒绝 `Sec-Fetch-Site: cross-site`；
   无 Origin、`Origin: null`、非 http(s) 的桌面端来源放行。声明的 `Content-Length` 超过 512KB 直接返回 413
   `payload-too-large`（PR 路由对 chunked 超限 body 也返回同一原因）；GitHub 内容路径拒绝 `.`/`..` 段。
-- GitHub 只读缓存：`github/repos|repo|tree|file|profile|activity|contributions|pulls|pr/detail|pr/comments|issues` 走 10 秒内存缓存
+- GitHub 只读缓存：`github/repos|repo|tree|file|profile|activity|contributions|pulls|pr/detail|pr/comments|issues|issue` 走 10 秒内存缓存
   （仅 `ok:true`，按 URL 键），任何非 GET 清空；`github/repo?fresh=1` 绕过。`DSH_GIT_BAR_DISABLE_ROUTE_CACHE=1`
   同时关闭这层缓存。
 

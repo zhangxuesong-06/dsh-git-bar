@@ -3,6 +3,18 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.30.0] - 2026-12-22
+
+### 功能与舒适度
+
+- **Issue 详情只读视图**：
+  - Host `GET /github/issue?name=owner/repo&number=12`：并行读取 issue 与最多 50 条评论，返回正文、标签、
+    评论（author/body/createdAt/htmlUrl）；PR 编号返回 `not-an-issue`，不存在返回 `issue-not-found`，
+    走 10 秒读缓存。评论接口失败时主体仍返回并带 `commentsError`。
+  - 客户端 Issues 列表每行增加「详情 / 收起」按钮：展开显示全部标签、正文、最新评论（最多 10 条，
+    作者/时间可点击打开 GitHub 评论页）；评论加载失败显示错误提示。
+- 测试：pulls 测试补 issue 详情请求/字段、PR 编号拒绝、非法编号；契约测试补详情 UI 与路由；17 个测试文件全过。
+
 ## [1.29.0] - 2026-12-22
 
 ### 舒适度
