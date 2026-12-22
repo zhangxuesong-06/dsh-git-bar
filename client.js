@@ -268,6 +268,7 @@ window.__ModuleLoader__.load({
       githubPrChecksTitle: '检查',
       githubPrCommentsTitle: '讨论',
       githubPrNoComments: '暂无评论或评审',
+      githubPrCommentCount: '{n} 条评论',
       githubRepoOpenSite: '打开主页',
       githubRepoNotFound: '仓库不存在或无权访问',
       githubRepoBadName: '仓库名称不合法',
@@ -947,6 +948,7 @@ window.__ModuleLoader__.load({
       githubPrChecksTitle: 'Checks',
       githubPrCommentsTitle: 'Discussion',
       githubPrNoComments: 'No comments or reviews yet',
+      githubPrCommentCount: '{n} comments',
       githubRepoOpenSite: 'Open homepage',
       githubRepoNotFound: 'Repository not found or not accessible',
       githubRepoBadName: 'Invalid repository name',
@@ -4919,18 +4921,28 @@ window.__ModuleLoader__.load({
     var githubPrListCache = new Map()
     var GITHUB_PR_DETAIL_TTL_MS = 30_000
     var githubPrDetailCache = new Map()
+    var GITHUB_PR_COMMENTS_TTL_MS = 15_000
+    var githubPrCommentsCache = new Map()
 
     function prDetailCacheKey(name, number) {
       return toText(name).toLowerCase() + '|' + String(Number(number) || 0)
     }
 
+    function prCommentsCacheKey(name, number) {
+      return 'comments|' + prDetailCacheKey(name, number)
+    }
+
     function invalidatePrListCache(name) {
       var prefix = toText(name).toLowerCase() + '|'
+      var commentsPrefix = 'comments|' + prefix
       Array.from(githubPrListCache.keys()).forEach(function (key) {
         if (String(key).indexOf(prefix) === 0) githubPrListCache.delete(key)
       })
       Array.from(githubPrDetailCache.keys()).forEach(function (key) {
         if (String(key).indexOf(prefix) === 0) githubPrDetailCache.delete(key)
+      })
+      Array.from(githubPrCommentsCache.keys()).forEach(function (key) {
+        if (String(key).indexOf(commentsPrefix) === 0) githubPrCommentsCache.delete(key)
       })
     }
 
@@ -5371,13 +5383,26 @@ window.__ModuleLoader__.load({
         )
       }
 
-      function loadPrComments(number) {
+      function loadPrComments(number, force) {
         try {
           if (prCommentsAbort.current) prCommentsAbort.current()
         } catch (error) {
           /* ignore */
         }
         prCommentsAbort.current = null
+        var cacheKey = prCommentsCacheKey(repoName, number)
+        var cached = githubPrCommentsCache.get(cacheKey)
+        if (force !== true && cached && Date.now() - cached.at < GITHUB_PR_COMMENTS_TTL_MS) {
+          setPr(function (previous) {
+            if (previous.expanded !== number) return previous
+            return Object.assign({}, previous, {
+              comments: cached.data,
+              commentsPending: false,
+              commentsError: ''
+            })
+          })
+          return
+        }
         setPr(function (previous) {
           if (previous.expanded !== number) return previous
           return Object.assign({}, previous, { comments: null, commentsPending: true, commentsError: '' })
@@ -5391,14 +5416,23 @@ window.__ModuleLoader__.load({
           function (result) {
             prCommentsAbort.current = null
             if (!alive.current) return
+            var data = null
+            if (result && result.ok === true) {
+              data = {
+                comments: Array.isArray(result.comments) ? result.comments : [],
+                reviews: Array.isArray(result.reviews) ? result.reviews : []
+              }
+              githubPrCommentsCache.set(cacheKey, { at: Date.now(), data: data })
+              if (githubPrCommentsCache.size > 64) {
+                var oldestComments = githubPrCommentsCache.keys().next().value
+                if (oldestComments !== undefined) githubPrCommentsCache.delete(oldestComments)
+              }
+            }
             setPr(function (previous) {
               if (previous.expanded !== number) return previous
-              if (result && result.ok === true) {
+              if (data !== null) {
                 return Object.assign({}, previous, {
-                  comments: {
-                    comments: Array.isArray(result.comments) ? result.comments : [],
-                    reviews: Array.isArray(result.reviews) ? result.reviews : []
-                  },
+                  comments: data,
                   commentsPending: false,
                   commentsError: ''
                 })
@@ -5892,6 +5926,9 @@ window.__ModuleLoader__.load({
                 var number = Number(pull && pull.number) || 0
                 var merged = pull && pull.merged === true
                 var pullState = toText(pull && pull.state)
+                var additionsCount = Number(pull && pull.additions) || 0
+                var deletionsCount = Number(pull && pull.deletions) || 0
+                var commentCount = Number(pull && pull.comments) || 0
                 var chip = merged ? t('githubPrStateMerged') : pullState === 'closed' ? t('githubPrStateClosed') : t('githubPrStateOpen')
                 var canMerge = pullState === 'open' && !merged && pull.draft !== true
                 var confirming = pr.confirm === number
@@ -5930,7 +5967,17 @@ window.__ModuleLoader__.load({
                         toText(pull && pull.headRef) +
                         ' → ' +
                         toText(pull && pull.baseRef)
-                    )
+                    ),
+                    additionsCount > 0 || deletionsCount > 0
+                      ? h('span', { className: 'gitbar-pr-stat' }, '+' + String(additionsCount) + ' -' + String(deletionsCount))
+                      : null,
+                    commentCount > 0
+                      ? h(
+                        'span',
+                        { className: 'gitbar-pr-stat' },
+                        toText(t('githubPrCommentCount')).replace('{n}', String(commentCount))
+                      )
+                      : null
                   ),
                   pr.expanded === number
                     ? h(
@@ -6036,58 +6083,89 @@ window.__ModuleLoader__.load({
                                   )
                                 )
                                 : null,
-                              pr.commentsPending
-                                ? h('div', { className: 'gitbar-repo-hint' }, t('loading'))
-                                : pr.commentsError
-                                  ? h('div', { className: 'gitbar-pr-error' }, githubPrErrorText(t, pr.commentsError, ''))
-                                  : pr.comments
-                                    ? (function () {
-                                      var commentItems = []
-                                      var comments = Array.isArray(pr.comments.comments) ? pr.comments.comments : []
-                                      var reviews = Array.isArray(pr.comments.reviews) ? pr.comments.reviews : []
-                                      if (comments.length === 0 && reviews.length === 0) {
-                                        return h('div', { className: 'gitbar-repo-hint' }, t('githubPrNoComments'))
-                                      }
-                                      comments.slice(0, 10).forEach(function (comment, index) {
-                                        commentItems.push(
-                                          h(
-                                            'div',
-                                            { className: 'gitbar-pr-comment', key: 'comment-' + index },
+                              h(
+                                'div',
+                                { className: 'gitbar-pr-comments' },
+                                h(
+                                  'div',
+                                  { className: 'gitbar-pr-comments-head' },
+                                  h(
+                                    'span',
+                                    { className: 'gitbar-pr-subtitle' },
+                                    t('githubPrCommentsTitle') +
+                                      (pr.comments
+                                        ? ' · ' +
+                                          String(
+                                            (Array.isArray(pr.comments.comments) ? pr.comments.comments.length : 0) +
+                                              (Array.isArray(pr.comments.reviews) ? pr.comments.reviews.length : 0)
+                                          )
+                                        : '')
+                                  ),
+                                  h(
+                                    'button',
+                                    {
+                                      type: 'button',
+                                      className: 'gitbar-btn gitbar-github-btn',
+                                      disabled: pr.commentsPending,
+                                      onClick: function () { loadPrComments(number, true) }
+                                    },
+                                    t('refresh')
+                                  )
+                                ),
+                                pr.commentsPending
+                                  ? h('div', { className: 'gitbar-repo-hint' }, t('loading'))
+                                  : pr.commentsError
+                                    ? h('div', { className: 'gitbar-pr-error' }, githubPrErrorText(t, pr.commentsError, ''))
+                                    : pr.comments
+                                      ? (function () {
+                                        var commentItems = []
+                                        var comments = Array.isArray(pr.comments.comments) ? pr.comments.comments : []
+                                        var reviews = Array.isArray(pr.comments.reviews) ? pr.comments.reviews : []
+                                        if (comments.length === 0 && reviews.length === 0) {
+                                          return h('div', { className: 'gitbar-repo-hint' }, t('githubPrNoComments'))
+                                        }
+                                        comments.slice(0, 10).forEach(function (comment, index) {
+                                          commentItems.push(
                                             h(
                                               'div',
-                                              { className: 'gitbar-pr-comment-head' },
-                                              (toText(comment.author) || '?') + ' · ' + toText(comment.createdAt)
-                                            ),
-                                            h('div', { className: 'gitbar-pr-comment-body' }, toText(comment.body))
+                                              { className: 'gitbar-pr-comment', key: 'comment-' + index },
+                                              h(
+                                                'button',
+                                                {
+                                                  type: 'button',
+                                                  className: 'gitbar-pr-comment-head',
+                                                  title: toText(comment.htmlUrl),
+                                                  onClick: function () { openLink(comment.htmlUrl) }
+                                                },
+                                                (toText(comment.author) || '?') + ' · ' + toText(comment.createdAt)
+                                              ),
+                                              h('div', { className: 'gitbar-pr-comment-body' }, toText(comment.body))
+                                            )
                                           )
-                                        )
-                                      })
-                                      reviews.slice(0, 10).forEach(function (review, index) {
-                                        commentItems.push(
-                                          h(
-                                            'div',
-                                            { className: 'gitbar-pr-comment', key: 'review-' + index },
+                                        })
+                                        reviews.slice(0, 10).forEach(function (review, index) {
+                                          commentItems.push(
                                             h(
                                               'div',
-                                              { className: 'gitbar-pr-comment-head' },
-                                              (toText(review.author) || '?') + ' · ' + toText(review.state) + ' · ' + toText(review.submittedAt)
-                                            ),
-                                            toText(review.body) ? h('div', { className: 'gitbar-pr-comment-body' }, toText(review.body)) : null
+                                              { className: 'gitbar-pr-comment', key: 'review-' + index },
+                                              h(
+                                                'button',
+                                                {
+                                                  type: 'button',
+                                                  className: 'gitbar-pr-comment-head',
+                                                  title: toText(review.htmlUrl),
+                                                  onClick: function () { openLink(review.htmlUrl) }
+                                                },
+                                                (toText(review.author) || '?') + ' · ' + toText(review.state) + ' · ' + toText(review.submittedAt)
+                                              ),
+                                              toText(review.body) ? h('div', { className: 'gitbar-pr-comment-body' }, toText(review.body)) : null
+                                            )
                                           )
-                                        )
-                                      })
-                                      return h(
-                                        'div',
-                                        { className: 'gitbar-pr-comments' },
-                                        h(
-                                          'div',
-                                          { className: 'gitbar-pr-subtitle' },
-                                          t('githubPrCommentsTitle') + ' · ' + String(comments.length + reviews.length)
-                                        ),
-                                        h('div', { className: 'gitbar-pr-commentlist' }, commentItems)
-                                      )
-                                    })()
-                                    : null
+                                        })
+                                        return h('div', { className: 'gitbar-pr-commentlist' }, commentItems)
+                                      })()
+                                      : null
+                              )
                             )
                             : null
                     )
@@ -8203,6 +8281,7 @@ window.__ModuleLoader__.load({
         cancelLogoutConfirm()
         githubPrListCache.clear()
         githubPrDetailCache.clear()
+        githubPrCommentsCache.clear()
         requestJson(withQuery(GITHUB_BASE + '/logout', [{ key: 'session', value: sessionId }]), { method: 'POST', body: '{}' }, function (result) {
           if (!alive.current) return
           if (result && result.ok === true) {
@@ -10150,9 +10229,11 @@ window.__ModuleLoader__.load({
       '.gitbar-pr-check-danger{color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-pr-check-pending{color:var(--dsw-alias-state-warn-primary)}',
       '.gitbar-pr-comments{display:flex;flex-direction:column;gap:3px}',
+      '.gitbar-pr-comments-head{display:flex;align-items:center;justify-content:space-between;gap:6px}',
       '.gitbar-pr-commentlist{display:flex;flex-direction:column;gap:4px;max-height:160px;overflow:auto}',
       '.gitbar-pr-comment{display:flex;flex-direction:column;gap:1px;padding:3px 0;border-top:1px solid var(--dsw-alias-border-l1)}',
-      '.gitbar-pr-comment-head{font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-pr-comment-head{font-size:10.5px;color:var(--dsw-alias-label-secondary);border:none;background:transparent;font-family:inherit;padding:0;text-align:left;cursor:pointer}',
+      '.gitbar-pr-stat{font-size:10.5px;color:var(--dsw-alias-label-secondary);white-space:nowrap}',
       '.gitbar-pr-comment-body{font-size:11.5px;white-space:pre-wrap;word-break:break-word;color:var(--dsw-alias-label-primary)}',
       '.gitbar-pr-notice{font-size:11px;color:var(--dsw-alias-state-success-primary)}',
       '.gitbar-pr-error{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--dsw-alias-state-error-primary)}',
@@ -15166,6 +15247,7 @@ window.__ModuleLoader__.load({
         setError('')
         githubPrListCache.clear()
         githubPrDetailCache.clear()
+        githubPrCommentsCache.clear()
         send(githubUrl('/login', sessionId), { token: token }, function (result) {
           setLoginPending(false)
           setLoginPat('')
@@ -16448,6 +16530,7 @@ window.__ModuleLoader__.load({
         setError('')
         githubPrListCache.clear()
         githubPrDetailCache.clear()
+        githubPrCommentsCache.clear()
         send(githubUrl('/login', sessionId), { token: token }, function (result) {
           setPending('')
           // One-shot token: never keep it in component state.

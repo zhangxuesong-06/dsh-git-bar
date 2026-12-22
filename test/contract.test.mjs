@@ -526,6 +526,15 @@ check(
   'PR comments feature missing',
 )
 check(
+  'client: PR discussion cache, refresh and row stats',
+  /githubPrCommentsCache/.test(client)
+    && /loadPrComments\(number, true\)/.test(client)
+    && /githubPrCommentCount/.test(client)
+    && /gitbar-pr-stat/.test(client)
+    && /gitbar-pr-comment-head/.test(client),
+  'PR discussion polish missing',
+)
+check(
   'client: branch picker has a name filter',
   /branchSearchPlaceholder/.test(client) && /visibleBranches/.test(client) && /branchNoMatch/.test(client),
   'branch filter missing',

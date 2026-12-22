@@ -109,6 +109,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-20 | v1.24.0 | **GitHub 只读缓存 + 账号页重绘减负**：9 个 GitHub GET 路由 10s 缓存（non-GET 清、repo?fresh=1 绕过）；去掉 nowTick 每 30s 全页重渲染、轮询 60s；详情错误区分限流/权限/网络；新增 github-cache 测试 |
 | 12-20 | v1.25.0 | **PR 讨论只读视图 + 分支筛选 + URL 协议校验**：`/github/pr/comments`（issue comments 50 + reviews 30，10s 缓存）；行内详情讨论列表；BranchPicker 筛选；openLink 仅 http(s) |
 | 12-20 | v1.25.1 | **DSH 0.3.0-rc.4 兼容**：cordis.patch.yml 的 `!!js` 改为真正的 YAML 标量标签（修复 disabled entry 校验）；engines.dsh 改 ^0.3.0-rc.4；webServer.register 显式 auth:'required' |
+| 12-22 | v1.26.0 | **PR 舒适度**：列表行展示增删行数与评论数；讨论 15s 客户端缓存 + 刷新按钮；评论/评审头点击跳转 GitHub |
 
 ## 4. 关键决策（含理由）
 
