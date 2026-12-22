@@ -571,6 +571,75 @@ check('issue detail: pull requests are rejected as not-an-issue', issueIsPr.ok =
 const issueBadNumber = await ask('/dsh-git-bar/github/issue?name=o/r&number=nope')
 check('issue detail: invalid number rejected', issueBadNumber.ok === false && issueBadNumber.reason === 'bad-number', JSON.stringify(issueBadNumber))
 
+// ── actions runs ─────────────────────────────────────────────────────────
+queued((url) => {
+  check(
+    'actions: runs URL and auth are correct',
+    url === 'https://api.github.com/repos/o/r/actions/runs?per_page=10&page=1',
+    url,
+  )
+  return json({
+    total_count: 2,
+    workflow_runs: [
+      {
+        id: 100,
+        name: 'CI',
+        display_title: 'Fix bug',
+        event: 'push',
+        status: 'completed',
+        conclusion: 'success',
+        head_branch: 'main',
+        head_sha: 'abc123',
+        html_url: 'https://github.com/o/r/actions/runs/100',
+        run_number: 12,
+        run_attempt: 1,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:01:00Z',
+      },
+      {
+        id: 101,
+        name: 'Deploy',
+        display_title: '',
+        event: 'workflow_dispatch',
+        status: 'in_progress',
+        conclusion: null,
+        head_branch: 'dev',
+        html_url: 'https://github.com/o/r/actions/runs/101',
+        run_number: 3,
+      },
+      { id: 0, name: 'Invalid' },
+    ],
+  })
+})
+const actionsPage = await ask('/dsh-git-bar/github/actions/runs?name=o/r&page=1')
+check(
+  'actions: runs are mapped with status, branch and links',
+  actionsPage.ok === true
+    && actionsPage.runs.length === 2
+    && actionsPage.totalCount === 2
+    && actionsPage.hasMore === false
+    && actionsPage.runs[0].id === 100
+    && actionsPage.runs[0].title === 'Fix bug'
+    && actionsPage.runs[0].name === 'CI'
+    && actionsPage.runs[0].status === 'completed'
+    && actionsPage.runs[0].conclusion === 'success'
+    && actionsPage.runs[0].branch === 'main'
+    && actionsPage.runs[0].runNumber === 12
+    && actionsPage.runs[0].htmlUrl === 'https://github.com/o/r/actions/runs/100'
+    && actionsPage.runs[1].title === 'Deploy'
+    && actionsPage.runs[1].status === 'in_progress'
+    && actionsPage.runs[1].conclusion === '',
+  JSON.stringify(actionsPage),
+)
+queued((url) => {
+  check('actions: page two reaches GitHub', url === 'https://api.github.com/repos/o/r/actions/runs?per_page=10&page=2', url)
+  return json({ total_count: 0, workflow_runs: [] })
+})
+const actionsPageTwo = await ask('/dsh-git-bar/github/actions/runs?name=o/r&page=2')
+check('actions: page two is mapped', actionsPageTwo.ok === true && actionsPageTwo.page === 2 && actionsPageTwo.runs.length === 0, JSON.stringify(actionsPageTwo))
+const actionsBad = await ask('/dsh-git-bar/github/actions/runs?name=' + encodeURIComponent('../x'))
+check('actions: dot-segment repo names are rejected', actionsBad.ok === false && actionsBad.reason === 'bad-repo', JSON.stringify(actionsBad))
+
 // ── signed out ───────────────────────────────────────────────────────────
 rmSync(join(dataDir, 'github-token.json'), { force: true })
 const signedOut = await ask('/dsh-git-bar/github/pulls?name=o/r')

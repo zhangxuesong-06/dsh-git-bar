@@ -533,6 +533,16 @@ check(
   'review error reporting missing',
 )
 check(
+  'host+client: GitHub Actions run list is read and shown',
+  /async function githubActionsRuns/.test(host)
+    && /step === 'actions\/runs'/.test(host)
+    && /function RepoActionsSection/.test(client)
+    && /h\(RepoActionsSection/.test(client)
+    && /githubActionsTitle/.test(client)
+    && /githubActionsLoadMore/.test(client),
+  'GitHub Actions section missing',
+)
+check(
   'host+client: GitHub Issues read-only section exists',
   /async function githubIssues/.test(host)
     && /step === 'issues'/.test(host)

@@ -4463,6 +4463,48 @@ async function githubIssueDetail(ctx, fullName, requestedNumber) {
   }
 }
 
+/** List recent GitHub Actions workflow runs for one repository (10 per page). */
+async function githubActionsRuns(ctx, fullName, requestedPage) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(fullName)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const page = Math.max(1, Math.min(1000, Number(requestedPage) || 1))
+  const perPage = 10
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const result = await githubRequest(`/repos/${encoded}/actions/runs?per_page=${perPage}&page=${page}`, { token: access.token })
+  if (!result.ok) return { ok: false, reason: result.reason ?? 'http-error', detail: result.detail ?? '' }
+  const data = result.data && typeof result.data === 'object' ? result.data : {}
+  const raw = Array.isArray(data.workflow_runs) ? data.workflow_runs : []
+  const runs = raw
+    .filter((run) => run && typeof run === 'object')
+    .map((run) => ({
+      id: Number(run.id) || 0,
+      runNumber: Number(run.run_number) || 0,
+      attempt: Number(run.run_attempt) || 0,
+      name: asText(run.name),
+      title: asText(run.display_title) || asText(run.name),
+      event: asText(run.event),
+      status: asText(run.status),
+      conclusion: asText(run.conclusion),
+      branch: asText(run.head_branch),
+      headSha: asText(run.head_sha),
+      htmlUrl: asText(run.html_url),
+      createdAt: asText(run.created_at),
+      updatedAt: asText(run.updated_at),
+    }))
+    .filter((run) => run.id > 0)
+  return {
+    ok: true,
+    repo: name,
+    page,
+    perPage,
+    hasMore: raw.length >= perPage,
+    totalCount: Number(data.total_count) || 0,
+    runs,
+  }
+}
+
 /** Read issue comments and reviews for one PR (used by the inline discussion view). */
 async function githubPrComments(ctx, fullName, requestedNumber) {
   const access = await githubAccessToken(ctx)
@@ -6412,7 +6454,7 @@ async function handle(ctx, req, res) {
         send(200, await githubStatus(ctx))
         return
       }
-      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls' && step !== 'pr/detail' && step !== 'pr/comments' && step !== 'issues' && step !== 'issue') {
+      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls' && step !== 'pr/detail' && step !== 'pr/comments' && step !== 'issues' && step !== 'issue' && step !== 'actions/runs') {
         send(405, { ok: false, reason: 'method-not-allowed' })
         return
       }
@@ -6612,6 +6654,15 @@ async function handle(ctx, req, res) {
           200,
           await cachedGithubRead('gh-issue|' + url.search, () =>
             githubIssueDetail(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('number') ?? ''),
+          ),
+        )
+        return
+      }
+      if (step === 'actions/runs') {
+        send(
+          200,
+          await cachedGithubRead('gh-actions-runs|' + url.search, () =>
+            githubActionsRuns(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('page') ?? '1'),
           ),
         )
         return

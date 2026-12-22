@@ -276,6 +276,11 @@ window.__ModuleLoader__.load({
       githubIssueCommentsTitle: '评论',
       githubIssueNoComments: '暂无评论',
       githubIssuesCommentsFail: '评论加载失败',
+      githubActionsTitle: 'Actions',
+      githubActionsEmpty: '没有 Actions 运行',
+      githubActionsLoadMore: '加载更多运行',
+      githubActionsLoadFail: 'Actions 加载失败',
+      githubActionsRetry: '重试',
       githubPrSearchPlaceholder: '筛选 PR（标题/分支/作者）',
       githubPrDetails: '详情',
       githubPrHide: '收起',
@@ -987,6 +992,11 @@ window.__ModuleLoader__.load({
       githubIssueCommentsTitle: 'Comments',
       githubIssueNoComments: 'No comments',
       githubIssuesCommentsFail: 'Failed to load comments',
+      githubActionsTitle: 'Actions',
+      githubActionsEmpty: 'No workflow runs',
+      githubActionsLoadMore: 'Load more runs',
+      githubActionsLoadFail: 'Failed to load Actions runs',
+      githubActionsRetry: 'Retry',
       githubPrSearchPlaceholder: 'Filter PRs (title/branch/author)',
       githubPrDetails: 'Details',
       githubPrHide: 'Hide',
@@ -6949,6 +6959,269 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** GitHub Actions workflow runs (read-only). Own state so it never re-renders the account page. */
+    function RepoActionsSection(props) {
+      var t = props.t || translate
+      var repoName = toText(props.repoName)
+      var viewHook = useState({
+        runs: [],
+        pending: true,
+        error: '',
+        detail: '',
+        page: 1,
+        hasMore: false,
+        morePending: false,
+        notice: ''
+      })
+      var view = viewHook[0]
+      var setView = viewHook[1]
+      var alive = useRef(true)
+      var abort = useRef(null)
+
+      function loadRuns(fullName, options) {
+        var name = toText(fullName)
+        if (!name) return
+        var opts = options && typeof options === 'object' ? options : {}
+        var page = Math.max(1, Math.min(1000, Number(opts.page) || 1))
+        var append = opts.append === true
+        try {
+          if (abort.current) abort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        abort.current = null
+        setView(function (previous) {
+          return Object.assign({}, previous, {
+            pending: append !== true,
+            morePending: append === true,
+            error: '',
+            detail: '',
+            page: append === true ? previous.page : page,
+            hasMore: append === true ? previous.hasMore : false
+          })
+        })
+        abort.current = requestJson(
+          withQuery(GITHUB_BASE + '/actions/runs', [
+            { key: 'name', value: name },
+            { key: 'page', value: String(page) }
+          ]),
+          null,
+          function (result) {
+            abort.current = null
+            if (!alive.current) return
+            if (result && result.ok === true) {
+              var incoming = Array.isArray(result.runs) ? result.runs : []
+              setView(function (previous) {
+                var merged = append ? previous.runs.slice() : []
+                var seen = {}
+                merged.forEach(function (run) {
+                  seen[Number(run && run.id) || 0] = true
+                })
+                incoming.forEach(function (run) {
+                  var id = Number(run && run.id) || 0
+                  if (id > 0 && !seen[id]) {
+                    seen[id] = true
+                    merged.push(run)
+                  }
+                })
+                return Object.assign({}, previous, {
+                  pending: false,
+                  morePending: false,
+                  runs: merged,
+                  page: Number(result.page) || page,
+                  hasMore: result.hasMore === true,
+                  error: '',
+                  detail: ''
+                })
+              })
+              return
+            }
+            setView(function (previous) {
+              return Object.assign({}, previous, {
+                pending: false,
+                morePending: false,
+                runs: append ? previous.runs : [],
+                error: toText(result && result.reason) || 'error',
+                detail: githubDetailText(result && result.detail)
+              })
+            })
+          }
+        )
+      }
+
+      function openRun(run) {
+        var url = safeHttpUrl(run && run.htmlUrl)
+        if (!url) return
+        var opened = null
+        try {
+          if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
+            opened = window.open(url, '_blank', 'noopener,noreferrer')
+          }
+        } catch (error) {
+          opened = null
+        }
+        if (!opened) {
+          copyClientText(url)
+          setView(function (previous) {
+            return Object.assign({}, previous, { notice: t('githubLinkCopied') })
+          })
+        }
+      }
+
+      useEffect(function () {
+        alive.current = true
+        setView({
+          runs: [],
+          pending: true,
+          error: '',
+          detail: '',
+          page: 1,
+          hasMore: false,
+          morePending: false,
+          notice: ''
+        })
+        loadRuns(repoName, { page: 1 })
+        return function () {
+          alive.current = false
+          try {
+            if (abort.current) abort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          abort.current = null
+        }
+      }, [repoName])
+
+      try {
+        var actionsHead = h(
+          'div',
+          { className: 'gitbar-pr-head', key: 'actions-head' },
+          h(
+            'span',
+            { className: 'gitbar-repo-section-title' },
+            t('githubActionsTitle') + (view.runs.length > 0 ? ' · ' + String(view.runs.length) : '')
+          ),
+          h('span', { className: 'gitbar-spacer' }),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-btn gitbar-github-btn',
+              disabled: view.pending,
+              onClick: function () { loadRuns(repoName, { page: 1 }) }
+            },
+            t('githubPullsRefresh')
+          )
+        )
+        var actionsList = null
+        if (view.pending) {
+          actionsList = h('div', { className: 'gitbar-repo-hint', key: 'actions-loading' }, t('loading'))
+        } else if (view.error) {
+          actionsList = h(
+            'div',
+            { className: 'gitbar-pr-error', key: 'actions-error', role: 'alert' },
+            h('span', null, githubLoadErrorText(t, view.error, 'githubActionsLoadFail')),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'gitbar-btn gitbar-github-btn',
+                onClick: function () { loadRuns(repoName, { page: 1 }) }
+              },
+              t('githubActionsRetry')
+            )
+          )
+        } else if (view.runs.length === 0) {
+          actionsList = h('div', { className: 'gitbar-repo-hint', key: 'actions-empty' }, t('githubActionsEmpty'))
+        } else {
+          actionsList = h(
+            'div',
+            { className: 'gitbar-pr-list', key: 'actions-list' },
+            view.runs.map(function (run) {
+              var runId = Number(run && run.id) || 0
+              var conclusion = toText(run && run.conclusion).toLowerCase()
+              var runStatus = toText(run && run.status).toLowerCase()
+              var tone =
+                conclusion === 'success'
+                  ? 'ok'
+                  : conclusion === 'failure' ||
+                      conclusion === 'cancelled' ||
+                      conclusion === 'timed_out' ||
+                      conclusion === 'startup_failure' ||
+                      conclusion === 'action_required'
+                    ? 'danger'
+                    : runStatus === 'in_progress' || runStatus === 'queued'
+                      ? 'pending'
+                      : ''
+              var runNumber = Number(run && run.runNumber) || runId
+              var metaParts = [toText(run && run.name), toText(run && run.branch), toText(run && run.event)].filter(function (part) {
+                return part !== ''
+              })
+              return h(
+                'div',
+                { className: 'gitbar-pr-row', key: 'run-' + String(runId) },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-pr-main',
+                    title: toText(run && run.htmlUrl),
+                    onClick: function () { openRun(run) }
+                  },
+                  h('span', { className: 'gitbar-pr-number' }, '#' + String(runNumber)),
+                  h('span', { className: 'gitbar-pr-title' }, toText(run && run.title) || toText(run && run.name))
+                ),
+                h(
+                  'div',
+                  { className: 'gitbar-pr-meta' },
+                  h(
+                    'span',
+                    {
+                      className:
+                        'gitbar-github-chip' +
+                        (tone === 'ok'
+                          ? ' gitbar-pr-confirm-ok'
+                          : tone === 'danger'
+                            ? ' gitbar-pr-confirm-danger'
+                            : '')
+                    },
+                    githubCheckStateText(t, run)
+                  ),
+                  h('span', { className: 'gitbar-pr-branches' }, metaParts.join(' · ')),
+                  h('span', { className: 'gitbar-pr-stat' }, githubTimeText(t, run && run.createdAt))
+                )
+              )
+            })
+          )
+        }
+        var actionsMore = view.hasMore && !view.pending && !view.error
+          ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-btn gitbar-github-btn gitbar-pr-more',
+              disabled: view.morePending,
+              onClick: function () {
+                if (view.morePending || !view.hasMore) return
+                loadRuns(repoName, { page: view.page + 1, append: true })
+              }
+            },
+            view.morePending ? t('loading') : t('githubActionsLoadMore')
+          )
+          : null
+        return h(
+          'div',
+          { className: 'gitbar-repo-section gitbar-pr-section gitbar-actions-section' },
+          actionsHead,
+          view.notice ? h('div', { className: 'gitbar-pr-notice', role: 'status' }, view.notice) : null,
+          actionsList,
+          actionsMore
+        )
+      } catch (error) {
+        return h('div', { className: 'gitbar-repo-section gitbar-pr-section' }, h('div', { className: 'gitbar-repo-hint' }, t('error')))
+      }
+    }
+
     // main panel: two columns — account (left) and repositories (right).
     function GithubAccountPage(props) {
       var t = props.t || translate
@@ -8130,6 +8403,13 @@ window.__ModuleLoader__.load({
         repoDetailBody.push(
           h(RepoIssuesSection, {
             key: 'issues-' + (toText(detailRepo.fullName) || detailName),
+            t: t,
+            repoName: toText(detailRepo.fullName) || detailName
+          })
+        )
+        repoDetailBody.push(
+          h(RepoActionsSection, {
+            key: 'actions-' + (toText(detailRepo.fullName) || detailName),
             t: t,
             repoName: toText(detailRepo.fullName) || detailName
           })

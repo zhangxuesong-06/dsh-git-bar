@@ -3,6 +3,18 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.33.0] - 2026-12-22
+
+### 功能
+
+- **GitHub Actions 运行只读列表**：仓库详情新增 Actions 区（位于 Issues 之后）：
+  - Host `GET /github/actions/runs?name=owner/repo&page=1`：每页 10 条运行，映射 id/runNumber/attempt/
+    name/title/event/status/conclusion/branch/headSha/htmlUrl/createdAt/updatedAt，返回 page/hasMore/totalCount；
+    10 秒读缓存。
+  - 客户端独立 `RepoActionsSection`：刷新、加载更多、点击运行打开 GitHub Actions 页面；状态复用检查结论
+    本地化（通过/失败/进行中/排队中/取消/跳过/超时等），失败复用限流/权限/网络分类与重试。
+- 测试：pulls 测试补 Actions URL、字段映射、第二页与路径校验；契约测试补 Actions 区；17 个测试文件全过。
+
 ## [1.32.1] - 2026-12-22
 
 ### 文档与版本对齐（发布前总检）
