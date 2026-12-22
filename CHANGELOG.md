@@ -3,6 +3,20 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.32.0] - 2026-12-22
+
+### 可测试性与回归保护
+
+- **PR 详情/讨论状态纯函数化**：把展开、收起、详情返回、评论开始、评论返回的状态转换抽成
+  `prDetailExpandState` / `prDetailCollapseState` / `prDetailLoadedState` / `prCommentsBeginState` /
+  `prCommentsLoadedState`，组件内统一使用；这些纯函数通过非枚举的 `__dshGitBarTest` 测试钩子暴露。
+  - `test/client-smoke.test.mjs` 新增 8 条状态断言：打开时清空旧评论、缓存详情立即显示但讨论仍加载、
+    只接受当前 PR 的迟到评论/详情、切换 PR 不串号、收起清空、显式刷新清旧评论、失败原因保留。
+  - 契约测试新增：展开必须先写入 `prDetailExpandState` 再 `loadPrComments(number)`，防止上次的评论串号回归。
+- **并发缓存竞态测试**：`test/github-cache.test.mjs` 使用可延迟的 fetch，验证写操作进行中读取会绕过缓存且不写缓存，
+  写完成后读取重新拉取最新数据，而不是写前旧值。
+- 行为保持不变；17 个测试文件全过，`npm run check` 通过。
+
 ## [1.31.1] - 2026-12-22
 
 ### 修复（安全与稳定性复查）

@@ -52,6 +52,80 @@ try {
   })
   check('client: factory exports inject + apply', api && Array.isArray(api.inject) && api.inject.includes('slots') && typeof api.apply === 'function', JSON.stringify(api && api.inject))
 
+  const hooks = api && api.__dshGitBarTest
+  check('client: PR state pure helpers are exposed for tests', Boolean(hooks && typeof hooks.prDetailExpandState === 'function'), '')
+  if (hooks) {
+    const initial = { expanded: 0, rowDetail: null, detailPending: false, detailError: '', comments: null, commentsPending: false, commentsError: '' }
+    const opened = hooks.prDetailExpandState(initial, 7, null)
+    check(
+      'pr state: opening a PR clears old comments and starts both loads',
+      opened.expanded === 7
+        && opened.rowDetail === null
+        && opened.detailPending === true
+        && opened.comments === null
+        && opened.commentsPending === true
+        && opened.commentsError === ''
+        && initial.expanded === 0,
+      JSON.stringify(opened),
+    )
+    const cached = hooks.prDetailExpandState(Object.assign({}, initial, { expanded: 5, comments: { stale: true } }), 8, { number: 8 })
+    check(
+      'pr state: cached detail opens immediately while discussion still loads',
+      cached.expanded === 8
+        && cached.rowDetail
+        && cached.rowDetail.number === 8
+        && cached.detailPending === false
+        && cached.comments === null
+        && cached.commentsPending === true,
+      JSON.stringify(cached),
+    )
+    const dataA = { comments: [{ body: 'A' }], reviews: [], reviewsError: '' }
+    const loadedA = hooks.prCommentsLoadedState(opened, 7, dataA, '')
+    check(
+      'pr state: comments apply only to their own PR',
+      loadedA.comments === dataA && loadedA.commentsPending === false && loadedA.commentsError === '',
+      JSON.stringify(loadedA),
+    )
+    const stale = hooks.prCommentsLoadedState(cached, 7, dataA, '')
+    check('pr state: late comments for the previous PR are ignored', stale === cached, '')
+    const loadedB = hooks.prCommentsLoadedState(cached, 8, { comments: [{ body: 'B' }], reviews: [] }, '')
+    check(
+      'pr state: switching PR shows only the new PR comments',
+      loadedB.comments.comments[0].body === 'B' && loadedB.commentsPending === false,
+      JSON.stringify(loadedB),
+    )
+    const closed = hooks.prDetailCollapseState(loadedB)
+    check(
+      'pr state: collapse clears detail and comments',
+      closed.expanded === 0
+        && closed.rowDetail === null
+        && closed.detailPending === false
+        && closed.comments === null
+        && closed.commentsPending === false,
+      JSON.stringify(closed),
+    )
+    const begin = hooks.prCommentsBeginState(loadedA, 7)
+    check(
+      'pr state: explicit refresh clears stale comments and shows pending',
+      begin.comments === null && begin.commentsPending === true && begin.commentsError === '',
+      JSON.stringify(begin),
+    )
+    const failed = hooks.prCommentsLoadedState(begin, 7, null, 'rate-limit')
+    check(
+      'pr state: failed comments load reports the reason',
+      failed.comments === null && failed.commentsPending === false && failed.commentsError === 'rate-limit',
+      JSON.stringify(failed),
+    )
+    const detailLoaded = hooks.prDetailLoadedState(opened, 7, { number: 7 }, '')
+    check(
+      'pr state: detail result applies while that PR is open',
+      detailLoaded.rowDetail.number === 7 && detailLoaded.detailPending === false,
+      JSON.stringify(detailLoaded),
+    )
+    const detailStale = hooks.prDetailLoadedState(cached, 7, { number: 7 }, '')
+    check('pr state: late detail for another PR is ignored', detailStale === cached, '')
+  }
+
   const registrations = []
   const ctx = {
     effect(fn) {

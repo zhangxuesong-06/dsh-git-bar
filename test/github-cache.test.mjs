@@ -76,6 +76,47 @@ check(
   JSON.stringify(third),
 )
 
+// A read that starts while a mutation is still in flight must not populate the
+// cache with pre-mutation data (and must not be served a cached snapshot).
+let releaseMutation = null
+let signalMutationStarted = null
+const mutationStarted = new Promise((resolve) => {
+  signalMutationStarted = resolve
+})
+let mutationHandlerStarted = false
+queued(async () => {
+  mutationHandlerStarted = true
+  signalMutationStarted()
+  await new Promise((resolve) => {
+    releaseMutation = resolve
+  })
+  return json({ number: 1, title: 'PR one', state: 'open' })
+})
+const mutationPromise = ask('/dsh-git-bar/github/pr/state', 'POST', { name: 'o/r', number: 1, state: 'closed' })
+await mutationStarted
+check('github cache: mutation is in flight before the concurrent read', mutationHandlerStarted === true, '')
+queued(() => json([{ number: 1, title: 'During mutation', state: 'open' }]))
+const during = await ask('/dsh-git-bar/github/pulls?name=o/r&state=open')
+check(
+  'github cache: a read during a mutation bypasses and does not populate the cache',
+  during.ok === true && during.pulls.length === 1 && during.pulls[0].title === 'During mutation',
+  JSON.stringify(during),
+)
+queued((url, init) => {
+  check('github cache: mutation continues with PATCH after the concurrent read', init.method === 'PATCH', `${url} ${init.method}`)
+  return json({ number: 1, title: 'PR one', state: 'closed' })
+})
+releaseMutation()
+const mutationResult = await mutationPromise
+check('github cache: mutation completed', mutationResult.ok === true && mutationResult.state === 'closed', JSON.stringify(mutationResult))
+queued(() => json([{ number: 1, title: 'After mutation', state: 'open' }]))
+const after = await ask('/dsh-git-bar/github/pulls?name=o/r&state=open')
+check(
+  'github cache: the read after a mutation fetches fresh data instead of the stale in-flight result',
+  after.ok === true && after.pulls.length === 1 && after.pulls[0].title === 'After mutation' && fetchQueue.length === 0,
+  JSON.stringify(after),
+)
+
 globalThis.fetch = realFetch
 console.log(JSON.stringify(results, null, 2))
 const failed = results.filter((entry) => !entry.ok)

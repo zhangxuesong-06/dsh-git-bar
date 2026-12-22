@@ -597,6 +597,14 @@ check(
   /function clearGithubPrCaches/.test(client) && (client.match(/clearGithubPrCaches\(\)/g) || []).length >= 5,
   'auth cache clear helper missing',
 )
+const prToggleSource = client.slice(client.indexOf('function togglePrDetail'), client.indexOf('function loadPrComments'))
+check(
+  'client: PR expand queues the expanded state before loading comments',
+  /prDetailExpandState\(previous, number, null\)[\s\S]{0,160}?loadPrComments\(number\)/.test(prToggleSource)
+    && /prDetailExpandState\(previous, number, cachedDetail\.pr\)[\s\S]{0,160}?loadPrComments\(number\)/.test(prToggleSource)
+    && /prDetailCollapseState\(previous\)/.test(prToggleSource),
+  'PR expand/comment ordering regression',
+)
 check(
   'client: PR discussion cache, refresh and row stats',
   /githubPrCommentsCache/.test(client)

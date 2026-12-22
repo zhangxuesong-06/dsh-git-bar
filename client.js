@@ -5154,8 +5154,55 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // Pure state transitions for the PR detail/discussion pair. Keeping them
+    // here makes the otherwise-tricky "which PR owns these comments" rules
+    // directly testable in Node without a browser.
+    function prDetailExpandState(previous, number, cachedPr) {
+      return Object.assign({}, previous, {
+        expanded: number,
+        rowDetail: cachedPr || null,
+        detailPending: !cachedPr,
+        detailError: '',
+        comments: null,
+        commentsPending: true,
+        commentsError: ''
+      })
+    }
+
+    function prDetailCollapseState(previous) {
+      return Object.assign({}, previous, {
+        expanded: 0,
+        rowDetail: null,
+        detailPending: false,
+        detailError: '',
+        comments: null,
+        commentsPending: false,
+        commentsError: ''
+      })
+    }
+
+    function prDetailLoadedState(previous, number, pr, reason) {
+      if (previous.expanded !== number) return previous
+      if (pr) {
+        return Object.assign({}, previous, { rowDetail: pr, detailPending: false, detailError: '' })
+      }
+      return Object.assign({}, previous, { rowDetail: null, detailPending: false, detailError: toText(reason) || 'error' })
+    }
+
+    function prCommentsBeginState(previous, number) {
+      if (previous.expanded !== number) return previous
+      return Object.assign({}, previous, { comments: null, commentsPending: true, commentsError: '' })
+    }
+
+    function prCommentsLoadedState(previous, number, data, reason) {
+      if (previous.expanded !== number) return previous
+      if (data) {
+        return Object.assign({}, previous, { comments: data, commentsPending: false, commentsError: '' })
+      }
+      return Object.assign({}, previous, { comments: null, commentsPending: false, commentsError: toText(reason) || 'error' })
+    }
+
     /**
-     * The whole Pull-requests section. Its list/confirm/detail state lives here
      * so PR interactions re-render only this block, not the account page.
      */
     function RepoPullsSection(props) {
@@ -5392,15 +5439,7 @@ window.__ModuleLoader__.load({
           }
           prCommentsAbort.current = null
           setPr(function (previous) {
-            return Object.assign({}, previous, {
-              expanded: 0,
-              rowDetail: null,
-              detailPending: false,
-              detailError: '',
-              comments: null,
-              commentsPending: false,
-              commentsError: ''
-            })
+            return prDetailCollapseState(previous)
           })
           return
         }
@@ -5419,29 +5458,13 @@ window.__ModuleLoader__.load({
         var cachedDetail = githubPrDetailCache.get(prDetailCacheKey(repoName, number))
         if (cachedDetail && Date.now() - cachedDetail.at < GITHUB_PR_DETAIL_TTL_MS) {
           setPr(function (previous) {
-            return Object.assign({}, previous, {
-              expanded: number,
-              rowDetail: cachedDetail.pr,
-              detailPending: false,
-              detailError: '',
-              comments: null,
-              commentsPending: true,
-              commentsError: ''
-            })
+            return prDetailExpandState(previous, number, cachedDetail.pr)
           })
           loadPrComments(number)
           return
         }
         setPr(function (previous) {
-          return Object.assign({}, previous, {
-            expanded: number,
-            rowDetail: null,
-            detailPending: true,
-            detailError: '',
-            comments: null,
-            commentsPending: true,
-            commentsError: ''
-          })
+          return prDetailExpandState(previous, number, null)
         })
         loadPrComments(number)
         prDetailAbort.current = requestJson(
@@ -5461,19 +5484,12 @@ window.__ModuleLoader__.load({
               }
             }
             setPr(function (previous) {
-              if (previous.expanded !== number) return previous
-              if (result && result.ok === true && result.pr) {
-                return Object.assign({}, previous, {
-                  rowDetail: result.pr,
-                  detailPending: false,
-                  detailError: ''
-                })
-              }
-              return Object.assign({}, previous, {
-                rowDetail: null,
-                detailPending: false,
-                detailError: toText(result && result.reason) || 'error'
-              })
+              return prDetailLoadedState(
+                previous,
+                number,
+                result && result.ok === true ? result.pr : null,
+                result && result.reason
+              )
             })
           }
         )
@@ -5490,18 +5506,12 @@ window.__ModuleLoader__.load({
         var cached = githubPrCommentsCache.get(cacheKey)
         if (force !== true && cached && Date.now() - cached.at < GITHUB_PR_COMMENTS_TTL_MS) {
           setPr(function (previous) {
-            if (previous.expanded !== number) return previous
-            return Object.assign({}, previous, {
-              comments: cached.data,
-              commentsPending: false,
-              commentsError: ''
-            })
+            return prCommentsLoadedState(previous, number, cached.data, '')
           })
           return
         }
         setPr(function (previous) {
-          if (previous.expanded !== number) return previous
-          return Object.assign({}, previous, { comments: null, commentsPending: true, commentsError: '' })
+          return prCommentsBeginState(previous, number)
         })
         prCommentsAbort.current = requestJson(
           withQuery(GITHUB_BASE + '/pr/comments', [
@@ -5526,19 +5536,7 @@ window.__ModuleLoader__.load({
               }
             }
             setPr(function (previous) {
-              if (previous.expanded !== number) return previous
-              if (data !== null) {
-                return Object.assign({}, previous, {
-                  comments: data,
-                  commentsPending: false,
-                  commentsError: ''
-                })
-              }
-              return Object.assign({}, previous, {
-                comments: null,
-                commentsPending: false,
-                commentsError: toText(result && result.reason) || 'error'
-              })
+              return prCommentsLoadedState(previous, number, data, result && result.reason)
             })
           }
         )
@@ -21754,6 +21752,20 @@ window.__ModuleLoader__.load({
     }
 
     var api = { inject: ['slots'], apply: apply }
+    try {
+      Object.defineProperty(api, '__dshGitBarTest', {
+        value: {
+          prDetailExpandState: prDetailExpandState,
+          prDetailCollapseState: prDetailCollapseState,
+          prDetailLoadedState: prDetailLoadedState,
+          prCommentsBeginState: prCommentsBeginState,
+          prCommentsLoadedState: prCommentsLoadedState
+        },
+        enumerable: false
+      })
+    } catch (error) {
+      /* test hooks are optional */
+    }
     try {
       Object.defineProperty(api, Symbol.toStringTag, { value: 'Module' })
     } catch (error) {
