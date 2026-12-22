@@ -115,6 +115,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-22 | v1.29.0 | **PR 信息本地化**：PR summary 增加 labels（最多 10），列表显示前 3 个标签；check 结论与 review 状态按中英文显示 |
 | 12-22 | v1.30.0 | **Issue 详情只读**：`/github/issue`（issue + 50 评论，PR 编号拒绝，评论失败降级）；Issues 行内详情展示标签/正文/评论并可点击评论跳转 |
 | 12-22 | v1.31.0 | **讨论展示打磨**：githubTimeText 统一相对时间（PR/Issue 评论、评审、Issues 更新时间）；PR 评论/评审展示上限 20，Issue 评论上限 50 |
+| 12-22 | v1.31.1 | **安全复查修复**：PR 讨论先展开再加载、清旧评论/中止请求；Issue `commentList` 字段统一；`routeMutationDepth` 写期间绕过缓存+写后清空；设备登录/登出清 PR 缓存；OAuth refresh single-flight + auth generation 防登出竞态；新增并发刷新测试 |
 
 ## 4. 关键决策（含理由）
 

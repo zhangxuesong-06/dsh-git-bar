@@ -205,6 +205,18 @@ check(
 const prCommentsBad = await ask('/dsh-git-bar/github/pr/comments?name=o/r&number=nope')
 check('pr/comments: invalid number rejected', prCommentsBad.ok === false && prCommentsBad.reason === 'bad-number', JSON.stringify(prCommentsBad))
 
+queued(() => json([{ id: 1, user: { login: 'octo' }, body: 'Only a comment', created_at: '2026-01-01T00:00:00Z', html_url: 'https://github.com/o/r/pull/9#issuecomment-1' }]))
+queued(() => json({ message: 'Resource not accessible by integration' }, { status: 403 }))
+const prCommentsPartial = await ask('/dsh-git-bar/github/pr/comments?name=o/r&number=9')
+check(
+  'pr/comments: reviews failure is reported without hiding comments',
+  prCommentsPartial.ok === true
+    && prCommentsPartial.comments.length === 1
+    && prCommentsPartial.reviews.length === 0
+    && prCommentsPartial.reviewsError === 'forbidden',
+  JSON.stringify(prCommentsPartial),
+)
+
 queued(() => json({ message: 'API rate limit exceeded' }, { status: 403, headers: { 'x-ratelimit-remaining': '0' } }))
 const limited = await ask('/dsh-git-bar/github/pulls?name=o/r')
 check('pulls: GitHub rate limit has its own reason', limited.ok === false && limited.reason === 'rate-limit', JSON.stringify(limited))
@@ -212,6 +224,29 @@ check('pulls: GitHub rate limit has its own reason', limited.ok === false && lim
 queued(() => json({ message: 'Resource not accessible by integration' }, { status: 403 }))
 const forbidden = await ask('/dsh-git-bar/github/pulls?name=o/r')
 check('pulls: permission denial keeps the forbidden reason', forbidden.ok === false && forbidden.reason === 'forbidden', JSON.stringify(forbidden))
+
+queued(() => ({
+  ok: true,
+  status: 200,
+  headers: new Headers({ 'content-type': 'application/json' }),
+  text: async () => {
+    throw new Error('socket reset')
+  },
+}))
+const brokenBody = await ask('/dsh-git-bar/github/pulls?name=o/r')
+check(
+  'pulls: unreadable response body reports a network failure',
+  brokenBody.ok === false && brokenBody.reason === 'network',
+  JSON.stringify(brokenBody),
+)
+
+queued(() => new Response('{not-json', { status: 200, headers: { 'content-type': 'application/json' } }))
+const malformedBody = await ask('/dsh-git-bar/github/pulls?name=o/r')
+check(
+  'pulls: malformed 2xx JSON is rejected instead of becoming an empty success',
+  malformedBody.ok === false && malformedBody.reason === 'bad-response',
+  JSON.stringify(malformedBody),
+)
 
 const gigantic = await ask('/dsh-git-bar/github/pr/create', 'POST', {
   name: 'o/r',
@@ -523,8 +558,9 @@ check(
     && issueDetail.issue.body === 'Detailed issue body'
     && issueDetail.issue.labels.length === 1
     && issueDetail.issue.labels[0] === 'bug'
-    && issueDetail.issue.comments.length === 1
-    && issueDetail.issue.comments[0].author === 'rev'
+    && issueDetail.issue.comments === 1
+    && issueDetail.issue.commentList.length === 1
+    && issueDetail.issue.commentList[0].author === 'rev'
     && issueDetail.issue.commentsError === '',
   JSON.stringify(issueDetail),
 )

@@ -47,10 +47,10 @@
 | **性能** | Host 对 state/graph/branches/tags/stashes/worktrees 做 800ms 读穿缓存并在写操作后清空；客户端同一 GET 请求合并；图谱 SVG 使用 memo |
 | **GitHub PR** | GitHub 账号面板的仓库详情列出 open/closed PR（每页 30 条，可加载更多/本地筛选），行内详情显示正文、改动文件与检查状态；可新建、合并（预检 mergeable + 确认，可选删除源分支）、关闭/重新打开；PR 与详情各有 15s/30s 缓存，整个区块独立渲染 |
 | **GitHub Issues** | 仓库详情内只读 Issues 区：open/closed、每页 30 条加载更多、本地筛选（标题/作者/标签/编号）、标签与评论数、行内详情（正文/标签/评论）、点击打开 GitHub；独立组件与状态 |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.31.0` |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.31.1` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.31.0.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.31.1.tgz` |
 
 对应的工具调用：
 

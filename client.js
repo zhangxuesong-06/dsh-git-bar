@@ -284,6 +284,7 @@ window.__ModuleLoader__.load({
       githubPrChecksTitle: '检查',
       githubPrCommentsTitle: '讨论',
       githubPrNoComments: '暂无评论或评审',
+      githubPrReviewsLoadFail: '评审加载失败',
       githubPrCommentCount: '{n} 条评论',
       githubCheckSuccess: '通过',
       githubCheckFailure: '失败',
@@ -994,6 +995,7 @@ window.__ModuleLoader__.load({
       githubPrChecksTitle: 'Checks',
       githubPrCommentsTitle: 'Discussion',
       githubPrNoComments: 'No comments or reviews yet',
+      githubPrReviewsLoadFail: 'Failed to load reviews',
       githubPrCommentCount: '{n} comments',
       githubCheckSuccess: 'Passed',
       githubCheckFailure: 'Failed',
@@ -5012,6 +5014,12 @@ window.__ModuleLoader__.load({
       })
     }
 
+    function clearGithubPrCaches() {
+      githubPrListCache.clear()
+      githubPrDetailCache.clear()
+      githubPrCommentsCache.clear()
+    }
+
     /**
      * New-PR form as its own component so typing a title/body only re-renders
      * this small form, not the whole account page (repo list, profile, graphs).
@@ -5377,12 +5385,21 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
           prDetailAbort.current = null
+          try {
+            if (prCommentsAbort.current) prCommentsAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          prCommentsAbort.current = null
           setPr(function (previous) {
             return Object.assign({}, previous, {
               expanded: 0,
               rowDetail: null,
               detailPending: false,
-              detailError: ''
+              detailError: '',
+              comments: null,
+              commentsPending: false,
+              commentsError: ''
             })
           })
           return
@@ -5393,17 +5410,26 @@ window.__ModuleLoader__.load({
           /* ignore */
         }
         prDetailAbort.current = null
+        try {
+          if (prCommentsAbort.current) prCommentsAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        prCommentsAbort.current = null
         var cachedDetail = githubPrDetailCache.get(prDetailCacheKey(repoName, number))
-        loadPrComments(number)
         if (cachedDetail && Date.now() - cachedDetail.at < GITHUB_PR_DETAIL_TTL_MS) {
           setPr(function (previous) {
             return Object.assign({}, previous, {
               expanded: number,
               rowDetail: cachedDetail.pr,
               detailPending: false,
-              detailError: ''
+              detailError: '',
+              comments: null,
+              commentsPending: true,
+              commentsError: ''
             })
           })
+          loadPrComments(number)
           return
         }
         setPr(function (previous) {
@@ -5411,9 +5437,13 @@ window.__ModuleLoader__.load({
             expanded: number,
             rowDetail: null,
             detailPending: true,
-            detailError: ''
+            detailError: '',
+            comments: null,
+            commentsPending: true,
+            commentsError: ''
           })
         })
+        loadPrComments(number)
         prDetailAbort.current = requestJson(
           withQuery(GITHUB_BASE + '/pr/detail', [
             { key: 'name', value: repoName },
@@ -5486,7 +5516,8 @@ window.__ModuleLoader__.load({
             if (result && result.ok === true) {
               data = {
                 comments: Array.isArray(result.comments) ? result.comments : [],
-                reviews: Array.isArray(result.reviews) ? result.reviews : []
+                reviews: Array.isArray(result.reviews) ? result.reviews : [],
+                reviewsError: toText(result.reviewsError)
               }
               githubPrCommentsCache.set(cacheKey, { at: Date.now(), data: data })
               if (githubPrCommentsCache.size > 64) {
@@ -6191,7 +6222,8 @@ window.__ModuleLoader__.load({
                                         var commentItems = []
                                         var comments = Array.isArray(pr.comments.comments) ? pr.comments.comments : []
                                         var reviews = Array.isArray(pr.comments.reviews) ? pr.comments.reviews : []
-                                        if (comments.length === 0 && reviews.length === 0) {
+                                        var reviewsError = toText(pr.comments.reviewsError)
+                                        if (comments.length === 0 && reviews.length === 0 && reviewsError === '') {
                                           return h('div', { className: 'gitbar-repo-hint' }, t('githubPrNoComments'))
                                         }
                                         comments.slice(0, 20).forEach(function (comment, index) {
@@ -6232,6 +6264,15 @@ window.__ModuleLoader__.load({
                                             )
                                           )
                                         })
+                                        if (reviewsError !== '') {
+                                          commentItems.push(
+                                            h(
+                                              'div',
+                                              { className: 'gitbar-repo-hint', key: 'reviews-error' },
+                                              githubLoadErrorText(t, reviewsError, 'githubPrReviewsLoadFail')
+                                            )
+                                          )
+                                        }
                                         return h('div', { className: 'gitbar-pr-commentlist' }, commentItems)
                                       })()
                                       : null
@@ -6805,7 +6846,7 @@ window.__ModuleLoader__.load({
                             ? (function () {
                               var detailIssue = view.issueDetail
                               var detailLabels = Array.isArray(detailIssue.labels) ? detailIssue.labels : []
-                              var detailComments = Array.isArray(detailIssue.comments) ? detailIssue.comments : []
+                              var detailComments = Array.isArray(detailIssue.commentList) ? detailIssue.commentList : []
                               var detailParts = []
                               if (detailLabels.length > 0) {
                                 detailParts.push(
@@ -8833,9 +8874,7 @@ window.__ModuleLoader__.load({
 
       function performLogout() {
         cancelLogoutConfirm()
-        githubPrListCache.clear()
-        githubPrDetailCache.clear()
-        githubPrCommentsCache.clear()
+        clearGithubPrCaches()
         requestJson(withQuery(GITHUB_BASE + '/logout', [{ key: 'session', value: sessionId }]), { method: 'POST', body: '{}' }, function (result) {
           if (!alive.current) return
           if (result && result.ok === true) {
@@ -15836,9 +15875,7 @@ window.__ModuleLoader__.load({
         if (!token) return
         setLoginPending(true)
         setError('')
-        githubPrListCache.clear()
-        githubPrDetailCache.clear()
-        githubPrCommentsCache.clear()
+        clearGithubPrCaches()
         send(githubUrl('/login', sessionId), { token: token }, function (result) {
           setLoginPending(false)
           setLoginPat('')
@@ -17042,6 +17079,7 @@ window.__ModuleLoader__.load({
             deviceFailures.current = 0
             if (state === 'done') {
               stopDevice()
+              clearGithubPrCaches()
               setExpanded(false)
               setError('')
               setPending('')
@@ -17126,9 +17164,7 @@ window.__ModuleLoader__.load({
         }
         setPending('login')
         setError('')
-        githubPrListCache.clear()
-        githubPrDetailCache.clear()
-        githubPrCommentsCache.clear()
+        clearGithubPrCaches()
         send(githubUrl('/login', sessionId), { token: token }, function (result) {
           setPending('')
           // One-shot token: never keep it in component state.
@@ -17145,6 +17181,7 @@ window.__ModuleLoader__.load({
       }
 
       function logout() {
+        clearGithubPrCaches()
         setPending('logout')
         setError('')
         send(githubUrl('/logout', sessionId), {}, function (result) {

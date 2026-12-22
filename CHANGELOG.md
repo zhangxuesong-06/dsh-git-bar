@@ -3,6 +3,29 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.31.1] - 2026-12-22
+
+### 修复（安全与稳定性复查）
+
+- **PR 讨论串号**：展开 PR 时 `loadPrComments(number)` 原先在 `setPr({expanded:number})` 之前调用，守卫
+  `previous.expanded !== number` 使评论状态更新全部失效——打开新 PR 会短暂/持续显示上一个 PR 的评论，缓存命中时
+  甚至完全不变。现在先写入展开状态与清空旧评论，再加载评论；收起时同时中止评论请求并清空状态。
+- **Issue 详情字段与列表不一致**：`/github/issue` 之前用评论数组覆盖了 Issue 摘要里的 `comments` 数值，
+  与 `/github/issues` 的 `comments` 计数含义冲突。现在 `comments` 保持数字计数，评论数组改为 `commentList`
+  （最多 50 条）；客户端详情改为读取 `commentList`，测试同步更新。
+- **写操作期间的缓存竞态**：新增模块级 `routeMutationDepth`；任何写请求执行期间，`cachedRoute` /
+  `cachedGithubRead` 都绕过读写缓存，写请求结束（finally）再次清空并递增 epoch，避免读到并缓存写前旧数据。
+- **设备登录/登出未清客户端缓存**：新增 `clearGithubPrCaches()`，设备登录完成与 GitHub 设置页登出现在也会清空
+  PR 列表/详情/讨论缓存（此前仅 PAT 登录与账户页登出会清）。
+- **并发刷新共用 refresh token**：`githubAccessToken` 改为同步建立 single-flight 任务（在第一个 await 前赋值），
+  并发请求只刷新一次；新增 `githubAuthGeneration`，若刷新完成前发生登录/登出则丢弃结果（写入后也会再检查并回滚
+  仍属于本次刷新的旧 grant），避免旧 grant 覆盖新状态。新增并发刷新测试。
+- **评审接口失败不再伪装为空**：`/github/pr/comments` 的 reviews 请求失败时返回 `reviewsError`，界面显示
+  「评审加载失败」（保留已加载的评论），不再显示「暂无评论或评审」；新增对应测试。
+- **GitHub 响应体读取失败/非法 JSON**：`githubRequest` 不再吞掉 `response.text()` 异常或把非空畸形 2xx JSON
+  当作 `{ok:true,data:null}`；分别返回 `reason:'network'` / `reason:'bad-response'`，避免 Issues/PR 列表被误判为
+  空并缓存。新增对应测试；17 个测试文件全过。
+
 ## [1.31.0] - 2026-12-22
 
 ### 舒适度

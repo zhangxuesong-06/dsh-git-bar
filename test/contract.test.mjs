@@ -526,6 +526,11 @@ check(
   'PR comments feature missing',
 )
 check(
+  'host+client: review load failures are reported',
+  /reviewsError: reviewsResult\.ok/.test(host) && /reviewsError: toText\(result\.reviewsError\)/.test(client) && /githubPrReviewsLoadFail/.test(client),
+  'review error reporting missing',
+)
+check(
   'host+client: GitHub Issues read-only section exists',
   /async function githubIssues/.test(host)
     && /step === 'issues'/.test(host)
@@ -537,8 +542,10 @@ check(
 check(
   'host+client: issue detail is read and expandable',
   /async function githubIssueDetail/.test(host)
+    && /commentList: comments/.test(host)
     && /step === 'issue'/.test(host)
     && /function toggleIssueDetail/.test(client)
+    && /detailIssue\.commentList/.test(client)
     && /githubIssueDetails/.test(client)
     && /githubIssueCommentsTitle/.test(client),
   'Issue detail missing',
@@ -565,6 +572,30 @@ check(
     && /githubLoadErrorText\(t, reposError/.test(client)
     && /githubLoadErrorText\(t, contribError/.test(client),
   'GitHub read error mapping missing',
+)
+check(
+  'host: reads bypass both caches while a mutation is in flight',
+  /let routeMutationDepth = 0/.test(host)
+    && /routeMutationDepth > 0/.test(host)
+    && /routeMutationDepth = Math\.max\(0, routeMutationDepth - 1\)/.test(host),
+  'mutation-time cache bypass missing',
+)
+check(
+  'host: malformed GitHub response bodies are rejected',
+  /reason: 'bad-response'/.test(host) && /reason: 'network'/.test(host) && /parsed = true/.test(host),
+  'githubRequest malformed-body guard missing',
+)
+check(
+  'host: token refresh is single-flight before any await',
+  /let githubRefreshInflight = null/.test(host)
+    && /githubRefreshInflight = task/.test(host)
+    && /githubAuthGeneration/.test(host),
+  'refresh single-flight missing',
+)
+check(
+  'client: auth transitions clear all PR caches',
+  /function clearGithubPrCaches/.test(client) && (client.match(/clearGithubPrCaches\(\)/g) || []).length >= 5,
+  'auth cache clear helper missing',
 )
 check(
   'client: PR discussion cache, refresh and row stats',

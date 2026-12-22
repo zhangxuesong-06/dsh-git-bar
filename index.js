@@ -2674,7 +2674,12 @@ async function readGithubGrant(ctx) {
   }
 }
 
-async function writeGithubGrant(ctx, payload) {
+let githubAuthGeneration = 0
+let githubRefreshInflight = null
+
+async function writeGithubGrant(ctx, payload, fromRefresh = false) {
+  githubAuthGeneration += 1
+  if (!fromRefresh) githubRefreshInflight = null
   const store = credentialsService(ctx)
   if (store && typeof store.modifyRecord === 'function') {
     await store.modifyRecord(GITHUB_TOKEN_KEY, () => ({ kind: 'grant', payload }))
@@ -2687,6 +2692,8 @@ async function writeGithubGrant(ctx, payload) {
 }
 
 async function clearGithubGrant(ctx) {
+  githubAuthGeneration += 1
+  githubRefreshInflight = null
   const store = credentialsService(ctx)
   if (store && typeof store.deleteRecord === 'function') {
     try {
@@ -2938,12 +2945,26 @@ async function githubRequest(path, options = {}) {
     .filter((value) => value !== '')
   // Expiring personal access tokens report their deadline through this header.
   const tokenExpiration = response.headers.get('github-authentication-token-expiration') ?? ''
-  const text = await response.text().catch(() => '')
-  let data = null
+  let text = ''
   try {
-    data = text === '' ? null : JSON.parse(text)
-  } catch {
-    data = null
+    text = await response.text()
+  } catch (error) {
+    return {
+      ok: false,
+      reason: 'network',
+      status: response.status,
+      detail: clipText(error && error.message ? error.message : error),
+    }
+  }
+  let data = null
+  let parsed = false
+  if (text !== '') {
+    try {
+      data = JSON.parse(text)
+      parsed = true
+    } catch {
+      data = null
+    }
   }
   if (!response.ok) {
     const remaining = response.headers.get('x-ratelimit-remaining') ?? ''
@@ -2973,6 +2994,9 @@ async function githubRequest(path, options = {}) {
       rateLimitReset: resetAt,
     }
   }
+  if (text !== '' && !parsed) {
+    return { ok: false, reason: 'bad-response', status: response.status, detail: clipText(text), scopes, tokenExpiration }
+  }
   return { ok: true, data, scopes, tokenExpiration }
 }
 
@@ -2987,6 +3011,7 @@ function githubGrantExpiring(grant) {
  * refresh token on every use, so the new pair replaces the whole grant.
  */
 async function githubRefreshGrant(ctx, grant) {
+  const generation = githubAuthGeneration
   const config = await readGithubConfig()
   const clientId = effectiveDeviceClientId(config)
   if (!grant || typeof grant.refreshToken !== 'string' || grant.refreshToken === '' || clientId === '') {
@@ -3020,7 +3045,22 @@ async function githubRefreshGrant(ctx, grant) {
     scopes: data.scope ? String(data.scope).split(',').map((value) => value.trim()).filter(Boolean) : grant.scopes,
     refreshedAt: Date.now(),
   }
-  await writeGithubGrant(ctx, next)
+  // A logout/login that happened while the refresh request was in flight wins;
+  // never write the rotated grant back over the newer auth state.
+  if (generation !== githubAuthGeneration) return { ok: false, reason: 'reauth-required' }
+  await writeGithubGrant(ctx, next, true)
+  // writeGithubGrant bumps the generation by exactly one for our own write. Any
+  // further change means a logout/login raced with us; drop our grant if it is
+  // still the stored one (never delete a newer login's token).
+  if (githubAuthGeneration !== generation + 1) {
+    try {
+      const current = await readGithubGrant(ctx)
+      if (current && current.token === next.token) await clearGithubGrant(ctx)
+    } catch {
+      /* best effort */
+    }
+    return { ok: false, reason: 'reauth-required' }
+  }
   await cleanupGithubEnvToken()
   // A rotated token invalidates the mounted MCP Authorization header.
   githubMcpRuntime.token = ''
@@ -3029,15 +3069,37 @@ async function githubRefreshGrant(ctx, grant) {
 
 /**
  * The access token for one API call, refreshed when the grant is near its
- * deadline. Returns `{ token }` or `{ reason }` so callers can answer
- * `reauth-required` instead of failing with a bare 401.
+ * deadline. Concurrent callers share one refresh because GitHub rotates the
+ * refresh token on every use. The shared task is installed synchronously
+ * before any further await so two cold callers cannot both start a refresh.
  */
 async function githubAccessToken(ctx) {
   const grant = await readGithubGrant(ctx)
   if (!grant) return { reason: 'not-signed-in' }
   if (!githubGrantExpiring(grant)) return { grant, token: grant.token }
-  const refreshed = await githubRefreshGrant(ctx, grant)
-  if (!refreshed.ok) return { reason: refreshed.reason ?? 'reauth-required', detail: refreshed.detail ?? '' }
+  if (!githubRefreshInflight) {
+    const expectedToken = grant.token
+    const task = (async () => {
+      // Another process may have rotated the grant while our read resolved.
+      const latest = await readGithubGrant(ctx)
+      if (!latest) return { ok: false, reason: 'not-signed-in' }
+      if (latest.token && latest.token !== expectedToken && !githubGrantExpiring(latest)) {
+        return { ok: true, grant: latest }
+      }
+      return githubRefreshGrant(ctx, latest)
+    })()
+    githubRefreshInflight = task
+    task.finally(function () {
+      if (githubRefreshInflight === task) githubRefreshInflight = null
+    }).catch(function () {
+      /* handled by awaiting callers */
+    })
+  }
+  const shared = githubRefreshInflight
+  const refreshed = await shared
+  if (!refreshed || !refreshed.ok) {
+    return { reason: (refreshed && refreshed.reason) || 'reauth-required', detail: (refreshed && refreshed.detail) || '' }
+  }
   return { grant: refreshed.grant, token: refreshed.grant.token }
 }
 
@@ -4395,7 +4457,7 @@ async function githubIssueDetail(ctx, fullName, requestedNumber) {
     number,
     issue: Object.assign({}, summary, {
       body: asText(data.body),
-      comments,
+      commentList: comments,
       commentsError: commentsResult.ok ? '' : (commentsResult.reason ?? 'http-error'),
     }),
   }
@@ -4444,7 +4506,14 @@ async function githubPrComments(ctx, fullName, requestedNumber) {
       htmlUrl: asText(review.html_url),
     }))
     .slice(0, 30)
-  return { ok: true, repo: name, number, comments, reviews }
+  return {
+    ok: true,
+    repo: name,
+    number,
+    comments,
+    reviews,
+    reviewsError: reviewsResult.ok ? '' : (reviewsResult.reason ?? 'http-error'),
+  }
 }
 
 /** One PR's mergeability/detail, used by the merge confirmation before merging. */
@@ -6142,13 +6211,16 @@ const ROUTE_CACHE_MAX = 64
 const routeCache = new Map()
 const routeInflight = new Map()
 let routeCacheEpoch = 0
+// Number of write requests currently executing. Reads started while a write is
+// in flight bypass both caches so they cannot store pre-mutation snapshots.
+let routeMutationDepth = 0
 
 function routeCacheEnabled() {
   return process.env.DSH_GIT_BAR_DISABLE_ROUTE_CACHE !== '1'
 }
 
 async function cachedRoute(key, producer, bypass = false) {
-  if (bypass || !routeCacheEnabled()) return producer()
+  if (bypass || !routeCacheEnabled() || routeMutationDepth > 0) return producer()
   const hit = routeCache.get(key)
   if (hit && Date.now() - hit.at < ROUTE_CACHE_TTL_MS) return hit.value
   const running = routeInflight.get(key)
@@ -6182,7 +6254,7 @@ const githubReadCache = new Map()
 let githubReadEpoch = 0
 
 async function cachedGithubRead(key, producer, bypass = false) {
-  if (bypass || !routeCacheEnabled()) return producer()
+  if (bypass || !routeCacheEnabled() || routeMutationDepth > 0) return producer()
   const hit = githubReadCache.get(key)
   if (hit && Date.now() - hit.at < GITHUB_READ_CACHE_TTL_MS) return hit.value
   const epoch = githubReadEpoch
@@ -6225,6 +6297,7 @@ async function handle(ctx, req, res) {
     return
   }
   const action = url.pathname.slice(PREFIX.length).replace(/^\/+/, '').replace(/\/+$/, '')
+  let mutationInFlight = false
   if (req.method !== 'GET' && req.method !== 'HEAD' && !requestSameOrigin(req)) {
     send(403, { ok: false, reason: 'bad-origin' })
     return
@@ -6239,6 +6312,8 @@ async function handle(ctx, req, res) {
     routeCacheEpoch += 1
     githubReadCache.clear()
     githubReadEpoch += 1
+    routeMutationDepth += 1
+    mutationInFlight = true
   }
 
   try {
@@ -7040,6 +7115,16 @@ async function handle(ctx, req, res) {
     send(404, { ok: false, reason: 'unknown-action' })
   } catch (error) {
     send(500, { ok: false, reason: 'internal-error', detail: String(error && error.message ? error.message : error) })
+  } finally {
+    if (mutationInFlight) {
+      routeMutationDepth = Math.max(0, routeMutationDepth - 1)
+      // Invalidate again after the mutation settles: a read that started during
+      // the mutation must neither be served from nor populate the cache.
+      routeCache.clear()
+      routeCacheEpoch += 1
+      githubReadCache.clear()
+      githubReadEpoch += 1
+    }
   }
 }
 

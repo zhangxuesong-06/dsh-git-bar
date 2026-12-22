@@ -1,4 +1,4 @@
-﻿process.env.DSH_GIT_BAR_DISABLE_ROUTE_CACHE = '1'
+process.env.DSH_GIT_BAR_DISABLE_ROUTE_CACHE = '1'
 // Strip a half-populated GIT_CONFIG_* environment (the desktop process can export GIT_CONFIG_COUNT
 // without the matching keys, which breaks every git child).
 for (const key of Object.keys(process.env)) {
@@ -730,6 +730,25 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
   check('refresh: new access token stored', stored.token === 'gho_fresh', stored.token)
   check('refresh: rotated refresh token stored', stored.refreshToken === 'ghr_new', stored.refreshToken)
   check('refresh: new deadline stored', typeof stored.expiresAt === 'number' && stored.expiresAt > Date.now(), String(stored.expiresAt))
+
+  seed({})
+  queued(() => respond({ access_token: 'gho_concurrent', refresh_token: 'ghr_concurrent', expires_in: 3600, scope: 'repo, read:user' }))
+  queued(() => respond([]))
+  queued(() => respond([]))
+  const [reposA, reposB] = await Promise.all([
+    ask(repo, '/dsh-git-bar/github/repos'),
+    ask(repo, '/dsh-git-bar/github/repos'),
+  ])
+  const storedConcurrent = JSON.parse(readFileSync(grantFile, 'utf8'))
+  check(
+    'refresh: concurrent reads share one refresh',
+    reposA.ok === true
+      && reposB.ok === true
+      && storedConcurrent.token === 'gho_concurrent'
+      && storedConcurrent.refreshToken === 'ghr_concurrent'
+      && fetchQueue.length === 0,
+    JSON.stringify({ a: reposA.ok, b: reposB.ok, queue: fetchQueue.length, token: storedConcurrent.token }),
+  )
 
   seed({})
   queued(() => respond({ error: 'bad_refresh_token', error_description: 'The refresh token passed is incorrect or expired.' }, { status: 400 }))
