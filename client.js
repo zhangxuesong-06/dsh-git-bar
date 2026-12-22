@@ -277,6 +277,20 @@ window.__ModuleLoader__.load({
       githubPrCommentsTitle: '讨论',
       githubPrNoComments: '暂无评论或评审',
       githubPrCommentCount: '{n} 条评论',
+      githubCheckSuccess: '通过',
+      githubCheckFailure: '失败',
+      githubCheckCancelled: '已取消',
+      githubCheckSkipped: '已跳过',
+      githubCheckTimedOut: '超时',
+      githubCheckNeutral: '中性',
+      githubCheckInProgress: '进行中',
+      githubCheckQueued: '排队中',
+      githubCheckCompleted: '已完成',
+      githubReviewApproved: '已批准',
+      githubReviewChangesRequested: '需要修改',
+      githubReviewCommented: '评论',
+      githubReviewDismissed: '已驳回',
+      githubReviewPending: '待处理',
       githubRepoOpenSite: '打开主页',
       githubRepoNotFound: '仓库不存在或无权访问',
       githubRepoBadName: '仓库名称不合法',
@@ -965,6 +979,20 @@ window.__ModuleLoader__.load({
       githubPrCommentsTitle: 'Discussion',
       githubPrNoComments: 'No comments or reviews yet',
       githubPrCommentCount: '{n} comments',
+      githubCheckSuccess: 'Passed',
+      githubCheckFailure: 'Failed',
+      githubCheckCancelled: 'Cancelled',
+      githubCheckSkipped: 'Skipped',
+      githubCheckTimedOut: 'Timed out',
+      githubCheckNeutral: 'Neutral',
+      githubCheckInProgress: 'In progress',
+      githubCheckQueued: 'Queued',
+      githubCheckCompleted: 'Completed',
+      githubReviewApproved: 'Approved',
+      githubReviewChangesRequested: 'Changes requested',
+      githubReviewCommented: 'Commented',
+      githubReviewDismissed: 'Dismissed',
+      githubReviewPending: 'Pending',
       githubRepoOpenSite: 'Open homepage',
       githubRepoNotFound: 'Repository not found or not accessible',
       githubRepoBadName: 'Invalid repository name',
@@ -5951,6 +5979,7 @@ window.__ModuleLoader__.load({
                 var additionsCount = Number(pull && pull.additions) || 0
                 var deletionsCount = Number(pull && pull.deletions) || 0
                 var commentCount = Number(pull && pull.comments) || 0
+                var pullLabels = Array.isArray(pull && pull.labels) ? pull.labels : []
                 var chip = merged ? t('githubPrStateMerged') : pullState === 'closed' ? t('githubPrStateClosed') : t('githubPrStateOpen')
                 var canMerge = pullState === 'open' && !merged && pull.draft !== true
                 var confirming = pr.confirm === number
@@ -5999,7 +6028,10 @@ window.__ModuleLoader__.load({
                         { className: 'gitbar-pr-stat' },
                         toText(t('githubPrCommentCount')).replace('{n}', String(commentCount))
                       )
-                      : null
+                      : null,
+                    pullLabels.slice(0, 3).map(function (label, index) {
+                      return h('span', { className: 'gitbar-github-chip', key: 'pr-label-' + index }, toText(label))
+                    })
                   ),
                   pr.expanded === number
                     ? h(
@@ -6098,7 +6130,7 @@ window.__ModuleLoader__.load({
                                         h(
                                           'span',
                                           { className: 'gitbar-pr-checkstate' + (tone ? ' gitbar-pr-check-' + tone : '') },
-                                          conclusion || status || ''
+                                          githubCheckStateText(t, run)
                                         )
                                       )
                                     })
@@ -6178,7 +6210,7 @@ window.__ModuleLoader__.load({
                                                   title: toText(review.htmlUrl),
                                                   onClick: function () { openLink(review.htmlUrl) }
                                                 },
-                                                (toText(review.author) || '?') + ' · ' + toText(review.state) + ' · ' + toText(review.submittedAt)
+                                                (toText(review.author) || '?') + ' · ' + githubReviewStateText(t, review.state) + ' · ' + toText(review.submittedAt)
                                               ),
                                               toText(review.body) ? h('div', { className: 'gitbar-pr-comment-body' }, toText(review.body)) : null
                                             )
@@ -14701,6 +14733,31 @@ window.__ModuleLoader__.load({
       var line = toText(detail).split('\n')[0]
       if (line.length > 120) line = line.slice(0, 120) + '…'
       return line
+    }
+
+    function githubCheckStateText(t, run) {
+      var conclusion = toText(run && run.conclusion).toLowerCase()
+      var status = toText(run && run.status).toLowerCase()
+      if (conclusion === 'success') return t('githubCheckSuccess')
+      if (conclusion === 'failure') return t('githubCheckFailure')
+      if (conclusion === 'cancelled') return t('githubCheckCancelled')
+      if (conclusion === 'skipped') return t('githubCheckSkipped')
+      if (conclusion === 'timed_out') return t('githubCheckTimedOut')
+      if (conclusion === 'neutral') return t('githubCheckNeutral')
+      if (status === 'in_progress') return t('githubCheckInProgress')
+      if (status === 'queued') return t('githubCheckQueued')
+      if (status === 'completed') return conclusion || t('githubCheckCompleted')
+      return toText(run && (run.conclusion || run.status))
+    }
+
+    function githubReviewStateText(t, state) {
+      var value = toText(state).toUpperCase()
+      if (value === 'APPROVED') return t('githubReviewApproved')
+      if (value === 'CHANGES_REQUESTED') return t('githubReviewChangesRequested')
+      if (value === 'COMMENTED') return t('githubReviewCommented')
+      if (value === 'DISMISSED') return t('githubReviewDismissed')
+      if (value === 'PENDING') return t('githubReviewPending')
+      return toText(state)
     }
 
     function githubLoadErrorText(t, reason, fallback) {

@@ -559,6 +559,16 @@ check(
   'PR discussion polish missing',
 )
 check(
+  'host+client: PR labels are mapped and check/review states are localized',
+  /labels: \(Array\.isArray\(item\.labels\)/.test(host)
+    && /pullLabels\.slice\(0, 3\)/.test(client)
+    && /function githubCheckStateText/.test(client)
+    && /function githubReviewStateText/.test(client)
+    && /githubCheckSuccess/.test(client)
+    && /githubReviewApproved/.test(client),
+  'PR labels/status localization missing',
+)
+check(
   'client: branch picker has a name filter',
   /branchSearchPlaceholder/.test(client) && /visibleBranches/.test(client) && /branchNoMatch/.test(client),
   'branch filter missing',

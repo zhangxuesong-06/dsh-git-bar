@@ -91,6 +91,7 @@ queued((url, init) => {
       changed_files: 2,
       mergeable: true,
       mergeable_state: 'clean',
+      labels: [{ name: 'bug' }, { name: 'ui' }],
     },
     { number: 8, title: 'Merged', state: 'closed', merged_at: '2026-01-03T00:00:00Z' },
     { number: 0, title: 'Invalid' },
@@ -111,6 +112,7 @@ check(
     && first.mergeable === true
     && first.mergeableState === 'clean'
     && first.additions === 10
+    && Array.isArray(first.labels) && first.labels[0] === 'bug' && first.labels[1] === 'ui'
     && first.htmlUrl === 'https://github.com/o/r/pull/7',
   JSON.stringify(first),
 )

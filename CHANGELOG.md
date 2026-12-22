@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.29.0] - 2026-12-22
+
+### 舒适度
+
+- **PR 标签**：`githubPrSummary` 增加 `labels`（最多 10 个），PR 列表行内展示前 3 个标签。
+- **检查与评审状态本地化**：PR 详情的 check 结论（success/failure/cancelled/skipped/timed_out/neutral/
+  in_progress/queued）与评审状态（APPROVED/CHANGES_REQUESTED/COMMENTED/DISMISSED/PENDING）按中文/英文显示，
+  不再显示 GitHub 原始大写值。
+- 测试：pulls 测试补 PR labels 映射；契约测试补标签与状态本地化；17 个测试文件全过。
+
 ## [1.28.0] - 2026-12-22
 
 ### 功能

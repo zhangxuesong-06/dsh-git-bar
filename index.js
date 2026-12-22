@@ -4269,6 +4269,10 @@ function githubPrSummary(pull) {
     changedFiles: Number(item.changed_files) || 0,
     mergeable: typeof item.mergeable === 'boolean' ? item.mergeable : null,
     mergeableState: asText(item.mergeable_state),
+    labels: (Array.isArray(item.labels) ? item.labels : [])
+      .map((label) => asText(label && typeof label === 'object' ? label.name : label))
+      .filter((name) => name !== '')
+      .slice(0, 10),
   }
 }
 
