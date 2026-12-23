@@ -279,6 +279,8 @@ window.__ModuleLoader__.load({
       githubActionsTitle: 'Actions',
       githubActionsEmpty: '没有 Actions 运行',
       githubActionsLoadMore: '加载更多运行',
+      githubActionsSearchPlaceholder: '筛选运行（流程/分支/事件/状态）',
+      githubActionsNoMatch: '没有匹配的运行',
       githubActionsLoadFail: 'Actions 加载失败',
       githubActionsRetry: '重试',
       githubActionDetails: '详情',
@@ -1006,6 +1008,8 @@ window.__ModuleLoader__.load({
       githubActionsTitle: 'Actions',
       githubActionsEmpty: 'No workflow runs',
       githubActionsLoadMore: 'Load more runs',
+      githubActionsSearchPlaceholder: 'Filter runs (workflow/branch/event/state)',
+      githubActionsNoMatch: 'No matching runs',
       githubActionsLoadFail: 'Failed to load Actions runs',
       githubActionsRetry: 'Retry',
       githubActionDetails: 'Details',
@@ -6993,6 +6997,7 @@ window.__ModuleLoader__.load({
         page: 1,
         hasMore: false,
         totalCount: 0,
+        query: '',
         morePending: false,
         expanded: 0,
         runDetail: null,
@@ -7157,6 +7162,7 @@ window.__ModuleLoader__.load({
           page: 1,
           hasMore: false,
           totalCount: 0,
+          query: '',
           morePending: false,
           expanded: 0,
           runDetail: null,
@@ -7206,6 +7212,32 @@ window.__ModuleLoader__.load({
             t('githubPullsRefresh')
           )
         )
+        var actionsSearch = h('input', {
+          type: 'text',
+          className: 'gitbar-pr-search',
+          value: view.query,
+          placeholder: t('githubActionsSearchPlaceholder'),
+          'aria-label': t('githubActionsSearchPlaceholder'),
+          onChange: function (event) {
+            setView(function (previous) {
+              return Object.assign({}, previous, { query: event && event.target ? event.target.value : '' })
+            })
+          }
+        })
+        var actionsQuery = toText(view.query).trim().toLowerCase()
+        var visibleRuns = actionsQuery === ''
+          ? view.runs
+          : view.runs.filter(function (run) {
+            var text = [
+              toText(run && run.title),
+              toText(run && run.name),
+              toText(run && run.branch),
+              toText(run && run.event),
+              githubCheckStateText(t, run),
+              '#' + String(Number(run && run.runNumber) || 0)
+            ].join('\n')
+            return text.toLowerCase().includes(actionsQuery)
+          })
         var actionsList = null
         if (view.pending) {
           actionsList = h('div', { className: 'gitbar-repo-hint', key: 'actions-loading' }, t('loading'))
@@ -7226,11 +7258,13 @@ window.__ModuleLoader__.load({
           )
         } else if (view.runs.length === 0) {
           actionsList = h('div', { className: 'gitbar-repo-hint', key: 'actions-empty' }, t('githubActionsEmpty'))
+        } else if (visibleRuns.length === 0) {
+          actionsList = h('div', { className: 'gitbar-repo-hint', key: 'actions-no-match' }, t('githubActionsNoMatch'))
         } else {
           actionsList = h(
             'div',
             { className: 'gitbar-pr-list', key: 'actions-list' },
-            view.runs.map(function (run) {
+            visibleRuns.map(function (run) {
               var runId = Number(run && run.id) || 0
               var conclusion = toText(run && run.conclusion).toLowerCase()
               var runStatus = toText(run && run.status).toLowerCase()
@@ -7403,6 +7437,7 @@ window.__ModuleLoader__.load({
           { className: 'gitbar-repo-section gitbar-pr-section gitbar-actions-section' },
           actionsHead,
           view.notice ? h('div', { className: 'gitbar-pr-notice', role: 'status' }, view.notice) : null,
+          actionsSearch,
           actionsList,
           actionsMore
         )

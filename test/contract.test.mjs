@@ -553,6 +553,14 @@ check(
   'Actions run detail missing',
 )
 check(
+  'client: Actions list can be filtered locally',
+  /githubActionsSearchPlaceholder/.test(client)
+    && /githubActionsNoMatch/.test(client)
+    && /visibleRuns\.length === 0/.test(client)
+    && /visibleRuns\.map/.test(client),
+  'Actions filter missing',
+)
+check(
   'client: Actions shows extended states, total count and job links',
   /githubCheckActionRequired/.test(client)
     && /githubCheckStartupFailure/.test(client)

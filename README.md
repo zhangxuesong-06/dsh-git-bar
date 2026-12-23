@@ -47,11 +47,11 @@
 | **性能** | Host 对 state/graph/branches/tags/stashes/worktrees 做 800ms 读穿缓存并在写操作后清空；客户端同一 GET 请求合并；图谱 SVG 使用 memo |
 | **GitHub PR** | GitHub 账号面板的仓库详情列出 open/closed PR（每页 30 条，可加载更多/本地筛选），行内详情显示标签、正文、改动文件、检查状态与讨论（评论/评审，可刷新、可跳转 GitHub）；可新建、合并（预检 mergeable + 确认，可选删除源分支）、关闭/重新打开；PR/详情/讨论各有 15s/30s/15s 缓存，整个区块独立渲染 |
 | **GitHub Issues** | 仓库详情内只读 Issues 区：open/closed、每页 30 条加载更多、本地筛选（标题/作者/标签/编号）、标签与评论数、行内详情（正文/标签/评论/跳转 GitHub 评论）；独立组件与状态 |
-| **GitHub Actions** | 仓库详情内只读 Actions 区：每页 10 条运行、状态/结论本地化（通过/失败/进行中/排队等）、流程名/分支/事件/时间、加载更多、点击打开 GitHub Actions 页面；行内「详情」展开 jobs、耗时与步骤，job 可打开 GitHub 页面；独立组件与状态 |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.35.0` |
+| **GitHub Actions** | 仓库详情内只读 Actions 区：每页 10 条运行、状态/结论本地化（通过/失败/进行中/排队等）、流程名/分支/事件/时间、本地筛选（流程/分支/事件/状态）、加载更多、点击打开 GitHub Actions 页面；行内「详情」展开 jobs、耗时与步骤，job 可打开 GitHub 页面；独立组件与状态 |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.36.0` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.35.0.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.36.0.tgz` |
 
 对应的工具调用：
 
