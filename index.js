@@ -4463,6 +4463,26 @@ async function githubIssueDetail(ctx, fullName, requestedNumber) {
   }
 }
 
+/** Shape one Actions workflow-run row. */
+function githubActionRunSummary(run) {
+  const item = run && typeof run === 'object' ? run : {}
+  return {
+    id: Number(item.id) || 0,
+    runNumber: Number(item.run_number) || 0,
+    attempt: Number(item.run_attempt) || 0,
+    name: asText(item.name),
+    title: asText(item.display_title) || asText(item.name),
+    event: asText(item.event),
+    status: asText(item.status),
+    conclusion: asText(item.conclusion),
+    branch: asText(item.head_branch),
+    headSha: asText(item.head_sha),
+    htmlUrl: asText(item.html_url),
+    createdAt: asText(item.created_at),
+    updatedAt: asText(item.updated_at),
+  }
+}
+
 /** List recent GitHub Actions workflow runs for one repository (10 per page). */
 async function githubActionsRuns(ctx, fullName, requestedPage) {
   const access = await githubAccessToken(ctx)
@@ -4478,21 +4498,7 @@ async function githubActionsRuns(ctx, fullName, requestedPage) {
   const raw = Array.isArray(data.workflow_runs) ? data.workflow_runs : []
   const runs = raw
     .filter((run) => run && typeof run === 'object')
-    .map((run) => ({
-      id: Number(run.id) || 0,
-      runNumber: Number(run.run_number) || 0,
-      attempt: Number(run.run_attempt) || 0,
-      name: asText(run.name),
-      title: asText(run.display_title) || asText(run.name),
-      event: asText(run.event),
-      status: asText(run.status),
-      conclusion: asText(run.conclusion),
-      branch: asText(run.head_branch),
-      headSha: asText(run.head_sha),
-      htmlUrl: asText(run.html_url),
-      createdAt: asText(run.created_at),
-      updatedAt: asText(run.updated_at),
-    }))
+    .map(githubActionRunSummary)
     .filter((run) => run.id > 0)
   return {
     ok: true,
@@ -4502,6 +4508,62 @@ async function githubActionsRuns(ctx, fullName, requestedPage) {
     hasMore: raw.length >= perPage,
     totalCount: Number(data.total_count) || 0,
     runs,
+  }
+}
+
+/** One Actions run's jobs and steps, used by the inline run detail view. */
+async function githubActionsRunDetail(ctx, fullName, requestedRunId) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(fullName)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const runId = githubPrNumber(requestedRunId)
+  if (runId === 0) return { ok: false, reason: 'bad-number' }
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const [runResult, jobsResult] = await Promise.all([
+    githubRequest(`/repos/${encoded}/actions/runs/${runId}`, { token: access.token }),
+    githubRequest(`/repos/${encoded}/actions/runs/${runId}/jobs?per_page=50`, { token: access.token }),
+  ])
+  if (!runResult.ok) {
+    return {
+      ok: false,
+      reason: runResult.status === 404 ? 'run-not-found' : (runResult.reason ?? 'http-error'),
+      detail: runResult.detail ?? '',
+      status: runResult.status ?? 0,
+    }
+  }
+  const data = runResult.data && typeof runResult.data === 'object' ? runResult.data : {}
+  const rawJobs = jobsResult.ok && jobsResult.data && Array.isArray(jobsResult.data.jobs) ? jobsResult.data.jobs : []
+  const jobs = rawJobs
+    .filter((job) => job && typeof job === 'object')
+    .map((job) => ({
+      id: Number(job.id) || 0,
+      name: asText(job.name),
+      status: asText(job.status),
+      conclusion: asText(job.conclusion),
+      startedAt: asText(job.started_at),
+      completedAt: asText(job.completed_at),
+      htmlUrl: asText(job.html_url),
+      steps: (Array.isArray(job.steps) ? job.steps : [])
+        .filter((step) => step && typeof step === 'object')
+        .map((step) => ({
+          number: Number(step.number) || 0,
+          name: asText(step.name),
+          status: asText(step.status),
+          conclusion: asText(step.conclusion),
+          startedAt: asText(step.started_at),
+          completedAt: asText(step.completed_at),
+        }))
+        .slice(0, 30),
+    }))
+    .filter((job) => job.id > 0)
+  return {
+    ok: true,
+    repo: name,
+    runId,
+    run: githubActionRunSummary(data),
+    jobs,
+    jobsError: jobsResult.ok ? '' : (jobsResult.reason ?? 'http-error'),
   }
 }
 
@@ -6454,7 +6516,7 @@ async function handle(ctx, req, res) {
         send(200, await githubStatus(ctx))
         return
       }
-      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls' && step !== 'pr/detail' && step !== 'pr/comments' && step !== 'issues' && step !== 'issue' && step !== 'actions/runs') {
+      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls' && step !== 'pr/detail' && step !== 'pr/comments' && step !== 'issues' && step !== 'issue' && step !== 'actions/runs' && step !== 'actions/run') {
         send(405, { ok: false, reason: 'method-not-allowed' })
         return
       }
@@ -6663,6 +6725,15 @@ async function handle(ctx, req, res) {
           200,
           await cachedGithubRead('gh-actions-runs|' + url.search, () =>
             githubActionsRuns(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('page') ?? '1'),
+          ),
+        )
+        return
+      }
+      if (step === 'actions/run') {
+        send(
+          200,
+          await cachedGithubRead('gh-actions-run|' + url.search, () =>
+            githubActionsRunDetail(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('runId') ?? ''),
           ),
         )
         return

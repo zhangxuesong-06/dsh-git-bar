@@ -640,6 +640,50 @@ check('actions: page two is mapped', actionsPageTwo.ok === true && actionsPageTw
 const actionsBad = await ask('/dsh-git-bar/github/actions/runs?name=' + encodeURIComponent('../x'))
 check('actions: dot-segment repo names are rejected', actionsBad.ok === false && actionsBad.reason === 'bad-repo', JSON.stringify(actionsBad))
 
+queued((url) => {
+  check('actions detail: requests the run', url === 'https://api.github.com/repos/o/r/actions/runs/100', url)
+  return json({ id: 100, name: 'CI', display_title: 'Fix bug', status: 'completed', conclusion: 'success', head_branch: 'main', html_url: 'https://github.com/o/r/actions/runs/100', run_number: 12, created_at: '2026-01-01T00:00:00Z' })
+})
+queued((url) => {
+  check('actions detail: requests jobs', url === 'https://api.github.com/repos/o/r/actions/runs/100/jobs?per_page=50', url)
+  return json({
+    total_count: 1,
+    jobs: [
+      {
+        id: 1001,
+        name: 'build',
+        status: 'completed',
+        conclusion: 'success',
+        started_at: '2026-01-01T00:00:00Z',
+        completed_at: '2026-01-01T00:02:30Z',
+        html_url: 'https://github.com/o/r/actions/runs/100/job/1001',
+        steps: [
+          { number: 1, name: 'checkout', status: 'completed', conclusion: 'success' },
+          { number: 2, name: 'test', status: 'completed', conclusion: 'failure' },
+        ],
+      },
+    ],
+  })
+})
+const actionsDetail = await ask('/dsh-git-bar/github/actions/run?name=o/r&runId=100')
+check(
+  'actions detail: returns run, jobs and steps',
+  actionsDetail.ok === true
+    && actionsDetail.run.id === 100
+    && actionsDetail.jobs.length === 1
+    && actionsDetail.jobs[0].name === 'build'
+    && actionsDetail.jobs[0].steps.length === 2
+    && actionsDetail.jobs[0].steps[1].conclusion === 'failure'
+    && actionsDetail.jobsError === '',
+  JSON.stringify(actionsDetail),
+)
+const actionsDetailBad = await ask('/dsh-git-bar/github/actions/run?name=o/r&runId=nope')
+check('actions detail: invalid run id rejected', actionsDetailBad.ok === false && actionsDetailBad.reason === 'bad-number', JSON.stringify(actionsDetailBad))
+queued(() => json({ message: 'Not Found' }, { status: 404 }))
+queued(() => json({ jobs: [] }))
+const actionsDetailMissing = await ask('/dsh-git-bar/github/actions/run?name=o/r&runId=999')
+check('actions detail: missing run reports run-not-found', actionsDetailMissing.ok === false && actionsDetailMissing.reason === 'run-not-found', JSON.stringify(actionsDetailMissing))
+
 // ── signed out ───────────────────────────────────────────────────────────
 rmSync(join(dataDir, 'github-token.json'), { force: true })
 const signedOut = await ask('/dsh-git-bar/github/pulls?name=o/r')

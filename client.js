@@ -281,6 +281,10 @@ window.__ModuleLoader__.load({
       githubActionsLoadMore: '加载更多运行',
       githubActionsLoadFail: 'Actions 加载失败',
       githubActionsRetry: '重试',
+      githubActionDetails: '详情',
+      githubActionHide: '收起',
+      githubActionsNoJobs: '没有任务信息',
+      githubActionRunNotFound: '运行不存在',
       githubPrSearchPlaceholder: '筛选 PR（标题/分支/作者）',
       githubPrDetails: '详情',
       githubPrHide: '收起',
@@ -997,6 +1001,10 @@ window.__ModuleLoader__.load({
       githubActionsLoadMore: 'Load more runs',
       githubActionsLoadFail: 'Failed to load Actions runs',
       githubActionsRetry: 'Retry',
+      githubActionDetails: 'Details',
+      githubActionHide: 'Hide',
+      githubActionsNoJobs: 'No job information',
+      githubActionRunNotFound: 'Run not found',
       githubPrSearchPlaceholder: 'Filter PRs (title/branch/author)',
       githubPrDetails: 'Details',
       githubPrHide: 'Hide',
@@ -6971,12 +6979,17 @@ window.__ModuleLoader__.load({
         page: 1,
         hasMore: false,
         morePending: false,
+        expanded: 0,
+        runDetail: null,
+        runDetailPending: false,
+        runDetailError: '',
         notice: ''
       })
       var view = viewHook[0]
       var setView = viewHook[1]
       var alive = useRef(true)
       var abort = useRef(null)
+      var detailAbort = useRef(null)
 
       function loadRuns(fullName, options) {
         var name = toText(fullName)
@@ -7068,6 +7081,56 @@ window.__ModuleLoader__.load({
         }
       }
 
+      function toggleRunDetail(runId) {
+        try {
+          if (detailAbort.current) detailAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        detailAbort.current = null
+        if (view.expanded === runId) {
+          setView(function (previous) {
+            return Object.assign({}, previous, {
+              expanded: 0,
+              runDetail: null,
+              runDetailPending: false,
+              runDetailError: ''
+            })
+          })
+          return
+        }
+        setView(function (previous) {
+          return Object.assign({}, previous, {
+            expanded: runId,
+            runDetail: null,
+            runDetailPending: true,
+            runDetailError: ''
+          })
+        })
+        detailAbort.current = requestJson(
+          withQuery(GITHUB_BASE + '/actions/run', [
+            { key: 'name', value: repoName },
+            { key: 'runId', value: String(runId) }
+          ]),
+          null,
+          function (result) {
+            detailAbort.current = null
+            if (!alive.current) return
+            setView(function (previous) {
+              if (previous.expanded !== runId) return previous
+              if (result && result.ok === true) {
+                return Object.assign({}, previous, { runDetail: result, runDetailPending: false, runDetailError: '' })
+              }
+              return Object.assign({}, previous, {
+                runDetail: null,
+                runDetailPending: false,
+                runDetailError: toText(result && result.reason) || 'error'
+              })
+            })
+          }
+        )
+      }
+
       useEffect(function () {
         alive.current = true
         setView({
@@ -7078,6 +7141,10 @@ window.__ModuleLoader__.load({
           page: 1,
           hasMore: false,
           morePending: false,
+          expanded: 0,
+          runDetail: null,
+          runDetailPending: false,
+          runDetailError: '',
           notice: ''
         })
         loadRuns(repoName, { page: 1 })
@@ -7089,6 +7156,12 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
           abort.current = null
+          try {
+            if (detailAbort.current) detailAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          detailAbort.current = null
         }
       }, [repoName])
 
@@ -7189,7 +7262,93 @@ window.__ModuleLoader__.load({
                   ),
                   h('span', { className: 'gitbar-pr-branches' }, metaParts.join(' · ')),
                   h('span', { className: 'gitbar-pr-stat' }, githubTimeText(t, run && run.createdAt))
-                )
+                ),
+                h(
+                  'div',
+                  { className: 'gitbar-pr-rowactions' },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'gitbar-btn gitbar-github-btn',
+                      onClick: function () { toggleRunDetail(runId) }
+                    },
+                    view.expanded === runId ? t('githubActionHide') : t('githubActionDetails')
+                  )
+                ),
+                view.expanded === runId
+                  ? h(
+                    'div',
+                    { className: 'gitbar-run-detail' },
+                    view.runDetailPending
+                      ? h('div', { className: 'gitbar-repo-hint' }, t('loading'))
+                      : view.runDetailError
+                        ? h('div', { className: 'gitbar-pr-error', role: 'alert' }, githubLoadErrorText(t, view.runDetailError, 'githubActionsLoadFail'))
+                        : view.runDetail
+                          ? (function () {
+                            var detail = view.runDetail
+                            var jobs = Array.isArray(detail.jobs) ? detail.jobs : []
+                            if (!jobs.length) {
+                              return h(
+                                'div',
+                                { className: 'gitbar-repo-hint' },
+                                detail.jobsError ? githubLoadErrorText(t, detail.jobsError, 'githubActionsLoadFail') : t('githubActionsNoJobs')
+                              )
+                            }
+                            return h(
+                              'div',
+                              { className: 'gitbar-run-jobs' },
+                              jobs.map(function (job) {
+                                var jc = toText(job && job.conclusion).toLowerCase()
+                                var js = toText(job && job.status).toLowerCase()
+                                var jtone =
+                                  jc === 'success'
+                                    ? 'ok'
+                                    : jc === 'failure' || jc === 'cancelled' || jc === 'timed_out' || jc === 'startup_failure' || jc === 'action_required'
+                                      ? 'danger'
+                                      : js === 'in_progress' || js === 'queued'
+                                        ? 'pending'
+                                        : ''
+                                var steps = Array.isArray(job && job.steps) ? job.steps : []
+                                return h(
+                                  'div',
+                                  { className: 'gitbar-run-job', key: 'job-' + String(job && job.id) },
+                                  h(
+                                    'div',
+                                    { className: 'gitbar-run-job-head' },
+                                    h('span', { className: 'gitbar-pr-title' }, toText(job && job.name)),
+                                    h(
+                                      'span',
+                                      {
+                                        className:
+                                          'gitbar-github-chip' +
+                                          (jtone === 'ok' ? ' gitbar-pr-confirm-ok' : jtone === 'danger' ? ' gitbar-pr-confirm-danger' : '')
+                                      },
+                                      githubCheckStateText(t, job)
+                                    ),
+                                    h('span', { className: 'gitbar-pr-stat' }, githubDurationText(job && job.startedAt, job && job.completedAt))
+                                  ),
+                                  steps.length > 0
+                                    ? h(
+                                      'div',
+                                      { className: 'gitbar-run-steps' },
+                                      steps.map(function (step, index) {
+                                        return h(
+                                          'div',
+                                          { className: 'gitbar-run-step', key: 'step-' + String(index) },
+                                          h('span', { className: 'gitbar-run-step-name' }, toText(step && step.name)),
+                                          h('span', { className: 'gitbar-run-step-state' }, githubCheckStateText(t, step))
+                                        )
+                                      })
+                                    )
+                                    : null
+                                )
+                              })
+                            )
+                          })()
+                          : null
+                  )
+                  : null
               )
             })
           )
@@ -11105,6 +11264,13 @@ window.__ModuleLoader__.load({
       '.gitbar-pr-comment{display:flex;flex-direction:column;gap:1px;padding:3px 0;border-top:1px solid var(--dsw-alias-border-l1)}',
       '.gitbar-pr-comment-head{font-size:10.5px;color:var(--dsw-alias-label-secondary);border:none;background:transparent;font-family:inherit;padding:0;text-align:left;cursor:pointer}',
       '.gitbar-pr-stat{font-size:10.5px;color:var(--dsw-alias-label-secondary);white-space:nowrap}',
+      '.gitbar-run-detail{display:flex;flex-direction:column;gap:4px;padding:4px 0}',
+      '.gitbar-run-jobs{display:flex;flex-direction:column;gap:4px}',
+      '.gitbar-run-job{border:1px solid var(--dsw-alias-border-l1);border-radius:6px;padding:4px 6px;display:flex;flex-direction:column;gap:2px}',
+      '.gitbar-run-job-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
+      '.gitbar-run-steps{display:flex;flex-direction:column;gap:1px;max-height:120px;overflow:auto}',
+      '.gitbar-run-step{display:flex;justify-content:space-between;gap:6px;font-size:11px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-run-step-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-pr-comment-body{font-size:11.5px;white-space:pre-wrap;word-break:break-word;color:var(--dsw-alias-label-primary)}',
       '.gitbar-pr-notice{font-size:11px;color:var(--dsw-alias-state-success-primary)}',
       '.gitbar-pr-error{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--dsw-alias-state-error-primary)}',
@@ -15261,6 +15427,7 @@ window.__ModuleLoader__.load({
       if (safe === 'forbidden') return t('githubForbidden')
       if (safe === 'bad-credentials') return t('githubBadCredentials')
       if (safe === 'not-signed-in') return t('githubReposSignIn')
+      if (safe === 'run-not-found') return t('githubActionRunNotFound')
       if (safe === 'network') return t('githubNetworkFailed')
       return t(fallback || 'error')
     }
@@ -16984,6 +17151,18 @@ window.__ModuleLoader__.load({
       if (text === '') return ''
       var ms = Date.parse(text)
       return isFinite(ms) ? formatAgoText(t, ms, Date.now()) : text
+    }
+
+    function githubDurationText(startedAt, completedAt) {
+      var start = Date.parse(toText(startedAt))
+      var end = Date.parse(toText(completedAt))
+      if (!isFinite(start) || !isFinite(end) || end < start) return ''
+      var seconds = Math.round((end - start) / 1000)
+      if (seconds < 60) return String(seconds) + 's'
+      var minutes = Math.floor(seconds / 60)
+      var rest = seconds % 60
+      if (minutes < 60) return String(minutes) + 'm ' + String(rest) + 's'
+      return String(Math.floor(minutes / 60)) + 'h ' + String(minutes % 60) + 'm'
     }
 
     function formatCountdownText(ms) {

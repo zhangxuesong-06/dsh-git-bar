@@ -119,6 +119,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-22 | v1.32.0 | **可测试性**：PR 详情/讨论状态纯函数化（5 个 reducer 风格 helper + 非枚举测试钩子）；client-smoke 加 8 条串号/迟到/收起/刷新/错误断言；github-cache 加延迟 fetch 的写期间缓存竞态测试 |
 | 12-22 | v1.32.1 | **发布前总检**：对齐 README 到 DSH 0.3.0-rc.4、修正 MCP 运行时挂载/安全边界/测试数量/PR+Issues 描述；契约测试加文档一致性门禁；17 测试全过 |
 | 12-22 | v1.33.0 | **GitHub Actions 运行只读列表**：`/github/actions/runs`（每页 10、状态/结论/分支/时间/链接、10s 缓存）；仓库详情独立 `RepoActionsSection`（刷新、加载更多、跳转 GitHub） |
+| 12-23 | v1.34.0 | **Actions 运行详情**：`/github/actions/run`（run + jobs + steps，jobsError 降级）；行内详情、耗时/步骤展示；17 测试全过 |
 
 ## 4. 关键决策（含理由）
 

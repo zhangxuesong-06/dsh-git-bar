@@ -543,6 +543,16 @@ check(
   'GitHub Actions section missing',
 )
 check(
+  'host+client: Actions run detail shows jobs and steps',
+  /async function githubActionsRunDetail/.test(host)
+    && /step === 'actions\/run'/.test(host)
+    && /function toggleRunDetail/.test(client)
+    && /githubActionDetails/.test(client)
+    && /githubActionsNoJobs/.test(client)
+    && /githubDurationText/.test(client),
+  'Actions run detail missing',
+)
+check(
   'host+client: GitHub Issues read-only section exists',
   /async function githubIssues/.test(host)
     && /step === 'issues'/.test(host)

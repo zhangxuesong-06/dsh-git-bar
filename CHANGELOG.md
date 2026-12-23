@@ -3,6 +3,19 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.34.0] - 2026-12-23
+
+### 功能
+
+- **GitHub Actions 运行详情只读视图**：
+  - Host `GET /github/actions/run?name=owner/repo&runId=100`：读取 run 摘要 + `jobs`（最多 50 个，name/status/conclusion/
+    startedAt/completedAt/htmlUrl + steps 的 name/status/conclusion），返回 `jobsError`（jobs 失败不影响主体）；
+    不存在返回 `run-not-found`；10 秒读缓存。
+  - 客户端 Actions 行增加「详情 / 收起」：展开后显示各 job 的状态、耗时与步骤列表（步骤名 + 本地化状态），
+    展示 `githubDurationText` 计算的耗时（秒/分/时）；无任务/加载失败有提示。
+- 测试：pulls 测试补 actions detail URL、run/jobs/steps 字段、非法 runId、run-not-found；契约测试补详情 UI；
+  17 个测试文件全过。
+
 ## [1.33.0] - 2026-12-22
 
 ### 功能
