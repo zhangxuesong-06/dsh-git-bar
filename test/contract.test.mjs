@@ -553,6 +553,14 @@ check(
   'Actions run detail missing',
 )
 check(
+  'client: Actions shows extended states, total count and job links',
+  /githubCheckActionRequired/.test(client)
+    && /githubCheckStartupFailure/.test(client)
+    && /githubActionOpenJob/.test(client)
+    && /totalCount > view\.runs\.length/.test(client),
+  'Actions polish missing',
+)
+check(
   'host+client: GitHub Issues read-only section exists',
   /async function githubIssues/.test(host)
     && /step === 'issues'/.test(host)

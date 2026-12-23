@@ -283,6 +283,7 @@ window.__ModuleLoader__.load({
       githubActionsRetry: '重试',
       githubActionDetails: '详情',
       githubActionHide: '收起',
+      githubActionOpenJob: '打开',
       githubActionsNoJobs: '没有任务信息',
       githubActionRunNotFound: '运行不存在',
       githubPrSearchPlaceholder: '筛选 PR（标题/分支/作者）',
@@ -303,6 +304,12 @@ window.__ModuleLoader__.load({
       githubCheckNeutral: '中性',
       githubCheckInProgress: '进行中',
       githubCheckQueued: '排队中',
+      githubCheckRequested: '已请求',
+      githubCheckWaiting: '等待中',
+      githubCheckPending: '待运行',
+      githubCheckActionRequired: '需要处理',
+      githubCheckStale: '已过期',
+      githubCheckStartupFailure: '启动失败',
       githubCheckCompleted: '已完成',
       githubReviewApproved: '已批准',
       githubReviewChangesRequested: '需要修改',
@@ -1003,6 +1010,7 @@ window.__ModuleLoader__.load({
       githubActionsRetry: 'Retry',
       githubActionDetails: 'Details',
       githubActionHide: 'Hide',
+      githubActionOpenJob: 'Open',
       githubActionsNoJobs: 'No job information',
       githubActionRunNotFound: 'Run not found',
       githubPrSearchPlaceholder: 'Filter PRs (title/branch/author)',
@@ -1023,6 +1031,12 @@ window.__ModuleLoader__.load({
       githubCheckNeutral: 'Neutral',
       githubCheckInProgress: 'In progress',
       githubCheckQueued: 'Queued',
+      githubCheckRequested: 'Requested',
+      githubCheckWaiting: 'Waiting',
+      githubCheckPending: 'Pending',
+      githubCheckActionRequired: 'Action required',
+      githubCheckStale: 'Stale',
+      githubCheckStartupFailure: 'Startup failed',
       githubCheckCompleted: 'Completed',
       githubReviewApproved: 'Approved',
       githubReviewChangesRequested: 'Changes requested',
@@ -6978,6 +6992,7 @@ window.__ModuleLoader__.load({
         detail: '',
         page: 1,
         hasMore: false,
+        totalCount: 0,
         morePending: false,
         expanded: 0,
         runDetail: null,
@@ -7043,6 +7058,7 @@ window.__ModuleLoader__.load({
                   runs: merged,
                   page: Number(result.page) || page,
                   hasMore: result.hasMore === true,
+                  totalCount: Number(result.totalCount) || 0,
                   error: '',
                   detail: ''
                 })
@@ -7140,6 +7156,7 @@ window.__ModuleLoader__.load({
           detail: '',
           page: 1,
           hasMore: false,
+          totalCount: 0,
           morePending: false,
           expanded: 0,
           runDetail: null,
@@ -7172,7 +7189,10 @@ window.__ModuleLoader__.load({
           h(
             'span',
             { className: 'gitbar-repo-section-title' },
-            t('githubActionsTitle') + (view.runs.length > 0 ? ' · ' + String(view.runs.length) : '')
+            t('githubActionsTitle') +
+              (view.runs.length > 0
+                ? ' · ' + String(view.runs.length) + (view.totalCount > view.runs.length ? ' / ' + String(view.totalCount) : '')
+                : '')
           ),
           h('span', { className: 'gitbar-spacer' }),
           h(
@@ -7317,6 +7337,16 @@ window.__ModuleLoader__.load({
                                     'div',
                                     { className: 'gitbar-run-job-head' },
                                     h('span', { className: 'gitbar-pr-title' }, toText(job && job.name)),
+                                    h(
+                                      'button',
+                                      {
+                                        type: 'button',
+                                        className: 'gitbar-run-job-name',
+                                        title: toText(job && job.htmlUrl),
+                                        onClick: function () { openRun({ htmlUrl: job && job.htmlUrl }) }
+                                      },
+                                      t('githubActionOpenJob')
+                                    ),
                                     h(
                                       'span',
                                       {
@@ -11271,6 +11301,7 @@ window.__ModuleLoader__.load({
       '.gitbar-run-steps{display:flex;flex-direction:column;gap:1px;max-height:120px;overflow:auto}',
       '.gitbar-run-step{display:flex;justify-content:space-between;gap:6px;font-size:11px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-run-step-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-run-job-name{border:none;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:11px;padding:0;cursor:pointer}',
       '.gitbar-pr-comment-body{font-size:11.5px;white-space:pre-wrap;word-break:break-word;color:var(--dsw-alias-label-primary)}',
       '.gitbar-pr-notice{font-size:11px;color:var(--dsw-alias-state-success-primary)}',
       '.gitbar-pr-error{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--dsw-alias-state-error-primary)}',
@@ -15405,8 +15436,14 @@ window.__ModuleLoader__.load({
       if (conclusion === 'skipped') return t('githubCheckSkipped')
       if (conclusion === 'timed_out') return t('githubCheckTimedOut')
       if (conclusion === 'neutral') return t('githubCheckNeutral')
+      if (conclusion === 'action_required') return t('githubCheckActionRequired')
+      if (conclusion === 'stale') return t('githubCheckStale')
+      if (conclusion === 'startup_failure') return t('githubCheckStartupFailure')
       if (status === 'in_progress') return t('githubCheckInProgress')
       if (status === 'queued') return t('githubCheckQueued')
+      if (status === 'requested') return t('githubCheckRequested')
+      if (status === 'waiting') return t('githubCheckWaiting')
+      if (status === 'pending') return t('githubCheckPending')
       if (status === 'completed') return conclusion || t('githubCheckCompleted')
       return toText(run && (run.conclusion || run.status))
     }

@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.35.0] - 2026-12-23
+
+### 舒适度
+
+- **Actions 状态本地化补全**：新增 requested（已请求）/ waiting（等待中）/ pending（待运行）/
+  action_required（需要处理）/ stale（已过期）/ startup_failure（启动失败）的中英文显示。
+- **Actions 数量与 job 跳转**：标题显示已加载/总数（`N / total`，仅总数更大时）；每个 job 增加「打开」按钮，
+  点击打开 GitHub 上该 job 的页面（经 `safeHttpUrl` 校验）。
+- 契约测试补状态映射、数量显示与 job 跳转；17 个测试文件全过。
+
 ## [1.34.0] - 2026-12-23
 
 ### 功能
