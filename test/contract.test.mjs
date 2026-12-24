@@ -545,11 +545,14 @@ check(
 check(
   'host+client: Actions run detail shows jobs and steps',
   /async function githubActionsRunDetail/.test(host)
+    && /function githubRunId/.test(host)
+    && /const runId = githubRunId\(requestedRunId\)/.test(host)
     && /step === 'actions\/run'/.test(host)
     && /function toggleRunDetail/.test(client)
     && /githubActionDetails/.test(client)
     && /githubActionsNoJobs/.test(client)
-    && /githubDurationText/.test(client),
+    && /githubDurationText/.test(client)
+    && /expanded: append === true \? previous\.expanded : 0/.test(client),
   'Actions run detail missing',
 )
 check(

@@ -4463,6 +4463,22 @@ async function githubIssueDetail(ctx, fullName, requestedNumber) {
   }
 }
 
+/** Strict Actions run id: positive safe integer, returned as a digit string for URLs. */
+function githubRunId(value) {
+  let text = ''
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value) || value <= 0) return ''
+    text = String(value)
+  } else if (typeof value === 'string') {
+    text = value.trim()
+    if (text === '' || text.length > 20 || !/^[1-9]\d*$/.test(text)) return ''
+    if (!Number.isSafeInteger(Number(text))) return ''
+  } else {
+    return ''
+  }
+  return text
+}
+
 /** Shape one Actions workflow-run row. */
 function githubActionRunSummary(run) {
   const item = run && typeof run === 'object' ? run : {}
@@ -4517,8 +4533,8 @@ async function githubActionsRunDetail(ctx, fullName, requestedRunId) {
   if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
   const name = githubRepoSlug(fullName)
   if (name === '') return { ok: false, reason: 'bad-repo' }
-  const runId = githubPrNumber(requestedRunId)
-  if (runId === 0) return { ok: false, reason: 'bad-number' }
+  const runId = githubRunId(requestedRunId)
+  if (runId === '') return { ok: false, reason: 'bad-number' }
   const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
   const [runResult, jobsResult] = await Promise.all([
     githubRequest(`/repos/${encoded}/actions/runs/${runId}`, { token: access.token }),

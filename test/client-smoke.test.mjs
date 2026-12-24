@@ -156,6 +156,17 @@ try {
       hooks.safeHttpUrl('https://example.com') === 'https://example.com' && hooks.safeHttpUrl('javascript:alert(1)') === '',
       hooks.safeHttpUrl('javascript:alert(1)'),
     )
+    const mdImageNodes = flattenNodes(hooks.renderMarkdownBlocks('![pic](https://example.com/a.png)'), [])
+    check(
+      'markdown: images are http(s) only and suppress the referrer',
+      mdImageNodes.some(function (node) { return node && node.type === 'img' && node.props.src === 'https://example.com/a.png' && node.props.referrerPolicy === 'no-referrer' }),
+      JSON.stringify(mdImageNodes.filter(function (node) { return node && node.type === 'img' })),
+    )
+    check(
+      'markdown: unsafe image URLs never become images',
+      !flattenNodes(hooks.renderMarkdownBlocks('![pic](javascript:alert(1))'), []).some(function (node) { return node && node.type === 'img' }),
+      '',
+    )
     const mdBody = hooks.githubMarkdownBody('# Hi', 'empty', 'k')
     check(
       'markdown: body helper wraps rendered blocks',
@@ -185,6 +196,12 @@ try {
       JSON.stringify(commentBody && commentBody.props),
     )
     check('markdown: empty comment body returns null', hooks.githubCommentBody('   ') === null, String(hooks.githubCommentBody('')))
+    const longSource = hooks.clampMarkdownSource('x'.repeat(5000), 4000)
+    check(
+      'markdown: huge sources are capped before rendering',
+      longSource.length === 4002 && longSource.endsWith('\n…') && hooks.clampMarkdownSource('short', 4000) === 'short',
+      String(longSource.length),
+    )
   }
 
   const registrations = []

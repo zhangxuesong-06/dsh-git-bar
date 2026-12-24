@@ -683,6 +683,19 @@ queued(() => json({ message: 'Not Found' }, { status: 404 }))
 queued(() => json({ jobs: [] }))
 const actionsDetailMissing = await ask('/dsh-git-bar/github/actions/run?name=o/r&runId=999')
 check('actions detail: missing run reports run-not-found', actionsDetailMissing.ok === false && actionsDetailMissing.reason === 'run-not-found', JSON.stringify(actionsDetailMissing))
+queued((url) => {
+  check('actions detail: large 64-bit run IDs are accepted', url === 'https://api.github.com/repos/o/r/actions/runs/5123456789', url)
+  return json({ id: 5123456789, name: 'Big run', status: 'completed', conclusion: 'success', run_number: 77 })
+})
+queued(() => json({ jobs: [] }))
+const actionsBigId = await ask('/dsh-git-bar/github/actions/run?name=o/r&runId=5123456789')
+check(
+  'actions detail: run IDs above 2^31 resolve instead of bad-number',
+  actionsBigId.ok === true && actionsBigId.run && actionsBigId.run.id === 5123456789 && actionsBigId.jobs.length === 0,
+  JSON.stringify(actionsBigId),
+)
+const actionsFraction = await ask('/dsh-git-bar/github/actions/run?name=o/r&runId=12.5')
+check('actions detail: non-integer run IDs are rejected', actionsFraction.ok === false && actionsFraction.reason === 'bad-number', JSON.stringify(actionsFraction))
 
 // ── signed out ───────────────────────────────────────────────────────────
 rmSync(join(dataDir, 'github-token.json'), { force: true })

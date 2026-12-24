@@ -3,6 +3,20 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.39.0] - 2026-12-24
+
+### 修复与加固
+
+- **修复 Actions 运行详情无法打开真实运行**（高）：`githubActionsRunDetail` 原先复用 PR 编号校验
+  （上限 2^31-1），而 GitHub Actions run ID 是 64 位大整数（常见 ~10^10）。新增独立 `githubRunId`
+  校验（正安全整数 / 1–20 位数字串，拒绝小数、非数字、0），真实 run ID 可正常请求详情。
+- **Actions 刷新时收起旧详情**：刷新运行列表（非加载更多）会中止进行中的详情请求，并重置 `expanded` /
+  `runDetail` 等状态，不再在刷新后显示过期的 jobs/steps。
+- **Markdown 稳健性**：新增 `clampMarkdownSource`（正文 20000 字符、评论/评审 4000 字符截断并加 `…`），
+  防止超长外部正文拖慢渲染；Markdown 图片加 `referrerPolicy: 'no-referrer'`，且只接受 http(s) 链接。
+- 测试：pulls 新增 5123456789 大 run ID、小数 runId 用例；client-smoke 新增图片安全属性与截断断言；
+  契约测试补 `githubRunId` 与刷新重置检查；17 个测试文件全过。
+
 ## [1.38.0] - 2026-12-24
 
 ### 舒适度

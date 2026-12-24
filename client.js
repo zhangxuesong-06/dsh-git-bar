@@ -7019,6 +7019,14 @@ window.__ModuleLoader__.load({
           /* ignore */
         }
         abort.current = null
+        if (append !== true) {
+          try {
+            if (detailAbort.current) detailAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          detailAbort.current = null
+        }
         setView(function (previous) {
           return Object.assign({}, previous, {
             pending: append !== true,
@@ -7026,7 +7034,11 @@ window.__ModuleLoader__.load({
             error: '',
             detail: '',
             page: append === true ? previous.page : page,
-            hasMore: append === true ? previous.hasMore : false
+            hasMore: append === true ? previous.hasMore : false,
+            expanded: append === true ? previous.expanded : 0,
+            runDetail: append === true ? previous.runDetail : null,
+            runDetailPending: append === true ? previous.runDetailPending : false,
+            runDetailError: append === true ? previous.runDetailError : ''
           })
         })
         abort.current = requestJson(
@@ -9836,6 +9848,7 @@ window.__ModuleLoader__.load({
                   alt: match[1],
                   title: match[1],
                   loading: 'lazy',
+                  referrerPolicy: 'no-referrer',
                   onError: function (event) {
                     try {
                       if (event && event.target) event.target.style.display = 'none'
@@ -15502,18 +15515,25 @@ window.__ModuleLoader__.load({
       return t(fallback || 'error')
     }
 
+    /** Cap markdown source so huge external bodies/comments cannot stall rendering. */
+    function clampMarkdownSource(source, limit) {
+      var text = toText(source)
+      var max = Number(limit) > 0 ? Number(limit) : 4000
+      return text.length > max ? text.slice(0, max) + '\n…' : text
+    }
+
     /** Render a GitHub description as safe markdown blocks; empty becomes the hint. */
     function githubMarkdownBody(source, emptyText, key) {
       var text = toText(source)
       if (text.trim() === '') return h('div', { className: 'gitbar-pr-bodytext', key: key }, emptyText)
-      return h('div', { className: 'gitbar-md gitbar-md-body', key: key }, renderMarkdownBlocks(text))
+      return h('div', { className: 'gitbar-md gitbar-md-body', key: key }, renderMarkdownBlocks(clampMarkdownSource(text, 20000)))
     }
 
     /** Render a comment/review body as safe markdown blocks. */
     function githubCommentBody(source, key) {
       var text = toText(source)
       if (text.trim() === '') return null
-      return h('div', { className: 'gitbar-md gitbar-pr-comment-body', key: key }, renderMarkdownBlocks(text))
+      return h('div', { className: 'gitbar-md gitbar-pr-comment-body', key: key }, renderMarkdownBlocks(clampMarkdownSource(text, 4000)))
     }
 
     function githubPrErrorText(t, reason, detail) {
@@ -22306,7 +22326,8 @@ window.__ModuleLoader__.load({
           renderMarkdownBlocks: renderMarkdownBlocks,
           safeHttpUrl: safeHttpUrl,
           githubMarkdownBody: githubMarkdownBody,
-          githubCommentBody: githubCommentBody
+          githubCommentBody: githubCommentBody,
+          clampMarkdownSource: clampMarkdownSource
         },
         enumerable: false
       })
