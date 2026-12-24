@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.37.0] - 2026-12-24
+
+### 舒适度
+
+- **PR / Issue 正文 Markdown 渲染**：PR 行内详情与 Issue 详情的正文改用已有安全 Markdown 渲染器
+  （`renderMarkdownBlocks`：标题、列表、代码块、强调、引用、链接），不再只显示 `pre-wrap` 纯文本；
+  空正文仍显示「没有描述」。链接仍经 `markdownSafeUrl` / `safeHttpUrl` 只允许 http(s)。
+- 测试：client-smoke 新增 Markdown 块渲染、javascript 链接拒绝、`safeHttpUrl` 与空正文提示断言；
+  契约测试补 `githubMarkdownBody` 与 `.gitbar-md-body`；17 个测试文件全过。
+
 ## [1.36.0] - 2026-12-23
 
 ### 舒适度

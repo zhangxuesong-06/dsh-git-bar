@@ -124,6 +124,55 @@ try {
     )
     const detailStale = hooks.prDetailLoadedState(cached, 7, { number: 7 }, '')
     check('pr state: late detail for another PR is ignored', detailStale === cached, '')
+
+    function flattenNodes(nodes, out) {
+      ;(Array.isArray(nodes) ? nodes : [nodes]).forEach(function (node) {
+        if (Array.isArray(node)) flattenNodes(node, out)
+        else if (node !== null && node !== undefined) {
+          out.push(node)
+          if (node.children !== undefined) flattenNodes(node.children, out)
+        }
+      })
+      return out
+    }
+    const mdBlocks = hooks.renderMarkdownBlocks('# Title\n\nSome **bold** and [link](https://example.com)\n\n- one\n- two\n\n```js\nconst a = 1\n```\n')
+    const mdAll = flattenNodes(mdBlocks, [])
+    check(
+      'markdown: headings, lists, code and links render as blocks',
+      mdBlocks.some(function (block) { return block && block.type === 'h1' && /gitbar-md-h1/.test(String(block.props && block.props.className)) })
+        && mdBlocks.some(function (block) { return block && /gitbar-md-list/.test(String(block.props && block.props.className)) })
+        && mdBlocks.some(function (block) { return block && /gitbar-md-pre/.test(String(block.props && block.props.className)) })
+        && mdAll.some(function (node) { return node && node.props && /gitbar-md-link/.test(String(node.props.className)) && node.props.href === 'https://example.com' }),
+      JSON.stringify(mdBlocks.map(function (block) { return block && block.type })),
+    )
+    const mdUnsafe = hooks.renderMarkdownBlocks('[x](javascript:alert(1))')
+    check(
+      'markdown: javascript links are not rendered as links',
+      !flattenNodes(mdUnsafe, []).some(function (node) { return node && node.props && /gitbar-md-link/.test(String(node.props.className)) }),
+      JSON.stringify(mdUnsafe),
+    )
+    check(
+      'markdown: safeHttpUrl blocks non-http schemes',
+      hooks.safeHttpUrl('https://example.com') === 'https://example.com' && hooks.safeHttpUrl('javascript:alert(1)') === '',
+      hooks.safeHttpUrl('javascript:alert(1)'),
+    )
+    const mdBody = hooks.githubMarkdownBody('# Hi', 'empty', 'k')
+    check(
+      'markdown: body helper wraps rendered blocks',
+      mdBody
+        && mdBody.props
+        && /gitbar-md-body/.test(String(mdBody.props.className))
+        && Array.isArray(mdBody.children)
+        && Array.isArray(mdBody.children[0])
+        && mdBody.children[0].length > 0,
+      JSON.stringify(mdBody && mdBody.props),
+    )
+    const mdEmpty = hooks.githubMarkdownBody('', 'no body', 'k')
+    check(
+      'markdown: body helper keeps empty hint plain',
+      mdEmpty && mdEmpty.props && mdEmpty.props.className === 'gitbar-pr-bodytext' && Array.isArray(mdEmpty.children) && mdEmpty.children.indexOf('no body') >= 0,
+      JSON.stringify(mdEmpty),
+    )
   }
 
   const registrations = []

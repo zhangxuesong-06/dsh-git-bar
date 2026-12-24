@@ -578,6 +578,14 @@ check(
   'GitHub Issues section missing',
 )
 check(
+  'client: PR and Issue bodies use the markdown renderer',
+  /function githubMarkdownBody/.test(client)
+    && /githubMarkdownBody\(pr\.rowDetail\.body/.test(client)
+    && /githubMarkdownBody\(detailIssue\.body/.test(client)
+    && /\.gitbar-md-body\{/.test(client),
+  'markdown body rendering missing',
+)
+check(
   'host+client: issue detail is read and expandable',
   /async function githubIssueDetail/.test(host)
     && /commentList: comments/.test(host)

@@ -6141,7 +6141,7 @@ window.__ModuleLoader__.load({
                                       ? h('span', { className: 'gitbar-github-chip gitbar-pr-confirm-ok' }, t('githubPrMergeClean'))
                                       : null
                               ),
-                              h('div', { className: 'gitbar-pr-bodytext' }, toText(pr.rowDetail.body) || t('githubPrNoBody')),
+                              githubMarkdownBody(pr.rowDetail.body, t('githubPrNoBody'), 'pr-body'),
                               Array.isArray(pr.rowDetail.files) && pr.rowDetail.files.length > 0
                                 ? h(
                                   'div',
@@ -6894,11 +6894,7 @@ window.__ModuleLoader__.load({
                                 )
                               }
                               detailParts.push(
-                                h(
-                                  'div',
-                                  { className: 'gitbar-pr-bodytext', key: 'issue-body' },
-                                  toText(detailIssue.body) || t('githubIssueNoBody')
-                                )
+                                githubMarkdownBody(detailIssue.body, t('githubIssueNoBody'), 'issue-body')
                               )
                               if (detailComments.length > 0) {
                                 detailParts.push(
@@ -11352,6 +11348,7 @@ window.__ModuleLoader__.load({
       '.gitbar-repo-hint{font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-md{display:flex;flex-direction:column;gap:6px;font-size:11.5px;line-height:1.55;color:var(--dsw-alias-label-primary);word-break:break-word}',
       '.gitbar-md-wrap{max-height:320px;overflow:auto;padding:8px;background:var(--dsw-alias-bg-layer-2);border-radius:6px}',
+      '.gitbar-md-body{max-height:180px;overflow:auto;padding:6px 8px;background:var(--dsw-alias-bg-layer-1);border-radius:6px}',
       '.gitbar-md-h{margin:2px 0;font-weight:600;line-height:1.3}',
       '.gitbar-md-h1{font-size:16px}',
       '.gitbar-md-h2{font-size:14px}',
@@ -15502,6 +15499,13 @@ window.__ModuleLoader__.load({
       if (safe === 'run-not-found') return t('githubActionRunNotFound')
       if (safe === 'network') return t('githubNetworkFailed')
       return t(fallback || 'error')
+    }
+
+    /** Render a GitHub description as safe markdown blocks; empty becomes the hint. */
+    function githubMarkdownBody(source, emptyText, key) {
+      var text = toText(source)
+      if (text.trim() === '') return h('div', { className: 'gitbar-pr-bodytext', key: key }, emptyText)
+      return h('div', { className: 'gitbar-md gitbar-md-body', key: key }, renderMarkdownBlocks(text))
     }
 
     function githubPrErrorText(t, reason, detail) {
@@ -22290,7 +22294,10 @@ window.__ModuleLoader__.load({
           prDetailCollapseState: prDetailCollapseState,
           prDetailLoadedState: prDetailLoadedState,
           prCommentsBeginState: prCommentsBeginState,
-          prCommentsLoadedState: prCommentsLoadedState
+          prCommentsLoadedState: prCommentsLoadedState,
+          renderMarkdownBlocks: renderMarkdownBlocks,
+          safeHttpUrl: safeHttpUrl,
+          githubMarkdownBody: githubMarkdownBody
         },
         enumerable: false
       })
