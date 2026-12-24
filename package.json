@@ -1,6 +1,6 @@
 {
   "name": "dsh-git-bar",
-  "version": "1.40.0",
+  "version": "1.40.1",
   "description": "Git capsule for the DeepSeek Harness Web GUI: branch and working-tree changes in the session header, a commit graph with branch/tag checkout, and per-file diff review in the right sidebar.",
   "license": "MIT",
   "type": "module",
@@ -21,7 +21,7 @@
     "access": "public"
   },
   "scripts": {
-    "check": "node --check index.js && node --check client.js",
+    "check": "node --check index.js && node --check client.js && node scripts/check-version.mjs",
     "test": "node --test",
     "sync-mirror": "node scripts/sync-mirror.mjs",
     "prepublishOnly": "npm run check && npm test"

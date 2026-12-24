@@ -712,6 +712,21 @@ check(
   `${pkg.name}@${pkg.version}`,
 )
 check(
+  'docs: strict SemVer policy is documented and the top changelog entry matches the package',
+  (function () {
+    const versioning = read('docs/VERSIONING.md')
+    const top = /^## \[([^\]]+)\]/m.exec(changelog)
+    return /MAJOR/.test(versioning)
+      && /MINOR/.test(versioning)
+      && /PATCH/.test(versioning)
+      && /拿不准时选 PATCH/.test(versioning)
+      && Boolean(top)
+      && top[1] === pkg.version
+      && /check-version\.mjs/.test(read('package.json'))
+  })(),
+  `top=${(changelog.match(/^## \[([^\]]+)\]/m) || [])[1]} pkg=${pkg.version}`,
+)
+check(
   'docs: README targets DSH 0.3 and has no stale engines range',
   readme.includes('^0.3.0-rc.4') && !readme.includes('0.2.1-rc.5') && !readme.includes('<0.3.0'),
   'README DSH compatibility text is stale',

@@ -3,6 +3,17 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.40.1] - 2026-12-24
+
+### 维护
+
+- **严格版本规则落地**：新增 `docs/VERSIONING.md`（严格 SemVer 判定顺序：MAJOR 破坏兼容 / MINOR 新增能力 /
+  PATCH 修复与维护；拿不准选 PATCH；同批取最高级；历史版本不重写），并加入发布前版本校验脚本
+  `scripts/check-version.mjs`（`npm run check` 会执行）：包版本必须是严格 `MAJOR.MINOR.PATCH`、CHANGELOG 顶部
+  版本与包版本一致、README 锁定版本与离线包名同步。
+- README 发布流程指向新规则文档；只改文档/测试/CI 也按 PATCH 发版（本版即 PATCH）。
+- 17 个测试文件全过。
+
 ## [1.40.0] - 2026-12-24
 
 ### 舒适度

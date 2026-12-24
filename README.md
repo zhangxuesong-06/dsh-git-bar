@@ -48,10 +48,10 @@
 | **GitHub PR** | GitHub 账号面板的仓库详情列出 open/closed PR（每页 30 条，可加载更多/本地筛选），行内详情显示标签、正文（Markdown）、改动文件、检查状态与讨论（评论/评审，可刷新、可跳转 GitHub）；可新建、合并（预检 mergeable + 确认，可选删除源分支）、关闭/重新打开；PR/详情/讨论各有 15s/30s/15s 缓存，整个区块独立渲染 |
 | **GitHub Issues** | 仓库详情内只读 Issues 区：open/closed、每页 30 条加载更多、本地筛选（标题/作者/标签/编号）、标签与评论数、行内详情（正文（Markdown）/标签/评论/跳转 GitHub 评论）；独立组件与状态 |
 | **GitHub Actions** | 仓库详情内只读 Actions 区：每页 10 条运行、状态/结论本地化（通过/失败/进行中/排队等）、流程名/分支/事件/时间、本地筛选（流程/分支/事件/状态）、加载更多、点击打开 GitHub Actions 页面；行内「详情」展开 jobs、耗时与步骤，job 可打开 GitHub 页面；独立组件与状态 |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.40.0` |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.40.1` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.40.0.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.40.1.tgz` |
 
 对应的工具调用：
 
@@ -252,10 +252,15 @@ root 可在卡片里改），然后调用 DSH 的 `workspaces.create({path})` + 
 
 ## 发布
 
+**版本号规则见 [`docs/VERSIONING.md`](docs/VERSIONING.md)（严格 SemVer）**：破坏兼容 → MAJOR，新增功能/入口 → MINOR，
+其余修复、加固、性能、兼容修复、文档/测试 → PATCH；拿不准选 PATCH，同批取最高级。自 v1.40.0 之后执行，
+历史版本不回改。
+
 打 tag 即由 CI 发布（带 npm provenance），不需要本地 `npm publish`：
 
 ```bash
-npm version patch --no-git-tag-version   # 改版本号并提交
+# 按 docs/VERSIONING.md 判定级别并同步 package.json / CHANGELOG / README
+npm run check                            # 语法检查 + 版本一致性校验（scripts/check-version.mjs）
 git commit -am "chore: release vX.Y.Z"
 git tag -a vX.Y.Z -m "dsh-git-bar vX.Y.Z"
 git push origin main --tags              # 触发 CI：双平台测试 → publish to npm
@@ -271,7 +276,7 @@ npm run sync-mirror                      # 发布后同步国内镜像（见下�
 - 手工发布仍可用 `npm publish`（需要本机 `~/.npmrc` 里的 npm token），但会绕过 provenance。
 
 - `package.json` 已声明 `engines.dsh`（`^0.3.0-rc.4`）：DSH 安装前会按它做兼容性门禁，超出范围会被拒绝；
-- 版本号遵循 semver，DSH 的 registry 安装锁定精确版本；
+- 版本号严格遵循 [`docs/VERSIONING.md`](docs/VERSIONING.md)，DSH 的 registry 安装锁定精确版本；
 - **发布后务必同步国内镜像**：DSH 的插件安装在官方源之后会退到 `registry.npmmirror.com`，镜像有延迟，
   延迟期间镜像用户会解析到旧版本。`npm run sync-mirror` 会触发镜像同步并轮询到 `latest` 指到本版本、
   且校验和与官方一致（实测镜像同步后 tarball 的 `integrity` 与官方完全相同）。
