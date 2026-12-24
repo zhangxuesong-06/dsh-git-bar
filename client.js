@@ -9988,6 +9988,63 @@ window.__ModuleLoader__.load({
       return /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/.test(value)
     }
 
+    /** Fenced code block with a one-click copy button and short feedback. */
+    function MarkdownCodeBlock(props) {
+      var t = translate
+      var code = toText(props && props.code)
+      var language = toText(props && props.language)
+      var copiedHook = useState(false)
+      var copied = copiedHook[0]
+      var setCopied = copiedHook[1]
+      var timer = useRef(null)
+      useEffect(function () {
+        return function () {
+          if (timer.current !== null) {
+            try {
+              clearTimeout(timer.current)
+            } catch (error) {
+              /* ignore */
+            }
+          }
+          timer.current = null
+        }
+      }, [])
+      function copy() {
+        if (!copyClientText(code)) return
+        setCopied(true)
+        try {
+          if (timer.current !== null) clearTimeout(timer.current)
+        } catch (error) {
+          /* ignore */
+        }
+        timer.current = setTimeout(function () {
+          timer.current = null
+          setCopied(false)
+        }, 1600)
+      }
+      return h(
+        'div',
+        { className: 'gitbar-md-codeblock' },
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'gitbar-md-copy',
+            title: t(copied ? 'copied' : 'copy'),
+            'aria-label': t(copied ? 'copied' : 'copy'),
+            onClick: copy
+          },
+          t(copied ? 'copied' : 'copy')
+        ),
+        h(
+          'pre',
+          { className: 'gitbar-md-pre' },
+          language ? h('span', { className: 'gitbar-md-lang' }, language) : null,
+          h('code', null, code)
+        )
+      )
+    }
+
     function renderMarkdownBlocks(source) {
       var lines = toText(source).replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')
       var blocks = []
@@ -10014,12 +10071,11 @@ window.__ModuleLoader__.load({
           }
           if (index < lines.length) index += 1
           blocks.push(
-            h(
-              'pre',
-              { className: 'gitbar-md-pre', key: nextKey() },
-              language ? h('span', { className: 'gitbar-md-lang' }, language) : null,
-              h('code', null, codeLines.join('\n'))
-            )
+            h(MarkdownCodeBlock, {
+              key: nextKey(),
+              code: codeLines.join('\n'),
+              language: language
+            })
           )
           continue
         }
@@ -11373,6 +11429,9 @@ window.__ModuleLoader__.load({
       '.gitbar-md-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;background:var(--dsw-alias-bg-layer-2);border-radius:3px;padding:0 3px}',
       '.gitbar-md-pre{position:relative;margin:0;padding:8px;background:var(--dsw-alias-bg-layer-2);border-radius:6px;overflow:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;line-height:1.5;max-height:280px}',
       '.gitbar-md-pre code{font-family:inherit;background:transparent;padding:0}',
+      '.gitbar-md-codeblock{position:relative}',
+      '.gitbar-md-copy{position:absolute;top:4px;right:4px;z-index:1;padding:2px 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:4px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font:inherit;font-size:10px;line-height:1.2;cursor:pointer}',
+      '.gitbar-md-copy:hover{color:var(--dsw-alias-label-primary)}',
       '.gitbar-md-lang{display:block;font-size:9px;color:var(--dsw-alias-label-secondary);text-transform:uppercase;margin-bottom:4px}',
       '.gitbar-md-hr{border:none;border-top:1px solid var(--dsw-alias-border-l1);margin:4px 0}',
       '.gitbar-md-quote{margin:0;padding:2px 0 2px 8px;border-left:3px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary)}',

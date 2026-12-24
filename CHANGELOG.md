@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.40.0] - 2026-12-24
+
+### 舒适度
+
+- **Markdown 代码块一键复制**：新增 `MarkdownCodeBlock` 组件，PR/Issue 正文与评论、评审及文件预览中的
+  围栏代码块右上角显示「复制」按钮；点击复制原始代码文本，1.6 秒内显示「已复制」并自动恢复，卸载时清理定时器。
+  复制失败不显示成功反馈。
+- 测试：client-smoke 新增代码块渲染 copy 按钮/pre 断言；契约测试补 `MarkdownCodeBlock` 与 `.gitbar-md-copy`；
+  17 个测试文件全过。
+
 ## [1.39.0] - 2026-12-24
 
 ### 修复与加固

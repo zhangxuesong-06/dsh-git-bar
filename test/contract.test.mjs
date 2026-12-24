@@ -597,6 +597,14 @@ check(
   'comment markdown rendering missing',
 )
 check(
+  'client: markdown code fences include a copy button',
+  /function MarkdownCodeBlock/.test(client)
+    && /h\(MarkdownCodeBlock, \{/.test(client)
+    && /\.gitbar-md-copy\{/.test(client)
+    && /copyClientText\(code\)/.test(client),
+  'markdown code copy missing',
+)
+check(
   'host+client: issue detail is read and expandable',
   /async function githubIssueDetail/.test(host)
     && /commentList: comments/.test(host)

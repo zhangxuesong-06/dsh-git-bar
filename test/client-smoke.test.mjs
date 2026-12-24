@@ -141,9 +141,22 @@ try {
       'markdown: headings, lists, code and links render as blocks',
       mdBlocks.some(function (block) { return block && block.type === 'h1' && /gitbar-md-h1/.test(String(block.props && block.props.className)) })
         && mdBlocks.some(function (block) { return block && /gitbar-md-list/.test(String(block.props && block.props.className)) })
-        && mdBlocks.some(function (block) { return block && /gitbar-md-pre/.test(String(block.props && block.props.className)) })
+        && mdBlocks.some(function (block) { return block && typeof block.type === 'function' && block.props && block.props.code === 'const a = 1' && block.props.language === 'js' })
         && mdAll.some(function (node) { return node && node.props && /gitbar-md-link/.test(String(node.props.className)) && node.props.href === 'https://example.com' }),
-      JSON.stringify(mdBlocks.map(function (block) { return block && block.type })),
+      JSON.stringify(mdBlocks.map(function (block) { return block && (typeof block.type === 'function' ? block.type.name : block.type) })),
+    )
+    const codeBlockEl = mdBlocks.find(function (block) { return block && typeof block.type === 'function' })
+    const codeBlockNode = codeBlockEl ? codeBlockEl.type(codeBlockEl.props) : null
+    const codeChildren = codeBlockNode && Array.isArray(codeBlockNode.children) ? codeBlockNode.children : []
+    const codeButton = codeChildren.find(function (child) { return child && child.type === 'button' })
+    const codePre = codeChildren.find(function (child) { return child && child.type === 'pre' })
+    check(
+      'markdown: code fences render a copy button and pre block',
+      Boolean(codeBlockNode)
+        && /gitbar-md-codeblock/.test(String(codeBlockNode.props && codeBlockNode.props.className))
+        && Boolean(codeButton) && typeof codeButton.props.onClick === 'function'
+        && Boolean(codePre) && /gitbar-md-pre/.test(String(codePre.props && codePre.props.className)),
+      JSON.stringify(codeBlockNode),
     )
     const mdUnsafe = hooks.renderMarkdownBlocks('[x](javascript:alert(1))')
     check(
