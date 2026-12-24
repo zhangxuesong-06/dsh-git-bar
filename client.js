@@ -6275,7 +6275,7 @@ window.__ModuleLoader__.load({
                                                 },
                                                 (toText(comment.author) || '?') + ' · ' + githubTimeText(t, comment.createdAt)
                                               ),
-                                              h('div', { className: 'gitbar-pr-comment-body' }, toText(comment.body))
+                                              githubCommentBody(comment.body)
                                             )
                                           )
                                         })
@@ -6294,7 +6294,7 @@ window.__ModuleLoader__.load({
                                                 },
                                                 (toText(review.author) || '?') + ' · ' + githubReviewStateText(t, review.state) + ' · ' + githubTimeText(t, review.submittedAt)
                                               ),
-                                              toText(review.body) ? h('div', { className: 'gitbar-pr-comment-body' }, toText(review.body)) : null
+                                              githubCommentBody(review.body)
                                             )
                                           )
                                         })
@@ -6923,7 +6923,7 @@ window.__ModuleLoader__.load({
                                             },
                                             (toText(comment.author) || '?') + ' · ' + githubTimeText(t, comment.createdAt)
                                           ),
-                                          h('div', { className: 'gitbar-pr-comment-body' }, toText(comment.body))
+                                          githubCommentBody(comment.body)
                                         )
                                       })
                                     )
@@ -11334,6 +11334,7 @@ window.__ModuleLoader__.load({
       '.gitbar-run-step-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-run-job-name{border:none;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:11px;padding:0;cursor:pointer}',
       '.gitbar-pr-comment-body{font-size:11.5px;white-space:pre-wrap;word-break:break-word;color:var(--dsw-alias-label-primary)}',
+      '.gitbar-pr-comment-body.gitbar-md{white-space:normal;display:flex;flex-direction:column;gap:4px}',
       '.gitbar-pr-notice{font-size:11px;color:var(--dsw-alias-state-success-primary)}',
       '.gitbar-pr-error{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-repo-section-title{font-size:11px;font-weight:600}',
@@ -15506,6 +15507,13 @@ window.__ModuleLoader__.load({
       var text = toText(source)
       if (text.trim() === '') return h('div', { className: 'gitbar-pr-bodytext', key: key }, emptyText)
       return h('div', { className: 'gitbar-md gitbar-md-body', key: key }, renderMarkdownBlocks(text))
+    }
+
+    /** Render a comment/review body as safe markdown blocks. */
+    function githubCommentBody(source, key) {
+      var text = toText(source)
+      if (text.trim() === '') return null
+      return h('div', { className: 'gitbar-md gitbar-pr-comment-body', key: key }, renderMarkdownBlocks(text))
     }
 
     function githubPrErrorText(t, reason, detail) {
@@ -22297,7 +22305,8 @@ window.__ModuleLoader__.load({
           prCommentsLoadedState: prCommentsLoadedState,
           renderMarkdownBlocks: renderMarkdownBlocks,
           safeHttpUrl: safeHttpUrl,
-          githubMarkdownBody: githubMarkdownBody
+          githubMarkdownBody: githubMarkdownBody,
+          githubCommentBody: githubCommentBody
         },
         enumerable: false
       })

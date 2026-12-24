@@ -123,6 +123,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-23 | v1.35.0 | **Actions 体验打磨**：补 requested/waiting/pending/action_required/stale/startup_failure 本地化；标题加载数/总数；job 「打开」按钮跳转 GitHub |
 | 12-23 | v1.36.0 | **Actions 本地筛选**：按流程/分支/事件/状态/编号过滤已加载运行，无匹配提示；17 测试全过 |
 | 12-24 | v1.37.0 | **PR / Issue 正文 Markdown**：详情正文改用 `renderMarkdownBlocks`（标题/列表/代码/链接），空正文提示保留；client-smoke 新增 Markdown 安全断言 |
+| 12-24 | v1.38.0 | **评论 / 评审 Markdown**：`githubCommentBody` 用于 PR 评论/评审与 Issue 评论正文，空正文 null；CSS white-space 修正；17 测试全过 |
 
 ## 4. 关键决策（含理由）
 

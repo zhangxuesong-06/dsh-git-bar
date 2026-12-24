@@ -586,6 +586,14 @@ check(
   'markdown body rendering missing',
 )
 check(
+  'client: comment and review bodies use the markdown renderer',
+  /function githubCommentBody/.test(client)
+    && /githubCommentBody\(comment\.body\)/.test(client)
+    && /githubCommentBody\(review\.body\)/.test(client)
+    && /\.gitbar-pr-comment-body\.gitbar-md\{/.test(client),
+  'comment markdown rendering missing',
+)
+check(
   'host+client: issue detail is read and expandable',
   /async function githubIssueDetail/.test(host)
     && /commentList: comments/.test(host)

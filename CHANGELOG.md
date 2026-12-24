@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.38.0] - 2026-12-24
+
+### 舒适度
+
+- **评论 / 评审正文 Markdown 渲染**：PR 讨论里的评论与评审正文、Issue 详情里的评论正文改用同一安全
+  Markdown 渲染器（`githubCommentBody` → `renderMarkdownBlocks`）；空正文返回 null 不占位。
+  仍经 `markdownSafeUrl` 限制链接协议。
+- 测试：client-smoke 新增评论 Markdown / 空评论断言；契约测试补 `githubCommentBody` 与
+  `.gitbar-pr-comment-body.gitbar-md`；17 个测试文件全过。
+
 ## [1.37.0] - 2026-12-24
 
 ### 舒适度

@@ -173,6 +173,18 @@ try {
       mdEmpty && mdEmpty.props && mdEmpty.props.className === 'gitbar-pr-bodytext' && Array.isArray(mdEmpty.children) && mdEmpty.children.indexOf('no body') >= 0,
       JSON.stringify(mdEmpty),
     )
+    const commentBody = hooks.githubCommentBody('**nice**')
+    check(
+      'markdown: comment body renders as markdown blocks',
+      commentBody
+        && commentBody.props
+        && /gitbar-md/.test(String(commentBody.props.className))
+        && /gitbar-pr-comment-body/.test(String(commentBody.props.className))
+        && Array.isArray(commentBody.children)
+        && commentBody.children.length > 0,
+      JSON.stringify(commentBody && commentBody.props),
+    )
+    check('markdown: empty comment body returns null', hooks.githubCommentBody('   ') === null, String(hooks.githubCommentBody('')))
   }
 
   const registrations = []
