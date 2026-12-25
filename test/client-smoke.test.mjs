@@ -238,6 +238,40 @@ try {
       else delete globalThis.navigator
     }
     check('copy: rejected clipboard write reports false to the callback', copyFailure === false, String(copyFailure))
+    const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
+    let openCalls = []
+    try {
+      fakeWindow.open = function (url, target, features) {
+        openCalls.push([url, target, features])
+        return null
+      }
+      check(
+        'links: noopener null return counts as an open request, not a blocked popup',
+        hooks.openExternalUrl('https://example.com/x') === true
+          && openCalls.length === 1
+          && openCalls[0][0] === 'https://example.com/x'
+          && openCalls[0][2] === 'noopener,noreferrer',
+        JSON.stringify(openCalls),
+      )
+      openCalls = []
+      check(
+        'links: unsafe URLs never reach window.open',
+        hooks.openExternalUrl('javascript:alert(1)') === false && openCalls.length === 0,
+        JSON.stringify(openCalls),
+      )
+      fakeWindow.open = function () {
+        throw new Error('no window')
+      }
+      check(
+        'links: throwing window.open asks caller for the copy fallback',
+        hooks.openExternalUrl('https://example.com') === false,
+        '',
+      )
+    } finally {
+      delete fakeWindow.open
+      if (windowDescriptor) Object.defineProperty(globalThis, 'window', windowDescriptor)
+      else delete globalThis.window
+    }
   }
 
   const registrations = []

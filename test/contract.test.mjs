@@ -607,6 +607,16 @@ check(
   'comment markdown rendering missing',
 )
 check(
+  'client: external links share the noopener helper and never treat null as a blocked popup',
+  /function openExternalUrl/.test(client)
+    && /if \(!openExternalUrl\(target\)\)/.test(client)
+    && /if \(!openExternalUrl\(url\)\)/.test(client)
+    && /if \(!openExternalUrl\(href\)\)/.test(client)
+    && (client.match(/window\.open\(/g) || []).length === 1
+    && !/opened\s*=\s*window\.open/.test(client),
+  'external link helper missing or duplicated window.open calls remain',
+)
+check(
   'client: markdown code fences include a copy button',
   /function MarkdownCodeBlock/.test(client)
     && /h\(MarkdownCodeBlock, \{/.test(client)

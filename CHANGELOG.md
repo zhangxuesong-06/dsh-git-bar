@@ -3,6 +3,17 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.41.1] - 2026-12-25
+
+### 修复
+
+- **外链打开不再误判为弹窗被拦截**：`window.open(url, '_blank', 'noopener,noreferrer')` 按规范成功时也返回
+  `null`，旧代码把 `null` 当作被拦截，导致每次点击 GitHub/Release/评论链接都额外复制链接并提示「已复制链接」。
+  新增统一 `openExternalUrl`（仍使用 `noopener,noreferrer` + `safeHttpUrl`）：只有环境缺失或 `window.open`
+  抛错才走复制兜底；并替换 PR/Issue/Actions/Releases/仓库/提交/Markdown/设备登录等 12 处重复逻辑。
+- 测试：client-smoke 新增 `openExternalUrl` 用例（null 返回视为已请求、危险 URL 不调用、抛错返回失败）；
+  契约测试确保只剩一处 `window.open`；17 个测试文件全过。
+
 ## [1.41.0] - 2026-12-25
 
 ### 新增

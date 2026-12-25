@@ -1832,6 +1832,26 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Ask the environment to open an http(s) link in a new browsing context with
+     * `noopener,noreferrer`. Browsers return null from window.open when `noopener`
+     * is set even on success, so a null return is not treated as a blocked popup;
+     * only a missing/throwing window.open reports failure to the caller.
+     */
+    function openExternalUrl(value) {
+      var href = safeHttpUrl(value)
+      if (!href) return false
+      try {
+        if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
+          window.open(href, '_blank', 'noopener,noreferrer')
+          return true
+        }
+      } catch (error) {
+        /* ignore */
+      }
+      return false
+    }
+
+    /**
      * One JSON request with its own AbortController. `done` receives a plain
      * object (never throws); the returned function cancels the request.
      */
@@ -5595,15 +5615,7 @@ window.__ModuleLoader__.load({
       function openLink(url) {
         var target = safeHttpUrl(url)
         if (!target) return
-        var opened = null
-        try {
-          if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
-            opened = window.open(target, '_blank', 'noopener,noreferrer')
-          }
-        } catch (error) {
-          opened = null
-        }
-        if (!opened) {
+        if (!openExternalUrl(target)) {
           copyClientText(target)
           setPr(function (previous) {
             return Object.assign({}, previous, { notice: t('githubLinkCopied') })
@@ -5614,15 +5626,7 @@ window.__ModuleLoader__.load({
       function openPrUrl(pull) {
         var url = safeHttpUrl(pull && pull.htmlUrl)
         if (!url) return
-        var opened = null
-        try {
-          if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
-            opened = window.open(url, '_blank', 'noopener,noreferrer')
-          }
-        } catch (error) {
-          opened = null
-        }
-        if (!opened) {
+        if (!openExternalUrl(url)) {
           copyClientText(url)
           setPr(function (previous) {
             return Object.assign({}, previous, { notice: t('githubLinkCopied') })
@@ -6627,15 +6631,7 @@ window.__ModuleLoader__.load({
       function openIssue(issue) {
         var url = safeHttpUrl(issue && issue.htmlUrl)
         if (!url) return
-        var opened = null
-        try {
-          if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
-            opened = window.open(url, '_blank', 'noopener,noreferrer')
-          }
-        } catch (error) {
-          opened = null
-        }
-        if (!opened) {
+        if (!openExternalUrl(url)) {
           copyClientText(url)
           setView(function (previous) {
             return Object.assign({}, previous, { notice: t('githubLinkCopied') })
@@ -7108,15 +7104,7 @@ window.__ModuleLoader__.load({
       function openRun(run) {
         var url = safeHttpUrl(run && run.htmlUrl)
         if (!url) return
-        var opened = null
-        try {
-          if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
-            opened = window.open(url, '_blank', 'noopener,noreferrer')
-          }
-        } catch (error) {
-          opened = null
-        }
-        if (!opened) {
+        if (!openExternalUrl(url)) {
           copyClientText(url)
           setView(function (previous) {
             return Object.assign({}, previous, { notice: t('githubLinkCopied') })
@@ -7561,15 +7549,7 @@ window.__ModuleLoader__.load({
       function openRelease(release) {
         var url = safeHttpUrl(release && release.htmlUrl)
         if (!url) return
-        var opened = null
-        try {
-          if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
-            opened = window.open(url, '_blank', 'noopener,noreferrer')
-          }
-        } catch (error) {
-          opened = null
-        }
-        if (!opened) {
+        if (!openExternalUrl(url)) {
           copyClientText(url)
           setView(function (previous) {
             return Object.assign({}, previous, { notice: t('githubLinkCopied') })
@@ -8145,13 +8125,7 @@ window.__ModuleLoader__.load({
       function openRepoHome(repo) {
         var url = safeHttpUrl(repo && repo.homepage)
         if (!url) return
-        var opened = null
-        try {
-          if (typeof window !== 'undefined' && window && typeof window.open === 'function') opened = window.open(url, '_blank', 'noopener,noreferrer')
-        } catch (error) {
-          opened = null
-        }
-        if (!opened) {
+        if (!openExternalUrl(url)) {
           copyClientText(url)
           showNotice(t('githubLinkCopied'))
         }
@@ -8164,13 +8138,7 @@ window.__ModuleLoader__.load({
 
       function openRepo(repo) {
         var url = 'https://github.com/' + toText(repo && repo.fullName)
-        var opened = null
-        try {
-          if (typeof window !== 'undefined' && window && typeof window.open === 'function') opened = window.open(url, '_blank', 'noopener,noreferrer')
-        } catch (error) {
-          opened = null
-        }
-        if (!opened) {
+        if (!openExternalUrl(url)) {
           copyClientText(url)
           showNotice(t('githubLinkCopied'))
         }
@@ -8793,13 +8761,7 @@ window.__ModuleLoader__.load({
         function openRefUrl(url) {
           var href = safeHttpUrl(url)
           if (!href) return
-          var opened = null
-          try {
-            if (typeof window !== 'undefined' && window && typeof window.open === 'function') opened = window.open(href, '_blank', 'noopener,noreferrer')
-          } catch (error) {
-            opened = null
-          }
-          if (!opened) {
+          if (!openExternalUrl(href)) {
             copyClientText(href)
             showNotice(t('githubLinkCopied'))
           }
@@ -8937,13 +8899,7 @@ window.__ModuleLoader__.load({
                   onClick: function () {
                     var url = safeHttpUrl(commit && commit.htmlUrl)
                     if (!url) return
-                    var opened = null
-                    try {
-                      if (typeof window !== 'undefined' && window && typeof window.open === 'function') opened = window.open(url, '_blank', 'noopener,noreferrer')
-                    } catch (error) {
-                      opened = null
-                    }
-                    if (!opened) {
+                    if (!openExternalUrl(url)) {
                       copyClientText(url)
                       showNotice(t('githubLinkCopied'))
                     }
@@ -10081,15 +10037,7 @@ window.__ModuleLoader__.load({
     function markdownOpenLink(url) {
       var href = safeHttpUrl(url)
       if (!href) return
-      try {
-        if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
-          var opened = window.open(href, '_blank', 'noopener,noreferrer')
-          if (opened) return
-        }
-      } catch (error) {
-        /* ignore */
-      }
-      copyClientText(href)
+      if (!openExternalUrl(href)) copyClientText(href)
     }
 
     function renderMarkdownInline(text, prefix) {
@@ -17787,13 +17735,7 @@ window.__ModuleLoader__.load({
       function openExternal(url) {
         var href = safeHttpUrl(url)
         if (!href) return
-        var opened = null
-        try {
-          if (typeof window !== 'undefined' && window && typeof window.open === 'function') opened = window.open(href, '_blank', 'noopener,noreferrer')
-        } catch (error2) {
-          opened = null
-        }
-        if (!opened) {
+        if (!openExternalUrl(href)) {
           copyClientText(href)
           flash(t('githubLinkCopied'))
         }
@@ -17865,14 +17807,7 @@ window.__ModuleLoader__.load({
           /* ignore */
         }
         var fallback = function () {
-          try {
-            if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
-              var opened = window.open(target, '_blank', 'noopener')
-              if (opened) return
-            }
-          } catch (error2) {
-            /* the rendered link remains available */
-          }
+          openExternalUrl(target)
         }
         try {
           deviceOpenAbort.current = requestJson(
@@ -22678,7 +22613,8 @@ window.__ModuleLoader__.load({
           githubMarkdownBody: githubMarkdownBody,
           githubCommentBody: githubCommentBody,
           clampMarkdownSource: clampMarkdownSource,
-          copyClientText: copyClientText
+          copyClientText: copyClientText,
+          openExternalUrl: openExternalUrl
         },
         enumerable: false
       })
