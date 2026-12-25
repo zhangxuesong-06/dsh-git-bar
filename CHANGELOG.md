@@ -3,6 +3,19 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.41.0] - 2026-12-25
+
+### 新增
+
+- **GitHub Releases 只读区**（MINOR：新增数据区/路由）：仓库详情新增独立 `RepoReleasesSection`，按页展示
+  Releases（每页 10 条，加载更多），显示 tag、标题、草稿/预发布标记、作者与时间；点击经 `safeHttpUrl`
+  打开 GitHub Release 页面（窗口被拦截时复制链接并提示）。
+- Host 新增 `GET /dsh-git-bar/github/releases?name=owner/repo&page=1`：GET 白名单、10s 读缓存
+  （`gh-releases|...`），字段 id/tagName/name/draft/prerelease/author/publishedAt/createdAt/htmlUrl，返回
+  page/perPage/hasMore/releases；校验 repo、带 token 请求 GitHub。
+- 测试：pulls 新增 Releases 列表映射、分页、bad-repo 用例；契约测试补 Host 路由与 `RepoReleasesSection`；
+  17 个测试文件全过。
+
 ## [1.40.2] - 2026-12-25
 
 ### 修复

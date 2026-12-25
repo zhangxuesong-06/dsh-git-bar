@@ -4479,6 +4479,41 @@ function githubRunId(value) {
   return text
 }
 
+/** Shape one GitHub release row. */
+function githubReleaseSummary(release) {
+  const item = release && typeof release === 'object' ? release : {}
+  return {
+    id: Number(item.id) || 0,
+    tagName: asText(item.tag_name),
+    name: asText(item.name) || asText(item.tag_name),
+    draft: item.draft === true,
+    prerelease: item.prerelease === true,
+    author: asText(item.author && item.author.login),
+    publishedAt: asText(item.published_at),
+    createdAt: asText(item.created_at),
+    htmlUrl: asText(item.html_url),
+  }
+}
+
+/** List recent GitHub releases for one repository (10 per page). */
+async function githubReleases(ctx, fullName, requestedPage) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(fullName)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const page = Math.max(1, Math.min(1000, Number(requestedPage) || 1))
+  const perPage = 10
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const result = await githubRequest(`/repos/${encoded}/releases?per_page=${perPage}&page=${page}`, { token: access.token })
+  if (!result.ok) return { ok: false, reason: result.reason ?? 'http-error', detail: result.detail ?? '' }
+  const raw = Array.isArray(result.data) ? result.data : []
+  const releases = raw
+    .filter((release) => release && typeof release === 'object')
+    .map(githubReleaseSummary)
+    .filter((release) => release.id > 0 && release.tagName !== '')
+  return { ok: true, repo: name, page, perPage, hasMore: raw.length >= perPage, releases }
+}
+
 /** Shape one Actions workflow-run row. */
 function githubActionRunSummary(run) {
   const item = run && typeof run === 'object' ? run : {}
@@ -6532,7 +6567,7 @@ async function handle(ctx, req, res) {
         send(200, await githubStatus(ctx))
         return
       }
-      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls' && step !== 'pr/detail' && step !== 'pr/comments' && step !== 'issues' && step !== 'issue' && step !== 'actions/runs' && step !== 'actions/run') {
+      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls' && step !== 'pr/detail' && step !== 'pr/comments' && step !== 'issues' && step !== 'issue' && step !== 'actions/runs' && step !== 'actions/run' && step !== 'releases') {
         send(405, { ok: false, reason: 'method-not-allowed' })
         return
       }
@@ -6750,6 +6785,15 @@ async function handle(ctx, req, res) {
           200,
           await cachedGithubRead('gh-actions-run|' + url.search, () =>
             githubActionsRunDetail(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('runId') ?? ''),
+          ),
+        )
+        return
+      }
+      if (step === 'releases') {
+        send(
+          200,
+          await cachedGithubRead('gh-releases|' + url.search, () =>
+            githubReleases(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('page') ?? '1'),
           ),
         )
         return

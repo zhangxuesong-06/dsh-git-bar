@@ -533,6 +533,16 @@ check(
   'review error reporting missing',
 )
 check(
+  'host+client: GitHub releases are read and shown',
+  /async function githubReleases/.test(host)
+    && /step === 'releases'/.test(host)
+    && /function RepoReleasesSection/.test(client)
+    && /h\(RepoReleasesSection/.test(client)
+    && /githubReleasesTitle/.test(client)
+    && /githubReleasesLoadMore/.test(client),
+  'GitHub Releases section missing',
+)
+check(
   'host+client: GitHub Actions run list is read and shown',
   /async function githubActionsRuns/.test(host)
     && /step === 'actions\/runs'/.test(host)

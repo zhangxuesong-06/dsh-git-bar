@@ -697,6 +697,66 @@ check(
 const actionsFraction = await ask('/dsh-git-bar/github/actions/run?name=o/r&runId=12.5')
 check('actions detail: non-integer run IDs are rejected', actionsFraction.ok === false && actionsFraction.reason === 'bad-number', JSON.stringify(actionsFraction))
 
+// ── releases ─────────────────────────────────────────────────────────────
+queued((url) => {
+  check(
+    'releases: list URL and auth are correct',
+    url === 'https://api.github.com/repos/o/r/releases?per_page=10&page=1',
+    url,
+  )
+  return json([
+    {
+      id: 501,
+      tag_name: 'v2.0.0',
+      name: 'Two point oh',
+      draft: false,
+      prerelease: true,
+      author: { login: 'octo' },
+      published_at: '2026-01-05T00:00:00Z',
+      created_at: '2026-01-04T00:00:00Z',
+      html_url: 'https://github.com/o/r/releases/tag/v2.0.0',
+    },
+    {
+      id: 502,
+      tag_name: 'v1.9.0',
+      name: '',
+      draft: true,
+      prerelease: false,
+      author: { login: 'rev' },
+      published_at: null,
+      created_at: '2026-01-03T00:00:00Z',
+      html_url: 'https://github.com/o/r/releases/tag/v1.9.0',
+    },
+    { id: 0, tag_name: '' },
+  ])
+})
+const releasesPage = await ask('/dsh-git-bar/github/releases?name=o/r&page=1')
+check(
+  'releases: rows map tag, name, flags, author and links',
+  releasesPage.ok === true
+    && releasesPage.page === 1
+    && releasesPage.releases.length === 2
+    && releasesPage.hasMore === false
+    && releasesPage.releases[0].tagName === 'v2.0.0'
+    && releasesPage.releases[0].name === 'Two point oh'
+    && releasesPage.releases[0].prerelease === true
+    && releasesPage.releases[0].draft === false
+    && releasesPage.releases[0].author === 'octo'
+    && releasesPage.releases[0].htmlUrl === 'https://github.com/o/r/releases/tag/v2.0.0'
+    && releasesPage.releases[1].name === 'v1.9.0'
+    && releasesPage.releases[1].draft === true
+    && releasesPage.releases[1].publishedAt === '',
+  JSON.stringify(releasesPage),
+)
+queued((url) => {
+  check('releases: page two reaches GitHub', url === 'https://api.github.com/repos/o/r/releases?per_page=10&page=2', url)
+  return json([])
+})
+const releasesPageTwo = await ask('/dsh-git-bar/github/releases?name=o/r&page=2')
+check('releases: page two is mapped', releasesPageTwo.ok === true && releasesPageTwo.page === 2 && releasesPageTwo.releases.length === 0, JSON.stringify(releasesPageTwo))
+const releasesBad = await ask('/dsh-git-bar/github/releases?name=' + encodeURIComponent('../x'))
+check('releases: dot-segment repo names are rejected', releasesBad.ok === false && releasesBad.reason === 'bad-repo', JSON.stringify(releasesBad))
+
 // ── signed out ───────────────────────────────────────────────────────────
 rmSync(join(dataDir, 'github-token.json'), { force: true })
 const signedOut = await ask('/dsh-git-bar/github/pulls?name=o/r')

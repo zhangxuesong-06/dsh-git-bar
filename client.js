@@ -288,6 +288,13 @@ window.__ModuleLoader__.load({
       githubActionOpenJob: '打开',
       githubActionsNoJobs: '没有任务信息',
       githubActionRunNotFound: '运行不存在',
+      githubReleasesTitle: 'Releases',
+      githubReleaseDraft: '草稿',
+      githubReleasePrerelease: '预发布',
+      githubReleasesEmpty: '暂无 Release',
+      githubReleasesLoadMore: '加载更多 Release',
+      githubReleasesLoadFail: 'Releases 加载失败',
+      githubReleasesRetry: '重试',
       githubPrSearchPlaceholder: '筛选 PR（标题/分支/作者）',
       githubPrDetails: '详情',
       githubPrHide: '收起',
@@ -1017,6 +1024,13 @@ window.__ModuleLoader__.load({
       githubActionOpenJob: 'Open',
       githubActionsNoJobs: 'No job information',
       githubActionRunNotFound: 'Run not found',
+      githubReleasesTitle: 'Releases',
+      githubReleaseDraft: 'Draft',
+      githubReleasePrerelease: 'Pre-release',
+      githubReleasesEmpty: 'No releases',
+      githubReleasesLoadMore: 'Load more releases',
+      githubReleasesLoadFail: 'Failed to load releases',
+      githubReleasesRetry: 'Retry',
       githubPrSearchPlaceholder: 'Filter PRs (title/branch/author)',
       githubPrDetails: 'Details',
       githubPrHide: 'Hide',
@@ -7454,6 +7468,252 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** GitHub releases (read-only). Own state so loading never re-renders the account page. */
+    function RepoReleasesSection(props) {
+      var t = props.t || translate
+      var repoName = toText(props.repoName)
+      var viewHook = useState({
+        releases: [],
+        pending: true,
+        error: '',
+        detail: '',
+        page: 1,
+        hasMore: false,
+        morePending: false,
+        notice: ''
+      })
+      var view = viewHook[0]
+      var setView = viewHook[1]
+      var alive = useRef(true)
+      var abort = useRef(null)
+
+      function loadReleases(fullName, options) {
+        var name = toText(fullName)
+        if (!name) return
+        var opts = options && typeof options === 'object' ? options : {}
+        var page = Math.max(1, Math.min(1000, Number(opts.page) || 1))
+        var append = opts.append === true
+        try {
+          if (abort.current) abort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        abort.current = null
+        setView(function (previous) {
+          return Object.assign({}, previous, {
+            pending: append !== true,
+            morePending: append === true,
+            error: '',
+            detail: '',
+            page: append === true ? previous.page : page,
+            hasMore: append === true ? previous.hasMore : false
+          })
+        })
+        abort.current = requestJson(
+          withQuery(GITHUB_BASE + '/releases', [
+            { key: 'name', value: name },
+            { key: 'page', value: String(page) }
+          ]),
+          null,
+          function (result) {
+            abort.current = null
+            if (!alive.current) return
+            if (result && result.ok === true) {
+              var incoming = Array.isArray(result.releases) ? result.releases : []
+              setView(function (previous) {
+                var merged = append ? previous.releases.slice() : []
+                var seen = {}
+                merged.forEach(function (release) {
+                  seen[Number(release && release.id) || 0] = true
+                })
+                incoming.forEach(function (release) {
+                  var id = Number(release && release.id) || 0
+                  if (id > 0 && !seen[id]) {
+                    seen[id] = true
+                    merged.push(release)
+                  }
+                })
+                return Object.assign({}, previous, {
+                  pending: false,
+                  morePending: false,
+                  releases: merged,
+                  page: Number(result.page) || page,
+                  hasMore: result.hasMore === true,
+                  error: '',
+                  detail: ''
+                })
+              })
+              return
+            }
+            setView(function (previous) {
+              return Object.assign({}, previous, {
+                pending: false,
+                morePending: false,
+                releases: append ? previous.releases : [],
+                error: toText(result && result.reason) || 'error',
+                detail: githubDetailText(result && result.detail)
+              })
+            })
+          }
+        )
+      }
+
+      function openRelease(release) {
+        var url = safeHttpUrl(release && release.htmlUrl)
+        if (!url) return
+        var opened = null
+        try {
+          if (typeof window !== 'undefined' && window && typeof window.open === 'function') {
+            opened = window.open(url, '_blank', 'noopener,noreferrer')
+          }
+        } catch (error) {
+          opened = null
+        }
+        if (!opened) {
+          copyClientText(url)
+          setView(function (previous) {
+            return Object.assign({}, previous, { notice: t('githubLinkCopied') })
+          })
+        }
+      }
+
+      useEffect(function () {
+        alive.current = true
+        setView({
+          releases: [],
+          pending: true,
+          error: '',
+          detail: '',
+          page: 1,
+          hasMore: false,
+          morePending: false,
+          notice: ''
+        })
+        loadReleases(repoName, { page: 1 })
+        return function () {
+          alive.current = false
+          try {
+            if (abort.current) abort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          abort.current = null
+        }
+      }, [repoName])
+
+      try {
+        var releasesHead = h(
+          'div',
+          { className: 'gitbar-pr-head', key: 'releases-head' },
+          h(
+            'span',
+            { className: 'gitbar-repo-section-title' },
+            t('githubReleasesTitle') + (view.releases.length > 0 ? ' · ' + String(view.releases.length) : '')
+          ),
+          h('span', { className: 'gitbar-spacer' }),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-btn gitbar-github-btn',
+              disabled: view.pending,
+              onClick: function () { loadReleases(repoName, { page: 1 }) }
+            },
+            t('githubPullsRefresh')
+          )
+        )
+        var releasesList = null
+        if (view.pending) {
+          releasesList = h('div', { className: 'gitbar-repo-hint', key: 'releases-loading' }, t('loading'))
+        } else if (view.error) {
+          releasesList = h(
+            'div',
+            { className: 'gitbar-pr-error', key: 'releases-error', role: 'alert' },
+            h('span', null, githubLoadErrorText(t, view.error, 'githubReleasesLoadFail')),
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'gitbar-btn gitbar-github-btn',
+                onClick: function () { loadReleases(repoName, { page: 1 }) }
+              },
+              t('githubReleasesRetry')
+            )
+          )
+        } else if (view.releases.length === 0) {
+          releasesList = h('div', { className: 'gitbar-repo-hint', key: 'releases-empty' }, t('githubReleasesEmpty'))
+        } else {
+          releasesList = h(
+            'div',
+            { className: 'gitbar-pr-list', key: 'releases-list' },
+            view.releases.map(function (release) {
+              var releaseId = Number(release && release.id) || 0
+              var tagName = toText(release && release.tagName)
+              var title = toText(release && release.name) || tagName
+              var metaParts = []
+              if (release && release.draft === true) metaParts.push(t('githubReleaseDraft'))
+              if (release && release.prerelease === true) metaParts.push(t('githubReleasePrerelease'))
+              if (release && release.author) metaParts.push(toText(release.author))
+              var when = githubTimeText(t, release && (release.publishedAt || release.createdAt))
+              if (when) metaParts.push(when)
+              return h(
+                'div',
+                { className: 'gitbar-pr-row', key: 'release-' + String(releaseId) },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-pr-main',
+                    title: toText(release && release.htmlUrl),
+                    onClick: function () { openRelease(release) }
+                  },
+                  h('span', { className: 'gitbar-pr-number gitbar-release-tag' }, tagName),
+                  h('span', { className: 'gitbar-pr-title' }, title)
+                ),
+                h(
+                  'div',
+                  { className: 'gitbar-pr-meta' },
+                  release && release.draft === true || (release && release.prerelease === true)
+                    ? h(
+                      'span',
+                      { className: 'gitbar-github-chip gitbar-pr-check-pending' },
+                      (release && release.draft === true ? t('githubReleaseDraft') : t('githubReleasePrerelease'))
+                    )
+                    : null,
+                  h('span', { className: 'gitbar-pr-branches' }, metaParts.join(' · '))
+                )
+              )
+            })
+          )
+        }
+        var releasesMore = view.hasMore && !view.pending && !view.error
+          ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-btn gitbar-github-btn gitbar-pr-more',
+              disabled: view.morePending,
+              onClick: function () {
+                if (view.morePending || !view.hasMore) return
+                loadReleases(repoName, { page: view.page + 1, append: true })
+              }
+            },
+            view.morePending ? t('loading') : t('githubReleasesLoadMore')
+          )
+          : null
+        return h(
+          'div',
+          { className: 'gitbar-repo-section gitbar-pr-section gitbar-releases-section' },
+          releasesHead,
+          view.notice ? h('div', { className: 'gitbar-pr-notice', role: 'status' }, view.notice) : null,
+          releasesList,
+          releasesMore
+        )
+      } catch (error) {
+        return h('div', { className: 'gitbar-repo-section gitbar-pr-section' }, h('div', { className: 'gitbar-repo-hint' }, t('error')))
+      }
+    }
+
     // main panel: two columns — account (left) and repositories (right).
     function GithubAccountPage(props) {
       var t = props.t || translate
@@ -8642,6 +8902,13 @@ window.__ModuleLoader__.load({
         repoDetailBody.push(
           h(RepoActionsSection, {
             key: 'actions-' + (toText(detailRepo.fullName) || detailName),
+            t: t,
+            repoName: toText(detailRepo.fullName) || detailName
+          })
+        )
+        repoDetailBody.push(
+          h(RepoReleasesSection, {
+            key: 'releases-' + (toText(detailRepo.fullName) || detailName),
             t: t,
             repoName: toText(detailRepo.fullName) || detailName
           })
@@ -11386,6 +11653,7 @@ window.__ModuleLoader__.load({
       '.gitbar-pr-row{display:flex;flex-direction:column;gap:3px;padding:5px 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:7px}',
       '.gitbar-pr-main{display:flex;align-items:baseline;gap:6px;padding:0;border:none;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit}',
       '.gitbar-pr-number{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--dsw-alias-label-secondary)}',
+      '.gitbar-release-tag{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-pr-title{font-size:12px;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-pr-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-pr-branches{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,"Cascadia Code",Consolas,monospace}',
