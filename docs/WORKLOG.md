@@ -127,6 +127,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-24 | v1.39.0 | **独立复查修复**：`githubRunId` 支持 64 位 Actions run ID（修 2^31 上限）；刷新重置展开详情；Markdown 来源截断（正文 20k/评论 4k）+ 图片 no-referrer；新增测试 |
 | 12-24 | v1.40.0 | **Markdown 代码块复制**：`MarkdownCodeBlock` 组件 + 复制按钮 1.6s 反馈，覆盖正文/评论/文件预览；smoke 与契约测试补齐；17 测试全过 |
 | 12-24 | v1.40.1 | **严格版本规则**：新增 `docs/VERSIONING.md` + `scripts/check-version.mjs`（纳入 npm run check）；README 版本/离线包名同步；仅文档/流程 → PATCH |
+| 12-25 | v1.40.2 | **修复复制反馈误报**：DSH 0.3.0-rc.5 运行确认；`copyClientText(text, callback)` 等待剪贴板 Promise，拒绝返回 false；MarkdownCodeBlock 卸载忽略迟到回调；PATCH |
 
 ## 4. 关键决策（含理由）
 

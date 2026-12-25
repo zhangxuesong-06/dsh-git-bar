@@ -601,7 +601,8 @@ check(
   /function MarkdownCodeBlock/.test(client)
     && /h\(MarkdownCodeBlock, \{/.test(client)
     && /\.gitbar-md-copy\{/.test(client)
-    && /copyClientText\(code\)/.test(client),
+    && /copyClientText\(code, function/.test(client)
+    && /pending\.then\(/.test(client),
   'markdown code copy missing',
 )
 check(

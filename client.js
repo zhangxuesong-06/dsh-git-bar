@@ -9699,14 +9699,29 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function copyClientText(text) {
+    function copyClientText(text, onResult) {
+      var report = typeof onResult === 'function' ? settleOnce(onResult) : function () {}
       var value = toText(text)
-      if (!value) return false
+      if (!value) {
+        report(false)
+        return false
+      }
       try {
         var clipboard = typeof navigator !== 'undefined' && navigator ? navigator.clipboard : null
         if (clipboard && typeof clipboard.writeText === 'function') {
           var pending = clipboard.writeText(value)
-          if (pending && typeof pending.catch === 'function') pending.catch(function () {})
+          if (pending && typeof pending.then === 'function') {
+            pending.then(
+              function () {
+                report(true)
+              },
+              function () {
+                report(false)
+              }
+            )
+          } else {
+            report(true)
+          }
           return true
         }
       } catch (error) {
@@ -9734,12 +9749,15 @@ window.__ModuleLoader__.load({
             } catch (error2) {
               /* ignore */
             }
+            report(copied)
             return copied
           }
         }
       } catch (error) {
+        report(false)
         return false
       }
+      report(false)
       return false
     }
 
@@ -9997,8 +10015,11 @@ window.__ModuleLoader__.load({
       var copied = copiedHook[0]
       var setCopied = copiedHook[1]
       var timer = useRef(null)
+      var alive = useRef(true)
       useEffect(function () {
+        alive.current = true
         return function () {
+          alive.current = false
           if (timer.current !== null) {
             try {
               clearTimeout(timer.current)
@@ -10010,17 +10031,19 @@ window.__ModuleLoader__.load({
         }
       }, [])
       function copy() {
-        if (!copyClientText(code)) return
-        setCopied(true)
-        try {
-          if (timer.current !== null) clearTimeout(timer.current)
-        } catch (error) {
-          /* ignore */
-        }
-        timer.current = setTimeout(function () {
-          timer.current = null
-          setCopied(false)
-        }, 1600)
+        copyClientText(code, function (ok) {
+          if (!ok || !alive.current) return
+          setCopied(true)
+          try {
+            if (timer.current !== null) clearTimeout(timer.current)
+          } catch (error) {
+            /* ignore */
+          }
+          timer.current = setTimeout(function () {
+            timer.current = null
+            if (alive.current) setCopied(false)
+          }, 1600)
+        })
       }
       return h(
         'div',
@@ -22386,7 +22409,8 @@ window.__ModuleLoader__.load({
           safeHttpUrl: safeHttpUrl,
           githubMarkdownBody: githubMarkdownBody,
           githubCommentBody: githubCommentBody,
-          clampMarkdownSource: clampMarkdownSource
+          clampMarkdownSource: clampMarkdownSource,
+          copyClientText: copyClientText
         },
         enumerable: false
       })

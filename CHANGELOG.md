@@ -3,6 +3,15 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.40.2] - 2026-12-25
+
+### 修复
+
+- **代码块复制反馈不再误报成功**：`copyClientText` 新增可选结果回调，等待 `navigator.clipboard.writeText()` 的 Promise；
+  被拒绝时返回 `false`，`MarkdownCodeBlock` 只有真正复制成功才显示「已复制」，并在卸载时忽略迟到的 Promise 回调。
+  （修复 DSH 0.3.0-rc.5 环境下剪贴板权限被拒时仍显示成功的问题。）
+- 测试：client-smoke 新增 clipboard 拒绝回调断言；契约测试更新；17 个测试文件全过。
+
 ## [1.40.1] - 2026-12-24
 
 ### 维护

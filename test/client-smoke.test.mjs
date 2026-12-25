@@ -215,6 +215,29 @@ try {
       longSource.length === 4002 && longSource.endsWith('\n…') && hooks.clampMarkdownSource('short', 4000) === 'short',
       String(longSource.length),
     )
+    const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    let copyFailure = 'unset'
+    try {
+      Object.defineProperty(globalThis, 'navigator', {
+        value: {
+          clipboard: {
+            writeText: function () {
+              return Promise.reject(new Error('denied'))
+            },
+          },
+        },
+        configurable: true,
+      })
+      hooks.copyClientText('echo hi', function (ok) {
+        copyFailure = ok
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+    } finally {
+      if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor)
+      else delete globalThis.navigator
+    }
+    check('copy: rejected clipboard write reports false to the callback', copyFailure === false, String(copyFailure))
   }
 
   const registrations = []
