@@ -133,6 +133,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-26 | v1.41.2 | **GitHub 读缓存并发合并**：`cachedGithubRead` 增加 `githubReadInflight`（key+epoch single-flight）；并发相同读只 fetch 一次；github-cache/契约测试；PATCH |
 | 12-26 | v1.42.0 | **Releases 发布说明**：Host body（≤20k）；行内详情 Markdown（空说明提示/刷新收起）；草稿/预发布独立 chip 去重；MINOR（新增可展开说明能力） |
 | 12-26 | v1.42.1 | **图谱详情返回恢复**：来源为图谱时返回图谱；共享 `graphScrollRef` 保存/恢复滚动位置并抑制回顶；修复挂载时 payload 未到清空位置的竞态；PATCH |
+| 12-26 | v1.42.2 | **剪贴板回退与测试文档**：`copyClientText` Promise 拒绝后尝试 `copyClientTextLegacy`（textarea/execCommand）；WORKLOG 测试表补全 17 个文件；smoke/契约测试；PATCH |
 
 ## 4. 关键决策（含理由）
 
@@ -333,16 +334,23 @@ URL 为准；会话 ID 也会随环境变化。
 
 | 文件 | 覆盖 |
 | --- | --- |
-| `upstream.test.mjs` | 无跟踪分支回退到 `origin/<branch>`、ahead/behind 计数、真配了上游时行为不变 |
 | `auto-commit.test.mjs` | 提交合并改动、自定义/自动提交信息、提交后工作区清空、无改动与冲突的拒绝 |
+| `brief.test.mjs` | `?brief=1` 不返回文件/提交但计数一致、`iso` 格式、干净树计数为 0 |
+| `cache.test.mjs` | 路由短缓存命中、写操作失效、读在写期间绕过缓存 |
+| `client-smoke.test.mjs` | 客户端工厂加载/注册；PR 状态纯函数；Markdown 渲染/链接与图片安全/截断；剪贴板回调与 execCommand 回退；外链 `openExternalUrl` |
+| `commit-panel.test.mjs` | 自定义描述、仅提交、游离 HEAD 建分支、`/push` 路由、askpass 特殊字符与临时目录清理 |
+| `contract.test.mjs` | Host/Client 静态契约、版本规则与文档同步（README/CHANGELOG/VERSIONING、路由与 helper） |
+| `daily.test.mjs` | 日常 Git 路由：分支创建/删除/重命名、stash save/list/apply/drop、tags、cherry-pick、revert |
+| `file-ops.test.mjs` | 文件操作：stage/unstage/discard/clean/resolve/undo-commit，路径与状态交叉校验 |
+| `github-cache.test.mjs` | GitHub 10s 读缓存、并发相同读 single-flight、写操作绕过与失效、写后刷新 |
+| `github.test.mjs` | GitHub 登录/设备流/身份/克隆/配置/凭据与 token 推送、注销拒绝 |
+| `graph-search.test.mjs` | 图谱搜索（信息/作者/哈希/大小写/无结果）与 `skip` 分页、`limit` 夹取 |
+| `pulls.test.mjs` | PR/Issue/Actions/Releases 路由与映射、分页、校验、错误分支、Actions 64 位 run ID 与详情 |
 | `push.test.mjs` | 有上游/无上游/无远端/远端领先/远端不可达五种推送路径与分类 |
 | `push-only.test.mjs` | `session-pending` 与"干净但有未推送提交→只推送"的降级逻辑 |
-| `commit-panel.test.mjs` | 自定义描述、仅提交、游离 HEAD 建分支、`/push` 路由、askpass 特殊字符与临时目录清理 |
-| `graph-search.test.mjs` | 图谱搜索（信息/作者/哈希/大小写/无结果）与 `skip` 分页、`limit` 夹取 |
-| `github.test.mjs` | GitHub：纯函数（仓库规格/身份/SSH 改写）、PAT 登录与坏 token、设备流 pending/slow-down/approved、仓库过滤、本地克隆与 `target-exists`、配置校验、GitHub 身份提交与开关、带 token 的提交+推送、退出登录后的拒绝 |
-| `worktree.test.mjs` | 工作树：porcelain 解析（游离/锁定/prunable）、官方服务探测、新建（默认 `.agents/worktrees` 目录、`.gitignore`、显式起点、重名/坏分支/占用路径/坏起点）、移除（主检出/锁定/未登记/脏工作树/干净工作树）、`prune` 失效登记 |
-| `brief.test.mjs` | `?brief=1` 不返回文件/提交但计数一致、`iso` 格式、干净树计数为 0 |
-| `contract.test.mjs` | 两个半边的静态契约（见上文路线图里的说明） |
+| `startup.test.mjs` | Host `apply` 启动与工作树钩子安装（隔离 `DSH_HOME`） |
+| `upstream.test.mjs` | 无跟踪分支回退到 `origin/<branch>`、ahead/behind 计数、真配了上游时行为不变 |
+| `worktree.test.mjs` | 工作树 porcelain 解析、官方服务探测、新建/移除/prune 规则 |
 
 ## 10. 发版检查清单
 

@@ -9955,6 +9955,38 @@ window.__ModuleLoader__.load({
       )
     }
 
+    function copyClientTextLegacy(value) {
+      try {
+        if (typeof document !== 'undefined' && document && typeof document.createElement === 'function') {
+          var host = document.documentElement || null
+          if (host && typeof host.appendChild === 'function') {
+            var area = document.createElement('textarea')
+            area.value = value
+            area.setAttribute('readonly', '')
+            area.style.position = 'fixed'
+            area.style.opacity = '0'
+            host.appendChild(area)
+            var copied = false
+            try {
+              if (typeof area.select === 'function') area.select()
+              copied = document.execCommand('copy') === true
+            } catch (error) {
+              copied = false
+            }
+            try {
+              host.removeChild(area)
+            } catch (error) {
+              /* ignore */
+            }
+            return copied
+          }
+        }
+      } catch (error) {
+        return false
+      }
+      return false
+    }
+
     function copyClientText(text, onResult) {
       var report = typeof onResult === 'function' ? settleOnce(onResult) : function () {}
       var value = toText(text)
@@ -9972,7 +10004,7 @@ window.__ModuleLoader__.load({
                 report(true)
               },
               function () {
-                report(false)
+                report(copyClientTextLegacy(value))
               }
             )
           } else {
@@ -9983,38 +10015,9 @@ window.__ModuleLoader__.load({
       } catch (error) {
         /* fall through */
       }
-      try {
-        if (typeof document !== 'undefined' && document && typeof document.createElement === 'function') {
-          var host = document.documentElement || null
-          if (host && typeof host.appendChild === 'function') {
-            var area = document.createElement('textarea')
-            area.value = value
-            area.setAttribute('readonly', '')
-            area.style.position = 'fixed'
-            area.style.opacity = '0'
-            host.appendChild(area)
-            var copied = false
-            try {
-              if (typeof area.select === 'function') area.select()
-              copied = document.execCommand('copy') === true
-            } catch (error2) {
-              copied = false
-            }
-            try {
-              host.removeChild(area)
-            } catch (error2) {
-              /* ignore */
-            }
-            report(copied)
-            return copied
-          }
-        }
-      } catch (error) {
-        report(false)
-        return false
-      }
-      report(false)
-      return false
+      var copied = copyClientTextLegacy(value)
+      report(copied)
+      return copied
     }
 
     function settleOnce(done) {

@@ -642,6 +642,8 @@ check(
     && /h\(MarkdownCodeBlock, \{/.test(client)
     && /\.gitbar-md-copy\{/.test(client)
     && /copyClientText\(code, function/.test(client)
+    && /function copyClientTextLegacy/.test(client)
+    && /report\(copyClientTextLegacy\(value\)\)/.test(client)
     && /pending\.then\(/.test(client),
   'markdown code copy missing',
 )

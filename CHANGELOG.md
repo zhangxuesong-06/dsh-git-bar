@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.42.2] - 2026-12-26
+
+### 修复
+
+- **剪贴板 Promise 拒绝时回退旧复制路径**（PATCH）：`navigator.clipboard.writeText()` 异步拒绝时，
+  `copyClientText` 不再直接失败，而是尝试 `textarea + execCommand('copy')` 兜底；仍然失败才报告 `false`，
+  成功才显示「已复制」。抽出 `copyClientTextLegacy` 复用于无 Clipboard API 与异步拒绝两条路径。
+- 文档：[docs/WORKLOG.md](docs/WORKLOG.md) 第 9 节测试表更新为当前全部 17 个测试文件的真实覆盖。
+- 测试：client-smoke 新增「clipboard 拒绝 + document 兜底」用例；契约测试补 legacy 兜底检查；17 个测试文件全过。
+
 ## [1.42.1] - 2026-12-26
 
 ### 修复

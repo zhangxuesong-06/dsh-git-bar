@@ -238,6 +238,56 @@ try {
       else delete globalThis.navigator
     }
     check('copy: rejected clipboard write reports false to the callback', copyFailure === false, String(copyFailure))
+    const fallbackDocDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
+    const fallbackNavDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    let fallbackCopyResult = 'unset'
+    try {
+      Object.defineProperty(globalThis, 'document', {
+        value: {
+          documentElement: {
+            appendChild: function () {},
+            removeChild: function () {},
+          },
+          createElement: function () {
+            return {
+              style: {},
+              setAttribute: function () {},
+              select: function () {},
+            }
+          },
+          execCommand: function () {
+            return true
+          },
+        },
+        configurable: true,
+      })
+      Object.defineProperty(globalThis, 'navigator', {
+        value: {
+          clipboard: {
+            writeText: function () {
+              return Promise.reject(new Error('denied'))
+            },
+          },
+        },
+        configurable: true,
+      })
+      hooks.copyClientText('fallback', function (ok) {
+        fallbackCopyResult = ok
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    } finally {
+      if (fallbackDocDescriptor) Object.defineProperty(globalThis, 'document', fallbackDocDescriptor)
+      else delete globalThis.document
+      if (fallbackNavDescriptor) Object.defineProperty(globalThis, 'navigator', fallbackNavDescriptor)
+      else delete globalThis.navigator
+    }
+    check(
+      'copy: rejected clipboard falls back to legacy execCommand',
+      fallbackCopyResult === true,
+      String(fallbackCopyResult),
+    )
     const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
     let openCalls = []
     try {
