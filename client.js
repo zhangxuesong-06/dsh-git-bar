@@ -295,6 +295,8 @@ window.__ModuleLoader__.load({
       githubReleaseHide: '收起',
       githubReleaseNoNotes: '没有发布说明',
       githubReleasesEmpty: '暂无 Release',
+      githubReleasesSearchPlaceholder: '筛选 Release（标签/标题/作者/说明/状态）',
+      githubReleasesNoMatch: '没有匹配的 Release',
       githubReleasesLoadMore: '加载更多 Release',
       githubReleasesLoadFail: 'Releases 加载失败',
       githubReleasesRetry: '重试',
@@ -1034,6 +1036,8 @@ window.__ModuleLoader__.load({
       githubReleaseHide: 'Hide',
       githubReleaseNoNotes: 'No release notes',
       githubReleasesEmpty: 'No releases',
+      githubReleasesSearchPlaceholder: 'Filter releases (tag/title/author/notes/state)',
+      githubReleasesNoMatch: 'No matching releases',
       githubReleasesLoadMore: 'Load more releases',
       githubReleasesLoadFail: 'Failed to load releases',
       githubReleasesRetry: 'Retry',
@@ -7474,6 +7478,7 @@ window.__ModuleLoader__.load({
         page: 1,
         hasMore: false,
         expanded: 0,
+        query: '',
         morePending: false,
         notice: ''
       })
@@ -7575,6 +7580,7 @@ window.__ModuleLoader__.load({
           page: 1,
           hasMore: false,
           expanded: 0,
+          query: '',
           morePending: false,
           notice: ''
         })
@@ -7611,6 +7617,32 @@ window.__ModuleLoader__.load({
             t('githubPullsRefresh')
           )
         )
+        var releasesQuery = toText(view.query).trim().toLowerCase()
+        var visibleReleases = releasesQuery === ''
+          ? view.releases
+          : view.releases.filter(function (release) {
+            var text = [
+              toText(release && release.tagName),
+              toText(release && release.name),
+              toText(release && release.author),
+              toText(release && release.body),
+              release && release.draft === true ? t('githubReleaseDraft') : '',
+              release && release.prerelease === true ? t('githubReleasePrerelease') : ''
+            ].join('\n')
+            return text.toLowerCase().includes(releasesQuery)
+          })
+        var releasesSearch = h('input', {
+          type: 'text',
+          className: 'gitbar-pr-search',
+          value: view.query,
+          placeholder: t('githubReleasesSearchPlaceholder'),
+          'aria-label': t('githubReleasesSearchPlaceholder'),
+          onChange: function (event) {
+            setView(function (previous) {
+              return Object.assign({}, previous, { query: event && event.target ? event.target.value : '' })
+            })
+          }
+        })
         var releasesList = null
         if (view.pending) {
           releasesList = h('div', { className: 'gitbar-repo-hint', key: 'releases-loading' }, t('loading'))
@@ -7631,11 +7663,13 @@ window.__ModuleLoader__.load({
           )
         } else if (view.releases.length === 0) {
           releasesList = h('div', { className: 'gitbar-repo-hint', key: 'releases-empty' }, t('githubReleasesEmpty'))
+        } else if (visibleReleases.length === 0) {
+          releasesList = h('div', { className: 'gitbar-repo-hint', key: 'releases-no-match' }, t('githubReleasesNoMatch'))
         } else {
           releasesList = h(
             'div',
             { className: 'gitbar-pr-list', key: 'releases-list' },
-            view.releases.map(function (release) {
+            visibleReleases.map(function (release) {
               var releaseId = Number(release && release.id) || 0
               var tagName = toText(release && release.tagName)
               var title = toText(release && release.name) || tagName
@@ -7719,6 +7753,7 @@ window.__ModuleLoader__.load({
           { className: 'gitbar-repo-section gitbar-pr-section gitbar-releases-section' },
           releasesHead,
           view.notice ? h('div', { className: 'gitbar-pr-notice', role: 'status' }, view.notice) : null,
+          releasesSearch,
           releasesList,
           releasesMore
         )

@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.43.0] - 2026-12-26
+
+### 新增
+
+- **Releases 本地筛选**（MINOR：新增筛选能力）：Releases 区新增「筛选 Release（标签/标题/作者/说明/状态）」
+  输入框，按 tag、标题、作者、发布说明、草稿/预发布状态过滤已加载的 Releases；无匹配时提示
+  「没有匹配的 Release」；加载更多/刷新保持筛选词，切换仓库重置。
+- 测试：契约测试补 `githubReleasesSearchPlaceholder` / `githubReleasesNoMatch` / `visibleReleases` 检查；
+  17 个测试文件全过。
+
 ## [1.42.3] - 2026-12-26
 
 ### 安全加固

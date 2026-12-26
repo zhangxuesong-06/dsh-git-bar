@@ -559,7 +559,11 @@ check(
     && /githubReleaseDetails/.test(client)
     && /githubReleaseNoNotes/.test(client)
     && /githubMarkdownBody\(release\.body/.test(client)
-    && /expanded: append === true \? previous\.expanded : 0/.test(client),
+    && /expanded: append === true \? previous\.expanded : 0/.test(client)
+    && /githubReleasesSearchPlaceholder/.test(client)
+    && /githubReleasesNoMatch/.test(client)
+    && /visibleReleases\.length === 0/.test(client)
+    && /visibleReleases\.map/.test(client),
   'GitHub Releases section missing',
 )
 check(
