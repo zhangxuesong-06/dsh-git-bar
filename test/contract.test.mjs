@@ -538,8 +538,22 @@ check(
     && /var scrollRef = safe\.scrollRef && typeof safe\.scrollRef === 'object' \? safe\.scrollRef : ownScrollRef/.test(client)
     && /rememberScroll\(\)\n\s+if \(typeof props\.onOpenCommit === 'function'\) props\.onOpenCommit\(commit, 'graph'\)/.test(client)
     && /commitReturnViewRef\.current = fromMode === 'graph' \? \{ mode: 'graph' \} : LIST_VIEW/.test(client)
-    && /if \(!payload\) return/.test(client),
+    && /payload\.ok !== true \|\| !payload\.data/.test(client)
+    && /if \(viewMode === 'commit' && typeof onCommitBack === 'function'\)/.test(client),
   'graph scroll restoration missing',
+)
+check(
+  'host: GitHub read steps only accept GET/HEAD (and POST where applicable)',
+  /const githubReadSteps = new Set\(\[/.test(host)
+    && /const githubReadMethod = req\.method === 'GET' \|\| req\.method === 'HEAD'/.test(host)
+    && /if \(req\.method !== 'POST' && !\(githubReadMethod && githubReadSteps\.has\(step\)\)\)/.test(host),
+  'GitHub read method guard missing',
+)
+check(
+  'host: route cache coalesces only same-epoch in-flight reads',
+  /if \(running && running\.epoch === epoch\) return running\.promise/.test(host)
+    && /if \(routeInflight\.get\(key\) === entry\) routeInflight\.delete\(key\)/.test(host),
+  'route cache epoch check missing',
 )
 check(
   'host: GitHub read cache coalesces concurrent identical reads',
@@ -646,6 +660,8 @@ check(
     && /renderMarkdownBlocks\(text, \{ disableImages: true \}\)/.test(client)
     && /renderMarkdownBlocks\(clampMarkdownSource\(text, 20000\), \{ disableImages: true \}\)/.test(client)
     && /renderMarkdownBlocks\(clampMarkdownSource\(text, 4000\), \{ disableImages: true \}\)/.test(client)
+    && /renderMarkdownBlocks\(source, options\)/.test(client)
+    && /renderFilePreviewBody\(fileData\.text, selectedFile, \{ disableImages: kind === 'github' \}\)/.test(client)
     && /gitbar-md-imagelink/.test(client),
   'remote-image privacy option missing',
 )

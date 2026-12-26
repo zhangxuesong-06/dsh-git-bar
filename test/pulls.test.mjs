@@ -758,6 +758,8 @@ const releasesPageTwo = await ask('/dsh-git-bar/github/releases?name=o/r&page=2'
 check('releases: page two is mapped', releasesPageTwo.ok === true && releasesPageTwo.page === 2 && releasesPageTwo.releases.length === 0, JSON.stringify(releasesPageTwo))
 const releasesBad = await ask('/dsh-git-bar/github/releases?name=' + encodeURIComponent('../x'))
 check('releases: dot-segment repo names are rejected', releasesBad.ok === false && releasesBad.reason === 'bad-repo', JSON.stringify(releasesBad))
+const releasesPut = await ask('/dsh-git-bar/github/releases?name=o/r', 'PUT')
+check('releases: non-GET/HEAD methods are rejected without a GitHub fetch', releasesPut.ok === false && releasesPut.reason === 'method-not-allowed', JSON.stringify(releasesPut))
 
 // ── signed out ───────────────────────────────────────────────────────────
 rmSync(join(dataDir, 'github-token.json'), { force: true })

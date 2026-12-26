@@ -3137,11 +3137,11 @@ window.__ModuleLoader__.load({
     // Read-only repository file tree + text preview. Works for both a GitHub
     // repository (contents API through the Host) and a local checkout.
     /** Markdown renders as Markdown; code gets line numbers and a VS Code-like token palette. */
-    function renderFilePreviewBody(value, filePath) {
+    function renderFilePreviewBody(value, filePath, options) {
       var source = toText(value)
       var lower = toText(filePath).toLowerCase()
       if (/\.(md|markdown|mdx)$/.test(lower)) {
-        return h('div', { className: 'gitbar-filebrowser-markdown gitbar-md' }, renderMarkdownBlocks(source))
+        return h('div', { className: 'gitbar-filebrowser-markdown gitbar-md' }, renderMarkdownBlocks(source, options))
       }
       var keywords = {}
       ;('const let var function return if else for while do switch case break continue class extends new this import from export default async await try catch finally throw typeof instanceof true false null undefined def self None True False and or not in is with as pass raise lambda public private protected static final void int long float double string boolean interface type enum struct impl fn pub use mod match mut package func defer go select chan map range').split(' ').forEach(function (word) {
@@ -3492,7 +3492,7 @@ window.__ModuleLoader__.load({
         previewBody = h(
           'div',
           { className: 'gitbar-filebrowser-preview-body', key: 'preview-text' },
-          renderFilePreviewBody(fileData.text, selectedFile),
+          renderFilePreviewBody(fileData.text, selectedFile, { disableImages: kind === 'github' }),
           fileData.truncated === true ? h('div', { className: 'gitbar-filebrowser-hint' }, t('fileBrowserTruncated')) : null
         )
       } else {
@@ -15255,9 +15255,11 @@ window.__ModuleLoader__.load({
 
       // Restore the scroll position after a switch-driven refetch or after
       // returning from commit detail (which unmounts and remounts this view).
+      // Only settle once the real payload arrived; a `{loading:true}` shell must
+      // not consume (and clear) the saved position before rows exist.
       useEffect(function () {
         if (scrollRef.current === null) return
-        if (!payload) return
+        if (!payload || payload.ok !== true || !payload.data || typeof payload.data !== 'object') return
         var node = listRef.current
         if (node) {
           try {
@@ -21961,6 +21963,10 @@ window.__ModuleLoader__.load({
             return true
           }
           if (viewMode !== 'list') {
+            if (viewMode === 'commit' && typeof onCommitBack === 'function') {
+              onCommitBack()
+              return true
+            }
             setView(LIST_VIEW)
             setBodyAnim(motionMs(DETAIL_MS) === 0 ? '' : 'gitbar-body-back')
             setBodyKey(function (value) { return value + 1 })

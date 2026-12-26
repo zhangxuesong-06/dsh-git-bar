@@ -6379,26 +6379,27 @@ async function cachedRoute(key, producer, bypass = false) {
   if (bypass || !routeCacheEnabled() || routeMutationDepth > 0) return producer()
   const hit = routeCache.get(key)
   if (hit && Date.now() - hit.at < ROUTE_CACHE_TTL_MS) return hit.value
-  const running = routeInflight.get(key)
-  if (running) return running
   const epoch = routeCacheEpoch
-  const task = (async () => {
-    const value = await producer()
-    if (value && value.ok === true && epoch === routeCacheEpoch) {
-      routeCache.set(key, { at: Date.now(), value })
-      if (routeCache.size > ROUTE_CACHE_MAX) {
-        const oldest = routeCache.keys().next().value
-        if (oldest !== undefined) routeCache.delete(oldest)
+  const running = routeInflight.get(key)
+  if (running && running.epoch === epoch) return running.promise
+  const entry = { epoch, promise: null }
+  entry.promise = (async () => {
+    try {
+      const value = await producer()
+      if (value && value.ok === true && epoch === routeCacheEpoch) {
+        routeCache.set(key, { at: Date.now(), value })
+        if (routeCache.size > ROUTE_CACHE_MAX) {
+          const oldest = routeCache.keys().next().value
+          if (oldest !== undefined) routeCache.delete(oldest)
+        }
       }
+      return value
+    } finally {
+      if (routeInflight.get(key) === entry) routeInflight.delete(key)
     }
-    return value
   })()
-  routeInflight.set(key, task)
-  try {
-    return await task
-  } finally {
-    routeInflight.delete(key)
-  }
+  routeInflight.set(key, entry)
+  return entry.promise
 }
 
 // GitHub read routes are slower and rate-limited; a 10s cache avoids the
@@ -6582,7 +6583,9 @@ async function handle(ctx, req, res) {
         send(200, await githubStatus(ctx))
         return
       }
-      if (req.method !== 'POST' && step !== 'repos' && step !== 'repo' && step !== 'tree' && step !== 'file' && step !== 'profile' && step !== 'activity' && step !== 'contributions' && step !== 'clone/status' && step !== 'network' && step !== 'client-log' && step !== 'gh' && step !== 'pulls' && step !== 'pr/detail' && step !== 'pr/comments' && step !== 'issues' && step !== 'issue' && step !== 'actions/runs' && step !== 'actions/run' && step !== 'releases') {
+      const githubReadSteps = new Set(['repos', 'repo', 'tree', 'file', 'profile', 'activity', 'contributions', 'clone/status', 'network', 'client-log', 'gh', 'pulls', 'pr/detail', 'pr/comments', 'issues', 'issue', 'actions/runs', 'actions/run', 'releases'])
+      const githubReadMethod = req.method === 'GET' || req.method === 'HEAD'
+      if (req.method !== 'POST' && !(githubReadMethod && githubReadSteps.has(step))) {
         send(405, { ok: false, reason: 'method-not-allowed' })
         return
       }

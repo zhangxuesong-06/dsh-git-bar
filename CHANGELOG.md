@@ -3,6 +3,22 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.43.1] - 2026-12-26
+
+### 修复
+
+- **图谱滚动恢复真正生效**：图谱加载时先写入 `{loading:true}` 占位，旧恢复逻辑会在这个占位阶段消耗并清空保存的
+  滚动位置；现在只在 `payload.ok === true` 且携带真实 data 后才恢复并清理，同时保留错误重试位置。
+  Esc 关闭提交详情改为调用图谱感知的 `onCommitBack()`，不再绕过恢复逻辑回到普通列表。
+- **GitHub 文件浏览器也遵守不自动加载远程图片**：`renderFilePreviewBody` 接收选项并在 `kind === 'github'`
+  时传 `{ disableImages: true }`，GitHub 仓库的 Markdown 文件预览不再自动请求远程图片；本地文件预览不变。
+- **路由缓存 single-flight 增加 epoch 校验**：`cachedRoute` 的 `routeInflight` 条目记录 epoch，仅复用同一
+  epoch 的进行中请求；写操作递增 epoch 后新读不再加入写前请求，避免拿到变更前状态。
+- **GitHub 读步骤方法门禁收紧**：将 GET 白名单抽为 `githubReadSteps`，只有 GET/HEAD（以及原有的 POST 双用
+  步骤 `client-log` / `gh` 的 POST）被允许；PUT/DELETE/PATCH 读步骤返回 405，不再执行读处理或误清缓存。
+- 测试：pulls 新增 Releases 路由 PUT 被拒且不触发 fetch；契约测试更新图谱 guard/Esc、文件预览选项、
+  `cachedRoute` epoch、`githubReadSteps` 检查；17 个测试文件全过。
+
 ## [1.43.0] - 2026-12-26
 
 ### 新增
