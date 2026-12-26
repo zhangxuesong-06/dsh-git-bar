@@ -3,6 +3,18 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.42.0] - 2026-12-26
+
+### 新增
+
+- **Releases 行内发布说明**（MINOR：新增可展开的发布说明能力）：Releases 行新增「详情 / 收起」按钮，
+  展开后以已有安全 Markdown 渲染器显示发布说明（`githubMarkdownBody`，空说明显示「没有发布说明」，
+  过长内容沿用 20000 字符截断与 `markdownSafeUrl` 协议限制）；刷新列表时收起旧说明。
+- **Releases 标记去重**：草稿/预发布改为独立 chip（两者同时成立时都显示），作者与时间只留在元信息行，
+  不再在文字里重复显示标记。
+- Host：`githubReleaseSummary` 新增 `body` 字段（最多 20000 字符），列表缓存随之返回。
+- 测试：pulls 断言 release body；契约测试补「详情/收起/空说明/Markdown 渲染/刷新收起」检查；17 个测试文件全过。
+
 ## [1.41.2] - 2026-12-26
 
 ### 修复

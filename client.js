@@ -291,6 +291,9 @@ window.__ModuleLoader__.load({
       githubReleasesTitle: 'Releases',
       githubReleaseDraft: '草稿',
       githubReleasePrerelease: '预发布',
+      githubReleaseDetails: '详情',
+      githubReleaseHide: '收起',
+      githubReleaseNoNotes: '没有发布说明',
       githubReleasesEmpty: '暂无 Release',
       githubReleasesLoadMore: '加载更多 Release',
       githubReleasesLoadFail: 'Releases 加载失败',
@@ -1027,6 +1030,9 @@ window.__ModuleLoader__.load({
       githubReleasesTitle: 'Releases',
       githubReleaseDraft: 'Draft',
       githubReleasePrerelease: 'Pre-release',
+      githubReleaseDetails: 'Details',
+      githubReleaseHide: 'Hide',
+      githubReleaseNoNotes: 'No release notes',
       githubReleasesEmpty: 'No releases',
       githubReleasesLoadMore: 'Load more releases',
       githubReleasesLoadFail: 'Failed to load releases',
@@ -7467,6 +7473,7 @@ window.__ModuleLoader__.load({
         detail: '',
         page: 1,
         hasMore: false,
+        expanded: 0,
         morePending: false,
         notice: ''
       })
@@ -7494,7 +7501,8 @@ window.__ModuleLoader__.load({
             error: '',
             detail: '',
             page: append === true ? previous.page : page,
-            hasMore: append === true ? previous.hasMore : false
+            hasMore: append === true ? previous.hasMore : false,
+            expanded: append === true ? previous.expanded : 0
           })
         })
         abort.current = requestJson(
@@ -7566,6 +7574,7 @@ window.__ModuleLoader__.load({
           detail: '',
           page: 1,
           hasMore: false,
+          expanded: 0,
           morePending: false,
           notice: ''
         })
@@ -7630,9 +7639,8 @@ window.__ModuleLoader__.load({
               var releaseId = Number(release && release.id) || 0
               var tagName = toText(release && release.tagName)
               var title = toText(release && release.name) || tagName
+              var isExpanded = releaseId > 0 && view.expanded === releaseId
               var metaParts = []
-              if (release && release.draft === true) metaParts.push(t('githubReleaseDraft'))
-              if (release && release.prerelease === true) metaParts.push(t('githubReleasePrerelease'))
               if (release && release.author) metaParts.push(toText(release.author))
               var when = githubTimeText(t, release && (release.publishedAt || release.createdAt))
               if (when) metaParts.push(when)
@@ -7653,15 +7661,40 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { className: 'gitbar-pr-meta' },
-                  release && release.draft === true || (release && release.prerelease === true)
-                    ? h(
-                      'span',
-                      { className: 'gitbar-github-chip gitbar-pr-check-pending' },
-                      (release && release.draft === true ? t('githubReleaseDraft') : t('githubReleasePrerelease'))
-                    )
+                  release && release.draft === true
+                    ? h('span', { className: 'gitbar-github-chip gitbar-pr-check-pending' }, t('githubReleaseDraft'))
+                    : null,
+                  release && release.prerelease === true
+                    ? h('span', { className: 'gitbar-github-chip gitbar-pr-check-pending' }, t('githubReleasePrerelease'))
                     : null,
                   h('span', { className: 'gitbar-pr-branches' }, metaParts.join(' · '))
-                )
+                ),
+                h(
+                  'div',
+                  { className: 'gitbar-pr-rowactions' },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'gitbar-btn gitbar-github-btn',
+                      onClick: function () {
+                        setView(function (previous) {
+                          return Object.assign({}, previous, {
+                            expanded: previous.expanded === releaseId ? 0 : releaseId
+                          })
+                        })
+                      }
+                    },
+                    isExpanded ? t('githubReleaseHide') : t('githubReleaseDetails')
+                  )
+                ),
+                isExpanded
+                  ? h(
+                    'div',
+                    { className: 'gitbar-run-detail' },
+                    githubMarkdownBody(release.body, t('githubReleaseNoNotes'), 'release-notes-' + String(releaseId))
+                  )
+                  : null
               )
             })
           )

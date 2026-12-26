@@ -709,6 +709,7 @@ queued((url) => {
       id: 501,
       tag_name: 'v2.0.0',
       name: 'Two point oh',
+      body: '## Notes\n\n- added releases',
       draft: false,
       prerelease: true,
       author: { login: 'octo' },
@@ -739,6 +740,7 @@ check(
     && releasesPage.hasMore === false
     && releasesPage.releases[0].tagName === 'v2.0.0'
     && releasesPage.releases[0].name === 'Two point oh'
+    && releasesPage.releases[0].body === '## Notes\n\n- added releases'
     && releasesPage.releases[0].prerelease === true
     && releasesPage.releases[0].draft === false
     && releasesPage.releases[0].author === 'octo'

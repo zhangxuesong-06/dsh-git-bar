@@ -4486,6 +4486,7 @@ function githubReleaseSummary(release) {
     id: Number(item.id) || 0,
     tagName: asText(item.tag_name),
     name: asText(item.name) || asText(item.tag_name),
+    body: asText(item.body).slice(0, 20000),
     draft: item.draft === true,
     prerelease: item.prerelease === true,
     author: asText(item.author && item.author.login),

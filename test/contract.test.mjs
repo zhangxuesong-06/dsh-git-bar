@@ -546,7 +546,11 @@ check(
     && /function RepoReleasesSection/.test(client)
     && /h\(RepoReleasesSection/.test(client)
     && /githubReleasesTitle/.test(client)
-    && /githubReleasesLoadMore/.test(client),
+    && /githubReleasesLoadMore/.test(client)
+    && /githubReleaseDetails/.test(client)
+    && /githubReleaseNoNotes/.test(client)
+    && /githubMarkdownBody\(release\.body/.test(client)
+    && /expanded: append === true \? previous\.expanded : 0/.test(client),
   'GitHub Releases section missing',
 )
 check(
