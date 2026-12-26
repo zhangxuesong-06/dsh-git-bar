@@ -6490,6 +6490,7 @@ window.__ModuleLoader__.load({
                           {
                             type: 'button',
                             className: 'gitbar-btn gitbar-github-btn',
+                            'aria-expanded': pr.expanded === number ? 'true' : 'false',
                             onClick: function () { togglePrDetail(number) }
                           },
                           pr.expanded === number ? t('githubPrHide') : t('githubPrDetails')
@@ -6886,6 +6887,7 @@ window.__ModuleLoader__.load({
                       {
                         type: 'button',
                         className: 'gitbar-btn gitbar-github-btn',
+                        'aria-expanded': view.expanded === issueNumber ? 'true' : 'false',
                         onClick: function () { toggleIssueDetail(issueNumber) }
                       },
                       view.expanded === issueNumber ? t('githubIssueHide') : t('githubIssueDetails')
@@ -7349,6 +7351,7 @@ window.__ModuleLoader__.load({
                     {
                       type: 'button',
                       className: 'gitbar-btn gitbar-github-btn',
+                      'aria-expanded': view.expanded === runId ? 'true' : 'false',
                       onClick: function () { toggleRunDetail(runId) }
                     },
                     view.expanded === runId ? t('githubActionHide') : t('githubActionDetails')
@@ -7716,6 +7719,7 @@ window.__ModuleLoader__.load({
                     {
                       type: 'button',
                       className: 'gitbar-btn gitbar-github-btn',
+                      'aria-expanded': isExpanded ? 'true' : 'false',
                       onClick: function () {
                         setView(function (previous) {
                           return Object.assign({}, previous, {

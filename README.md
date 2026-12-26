@@ -49,10 +49,10 @@
 | **GitHub Issues** | 仓库详情内只读 Issues 区：open/closed、每页 30 条加载更多、本地筛选（标题/作者/标签/编号）、标签与评论数、行内详情（正文（Markdown）/标签/评论/跳转 GitHub 评论）；独立组件与状态 |
 | **GitHub Actions** | 仓库详情内只读 Actions 区：每页 10 条运行、状态/结论本地化（通过/失败/进行中/排队等）、流程名/分支/事件/时间、本地筛选（流程/分支/事件/状态）、加载更多、点击打开 GitHub Actions 页面；行内「详情」展开 jobs、耗时与步骤，job 可打开 GitHub 页面；独立组件与状态 |
 | **GitHub Releases** | 仓库详情内只读 Releases 区：每页 10 条、加载更多、本地筛选（标签/标题/作者/说明/状态）、tag/标题/草稿/预发布标记/作者/时间，行内「详情」以 Markdown 展开发布说明（空说明提示）；点击打开 GitHub Release 页面（被拦截时复制链接并提示）；独立组件与 10s 读缓存（含最多 20000 字符正文） |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.43.2` |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.43.3` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.43.2.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.43.3.tgz` |
 
 对应的工具调用：
 

@@ -3,6 +3,14 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.43.3] - 2026-12-26
+
+### 舒适度
+
+- **详情展开按钮补充无障碍状态**（PATCH：现有控件无障碍修复）：PR、Issue、Actions 运行、Releases 四处的「详情/收起」
+  按钮新增 `aria-expanded`（`'true'`/`'false'`），屏幕阅读器可感知展开状态；不改变交互或视觉。
+- 测试：契约测试补四处 `aria-expanded` 表达式检查；17 个测试文件全过。
+
 ## [1.43.2] - 2026-12-26
 
 ### 修复

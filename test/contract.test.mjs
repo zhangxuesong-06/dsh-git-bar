@@ -666,6 +666,14 @@ check(
   'remote-image privacy option missing',
 )
 check(
+  'client: detail toggles expose aria-expanded state',
+  /'aria-expanded': pr\.expanded === number \? 'true' : 'false'/.test(client)
+    && /'aria-expanded': view\.expanded === issueNumber \? 'true' : 'false'/.test(client)
+    && /'aria-expanded': view\.expanded === runId \? 'true' : 'false'/.test(client)
+    && /'aria-expanded': isExpanded \? 'true' : 'false'/.test(client),
+  'detail toggle aria-expanded missing',
+)
+check(
   'client: all clipboard UIs wait for real copy results and share fallback',
   /function copyClientTextLegacy/.test(client)
     && /function notifyLinkCopy/.test(client)
