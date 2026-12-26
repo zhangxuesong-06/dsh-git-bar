@@ -15071,9 +15071,10 @@ window.__ModuleLoader__.load({
       var alive = useRef(true)
       var statusTimer = useRef(null)
       var listRef = useRef(null)
-      var scrollRef = useRef(null)
+      var ownScrollRef = useRef(null)
+      var scrollRef = safe.scrollRef && typeof safe.scrollRef === 'object' ? safe.scrollRef : ownScrollRef
       var switchAbort = useRef(null)
-      var headScrolled = useRef(false)
+      var headScrolled = useRef(scrollRef.current !== null)
       var hostPrevious = ''
       var query = toText(safe.query)
       var appliedQuery = toText(safe.appliedQuery)
@@ -15193,9 +15194,11 @@ window.__ModuleLoader__.load({
         }
       }, [query, appliedQuery])
 
-      // Restore the scroll position after a switch-driven refetch.
+      // Restore the scroll position after a switch-driven refetch or after
+      // returning from commit detail (which unmounts and remounts this view).
       useEffect(function () {
         if (scrollRef.current === null) return
+        if (!payload) return
         var node = listRef.current
         if (node) {
           try {
@@ -15593,7 +15596,10 @@ window.__ModuleLoader__.load({
             hasMore: Boolean(data && data.hasMore === true),
             loadingMore: loadingMore,
             onLoadMore: loadMore,
-            onOpenCommit: props.onOpenCommit,
+            onOpenCommit: function (commit) {
+              rememberScroll()
+              if (typeof props.onOpenCommit === 'function') props.onOpenCommit(commit, 'graph')
+            },
             onCurrent: function () {
               noteOk(t('current'))
             },
@@ -20730,6 +20736,7 @@ window.__ModuleLoader__.load({
       var graphLoadedHook = useState(0)
       var graphLoaded = graphLoadedHook[0]
       var setGraphLoaded = graphLoadedHook[1]
+      var graphScrollRef = useRef(null)
 
       useEffect(function () {
         setGraphQuery('')
@@ -20972,6 +20979,7 @@ window.__ModuleLoader__.load({
               var loaded = toNumber(count)
               setGraphLoaded(loaded === null ? 0 : loaded)
             },
+            scrollRef: graphScrollRef,
             onOpenCommit: props.onOpenCommit
           })
         } else if (mode === 'worktrees') {
@@ -21175,6 +21183,7 @@ window.__ModuleLoader__.load({
       var viewHook = useState(LIST_VIEW)
       var view = viewHook[0]
       var setView = viewHook[1]
+      var commitReturnViewRef = useRef(LIST_VIEW)
       var commitsHook = useState(false)
       var commitsOpen = commitsHook[0]
       var setCommitsOpen = commitsHook[1]
@@ -22006,11 +22015,12 @@ window.__ModuleLoader__.load({
         }
       }
 
-      function onOpenCommit(commit) {
+      function onOpenCommit(commit, fromMode) {
         try {
           var safe = commit && typeof commit === 'object' ? commit : {}
           var hash = toText(safe.full) || toText(safe.hash)
           if (!hash) return
+          commitReturnViewRef.current = fromMode === 'graph' ? { mode: 'graph' } : LIST_VIEW
           setView({ mode: 'commit', hash: hash, iso: toText(safe.iso), when: toText(safe.when) })
           setBodyAnim(motionMs(DETAIL_MS) === 0 ? '' : 'gitbar-body-forward')
           setBodyKey(function (value) { return value + 1 })
@@ -22020,7 +22030,9 @@ window.__ModuleLoader__.load({
       }
 
       function onCommitBack() {
-        setView(LIST_VIEW)
+        var returnView = commitReturnViewRef.current && commitReturnViewRef.current.mode === 'graph' ? { mode: 'graph' } : LIST_VIEW
+        commitReturnViewRef.current = LIST_VIEW
+        setView(returnView)
         setBodyAnim(motionMs(DETAIL_MS) === 0 ? '' : 'gitbar-body-back')
         setBodyKey(function (value) { return value + 1 })
         loadRef.current()

@@ -533,6 +533,15 @@ check(
   'review error reporting missing',
 )
 check(
+  'client: graph scroll survives commit detail round-trips',
+  /var graphScrollRef = useRef\(null\)/.test(client)
+    && /var scrollRef = safe\.scrollRef && typeof safe\.scrollRef === 'object' \? safe\.scrollRef : ownScrollRef/.test(client)
+    && /rememberScroll\(\)\n\s+if \(typeof props\.onOpenCommit === 'function'\) props\.onOpenCommit\(commit, 'graph'\)/.test(client)
+    && /commitReturnViewRef\.current = fromMode === 'graph' \? \{ mode: 'graph' \} : LIST_VIEW/.test(client)
+    && /if \(!payload\) return/.test(client),
+  'graph scroll restoration missing',
+)
+check(
   'host: GitHub read cache coalesces concurrent identical reads',
   /const githubReadInflight = new Map\(\)/.test(host)
     && /if \(running && running\.epoch === epoch\) return running\.promise/.test(host)

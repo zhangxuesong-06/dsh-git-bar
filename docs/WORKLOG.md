@@ -132,6 +132,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-25 | v1.41.1 | **外链误报修复**：`openExternalUrl` 统一 12 处 `window.open`，不再把 `noopener` 成功返回 null 当弹窗拦截；保留 `noopener,noreferrer` 与 `safeHttpUrl`；smoke + 契约测试；PATCH |
 | 12-26 | v1.41.2 | **GitHub 读缓存并发合并**：`cachedGithubRead` 增加 `githubReadInflight`（key+epoch single-flight）；并发相同读只 fetch 一次；github-cache/契约测试；PATCH |
 | 12-26 | v1.42.0 | **Releases 发布说明**：Host body（≤20k）；行内详情 Markdown（空说明提示/刷新收起）；草稿/预发布独立 chip 去重；MINOR（新增可展开说明能力） |
+| 12-26 | v1.42.1 | **图谱详情返回恢复**：来源为图谱时返回图谱；共享 `graphScrollRef` 保存/恢复滚动位置并抑制回顶；修复挂载时 payload 未到清空位置的竞态；PATCH |
 
 ## 4. 关键决策（含理由）
 
