@@ -543,6 +543,15 @@ check(
   'graph scroll restoration missing',
 )
 check(
+  'host: apply never lets optional startup failures escape',
+  /if \(!ctx \|\| typeof ctx !== 'object'\) return/.test(host)
+    && /canMountMcp = false/.test(host)
+    && /bootTimer = null/.test(host)
+    && /try \{\n    webServer = ctx\.get\('webServer'\)/.test(host)
+    && /if \(bootTimer !== null\) clearTimeout\(bootTimer\)\n    bootTimer = null/.test(host),
+  'startup guards missing',
+)
+check(
   'host: GitHub read steps only accept GET/HEAD (and POST where applicable)',
   /const githubReadSteps = new Set\(\[/.test(host)
     && /const githubReadMethod = req\.method === 'GET' \|\| req\.method === 'HEAD'/.test(host)

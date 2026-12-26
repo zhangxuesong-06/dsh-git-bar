@@ -7395,22 +7395,59 @@ async function configureGithubMcp(ctx) {
 
 /** Register the route family; without a Web carrier the plugin stays UI-only. */
 export function apply(ctx) {
+  if (!ctx || typeof ctx !== 'object') return
   // Older versions wrote the token into the Harness-home `.env`; that file is
   // boot-critical and must never carry this field. Strip a leftover line once
   // per load so an upgraded profile starts cleanly.
-  cleanupGithubEnvToken().catch(() => {})
+  try {
+    const cleanup = cleanupGithubEnvToken()
+    if (cleanup && typeof cleanup.catch === 'function') cleanup.catch(() => {})
+  } catch (error) {
+    /* optional cleanup must never block boot */
+  }
   // MCP needs the credential store and the loader, both of which may mount after
   // this plugin, so the first attempt waits for the boot to settle. Without a
   // loader there is nothing to mount into (unit tests, headless hosts).
-  const canMountMcp = Boolean(ctx.get('loader')) && typeof ctx.plugin === 'function'
-  const bootTimer = canMountMcp ? setTimeout(() => configureGithubMcp(ctx).catch(() => {}), 2500) : null
-  ctx.effect(() => () => {
+  let canMountMcp = false
+  try {
+    canMountMcp = Boolean(ctx.get('loader')) && typeof ctx.plugin === 'function'
+  } catch (error) {
+    canMountMcp = false
+  }
+  let bootTimer = null
+  if (canMountMcp) {
+    try {
+      bootTimer = setTimeout(() => configureGithubMcp(ctx).catch(() => {}), 2500)
+    } catch (error) {
+      bootTimer = null
+    }
+  }
+  try {
+    ctx.effect(() => () => {
+      if (bootTimer !== null) clearTimeout(bootTimer)
+      disposeGithubMcp()
+    })
+  } catch (error) {
     if (bootTimer !== null) clearTimeout(bootTimer)
-    disposeGithubMcp()
-  })
-  const webServer = ctx.get('webServer')
+    bootTimer = null
+    try {
+      disposeGithubMcp()
+    } catch (disposeError) {
+      /* ignore */
+    }
+  }
+  let webServer = null
+  try {
+    webServer = ctx.get('webServer')
+  } catch (error) {
+    webServer = null
+  }
   if (!webServer) {
-    ctx.logger?.info?.('dsh-git-bar: no webServer in this composition; host routes are unavailable')
+    try {
+      ctx.logger?.info?.('dsh-git-bar: no webServer in this composition; host routes are unavailable')
+    } catch (error) {
+      /* ignore */
+    }
     return
   }
   try {

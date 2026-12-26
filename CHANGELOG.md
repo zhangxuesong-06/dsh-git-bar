@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.43.4] - 2026-12-26
+
+### 修复
+
+- **启动路径全量防护**（PATCH：不影响 DSH 启动）：`apply(ctx)` 对空/非对象 ctx 直接安全返回；
+  `cleanupGithubEnvToken()`、`ctx.get('loader')` / `ctx.get('webServer')`、`setTimeout`、`ctx.effect()`
+  均加 try/catch。清理失败不阻断启动；MCP 延迟挂载在 `ctx.effect` 抛错时清除定时器并释放连接；
+  服务查询抛错按无服务处理并安全返回；日志调用也包错，避免启动阶段异常外泄。
+- 测试：startup 新增服务查询抛错、`ctx.effect` 抛错、空 ctx 三个场景；契约测试补启动守卫检查；17 个测试文件全过。
+
 ## [1.43.3] - 2026-12-26
 
 ### 舒适度

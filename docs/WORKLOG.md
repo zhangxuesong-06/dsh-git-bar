@@ -139,6 +139,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-26 | v1.43.1 | **复查修复**：图谱恢复仅认成功 payload + Esc 走 onCommitBack；GitHub 文件预览禁用远程图片；`cachedRoute` epoch single-flight；读步骤拒绝 PUT/DELETE/PATCH；17 测试；PATCH |
 | 12-26 | v1.43.2 | **剪贴板结果一致性**：所有复制控件统一走 `copyClientText` 回调，失败显示 `copyFailed`；`copyDeviceCode` 回调化；`notifyLinkCopy` 替换链接兜底提示；契约测试禁止直接 `navigator.clipboard.writeText`；PATCH |
 | 12-26 | v1.43.3 | **详情按钮无障碍**：PR/Issue/Actions/Releases 的详情按钮补 `aria-expanded`；契约测试；无交互变更；PATCH |
+| 12-26 | v1.43.4 | **启动路径防护**：`apply` 对空 ctx、cleanup、loader/webserver 查询、timer、`ctx.effect`、日志全部 try/catch；startup 新增 3 场景；17 测试全过；PATCH |
 
 ## 4. 关键决策（含理由）
 

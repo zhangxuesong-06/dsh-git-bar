@@ -1,4 +1,4 @@
-﻿process.env.DSH_GIT_BAR_DISABLE_ROUTE_CACHE = '1'
+process.env.DSH_GIT_BAR_DISABLE_ROUTE_CACHE = '1'
 process.env.DSH_GIT_BAR_MCP = 'off'
 // Keep the Host half away from the real DSH home while exercising `apply`.
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -117,6 +117,57 @@ function baseCtx(overrides = {}) {
     threw = error
   }
   check('startup: hooks tolerate a context without events', threw === null, threw ? String(threw.message) : '')
+}
+
+{
+  let threw = null
+  try {
+    apply({
+      get(name) {
+        if (name === 'loader') throw new Error('loader boom')
+        if (name === 'webServer') throw new Error('web boom')
+        return undefined
+      },
+      effect(fn) {
+        return fn()
+      },
+      logger: { info() {}, warn() {} },
+    })
+  } catch (error) {
+    threw = error
+  }
+  check('startup: throwing service lookups do not escape apply', threw === null, threw ? String(threw.message) : '')
+}
+
+{
+  let threw = null
+  try {
+    apply({
+      get(name) {
+        if (name === 'loader') return {}
+        if (name === 'webServer') return { register: () => () => {} }
+        return undefined
+      },
+      plugin() {},
+      effect() {
+        throw new Error('effect boom')
+      },
+      logger: { info() {}, warn() {} },
+    })
+  } catch (error) {
+    threw = error
+  }
+  check('startup: throwing ctx.effect does not escape apply', threw === null, threw ? String(threw.message) : '')
+}
+
+{
+  let threw = null
+  try {
+    apply(null)
+  } catch (error) {
+    threw = error
+  }
+  check('startup: missing context is a clean no-op', threw === null, threw ? String(threw.message) : '')
 }
 
 rmSync(fakeHome, { recursive: true, force: true })
