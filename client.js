@@ -5626,9 +5626,10 @@ window.__ModuleLoader__.load({
         var target = safeHttpUrl(url)
         if (!target) return
         if (!openExternalUrl(target)) {
-          copyClientText(target)
-          setPr(function (previous) {
-            return Object.assign({}, previous, { notice: t('githubLinkCopied') })
+          notifyLinkCopy(target, t, function (message) {
+            setPr(function (previous) {
+              return Object.assign({}, previous, { notice: message })
+            })
           })
         }
       }
@@ -5637,9 +5638,10 @@ window.__ModuleLoader__.load({
         var url = safeHttpUrl(pull && pull.htmlUrl)
         if (!url) return
         if (!openExternalUrl(url)) {
-          copyClientText(url)
-          setPr(function (previous) {
-            return Object.assign({}, previous, { notice: t('githubLinkCopied') })
+          notifyLinkCopy(url, t, function (message) {
+            setPr(function (previous) {
+              return Object.assign({}, previous, { notice: message })
+            })
           })
         }
       }
@@ -6642,9 +6644,10 @@ window.__ModuleLoader__.load({
         var url = safeHttpUrl(issue && issue.htmlUrl)
         if (!url) return
         if (!openExternalUrl(url)) {
-          copyClientText(url)
-          setView(function (previous) {
-            return Object.assign({}, previous, { notice: t('githubLinkCopied') })
+          notifyLinkCopy(url, t, function (message) {
+            setView(function (previous) {
+              return Object.assign({}, previous, { notice: message })
+            })
           })
         }
       }
@@ -7115,9 +7118,10 @@ window.__ModuleLoader__.load({
         var url = safeHttpUrl(run && run.htmlUrl)
         if (!url) return
         if (!openExternalUrl(url)) {
-          copyClientText(url)
-          setView(function (previous) {
-            return Object.assign({}, previous, { notice: t('githubLinkCopied') })
+          notifyLinkCopy(url, t, function (message) {
+            setView(function (previous) {
+              return Object.assign({}, previous, { notice: message })
+            })
           })
         }
       }
@@ -7563,9 +7567,10 @@ window.__ModuleLoader__.load({
         var url = safeHttpUrl(release && release.htmlUrl)
         if (!url) return
         if (!openExternalUrl(url)) {
-          copyClientText(url)
-          setView(function (previous) {
-            return Object.assign({}, previous, { notice: t('githubLinkCopied') })
+          notifyLinkCopy(url, t, function (message) {
+            setView(function (previous) {
+              return Object.assign({}, previous, { notice: message })
+            })
           })
         }
       }
@@ -8186,16 +8191,18 @@ window.__ModuleLoader__.load({
       function copyRepoClone(repo) {
         var url = toText(repo && repo.cloneUrl)
         if (!url) return
-        copyClientText(url)
-        showNotice(t('githubRepoCopyCloneDone'))
+        copyClientText(url, function (ok) {
+          showNotice(t(ok ? 'githubRepoCopyCloneDone' : 'copyFailed'))
+        })
       }
 
       function openRepoHome(repo) {
         var url = safeHttpUrl(repo && repo.homepage)
         if (!url) return
         if (!openExternalUrl(url)) {
-          copyClientText(url)
-          showNotice(t('githubLinkCopied'))
+          copyClientText(url, function (ok) {
+          showNotice(t(ok ? 'githubLinkCopied' : 'copyFailed'))
+        })
         }
       }
 
@@ -8207,8 +8214,9 @@ window.__ModuleLoader__.load({
       function openRepo(repo) {
         var url = 'https://github.com/' + toText(repo && repo.fullName)
         if (!openExternalUrl(url)) {
-          copyClientText(url)
-          showNotice(t('githubLinkCopied'))
+          copyClientText(url, function (ok) {
+          showNotice(t(ok ? 'githubLinkCopied' : 'copyFailed'))
+        })
         }
       }
 
@@ -8830,8 +8838,9 @@ window.__ModuleLoader__.load({
           var href = safeHttpUrl(url)
           if (!href) return
           if (!openExternalUrl(href)) {
-            copyClientText(href)
-            showNotice(t('githubLinkCopied'))
+            copyClientText(href, function (ok) {
+            showNotice(t(ok ? 'githubLinkCopied' : 'copyFailed'))
+          })
           }
         }
 
@@ -8968,8 +8977,9 @@ window.__ModuleLoader__.load({
                     var url = safeHttpUrl(commit && commit.htmlUrl)
                     if (!url) return
                     if (!openExternalUrl(url)) {
-                      copyClientText(url)
-                      showNotice(t('githubLinkCopied'))
+                      copyClientText(url, function (ok) {
+                      showNotice(t(ok ? 'githubLinkCopied' : 'copyFailed'))
+                    })
                     }
                   }
                 },
@@ -10053,6 +10063,16 @@ window.__ModuleLoader__.load({
       var copied = copyClientTextLegacy(value)
       report(copied)
       return copied
+    }
+
+    function notifyLinkCopy(text, t, show) {
+      copyClientText(text, function (ok) {
+        try {
+          show(t(ok ? 'githubLinkCopied' : 'copyFailed'))
+        } catch (error) {
+          /* ignore */
+        }
+      })
     }
 
     function settleOnce(done) {
@@ -12384,28 +12404,11 @@ window.__ModuleLoader__.load({
       }
 
       function copyPath(path) {
-        try {
-          var clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : null
-          if (!clipboard || typeof clipboard.writeText !== 'function') {
-            flash(t('copyFailed'))
-            return
-          }
-          var result = clipboard.writeText(path)
-          if (result && typeof result.then === 'function') {
-            result.then(
-              function () {
-                if (alive.current) flash(t('copiedPath'))
-              },
-              function () {
-                if (alive.current) flash(t('copyFailed'))
-              }
-            )
-          } else {
-            flash(t('copiedPath'))
-          }
-        } catch (error) {
-          flash(t('copyFailed'))
-        }
+        var text = toText(path)
+        if (!text) return
+        copyClientText(text, function (ok) {
+          if (alive.current) flash(t(ok ? 'copiedPath' : 'copyFailed'))
+        })
       }
 
       function send(url, body, kind, path) {
@@ -13586,20 +13589,16 @@ window.__ModuleLoader__.load({
       }, [hash, sessionId, retry])
 
       function copyHash() {
-        try {
-          var full = payload && payload.ok === true && payload.data.commit ? toText(payload.data.commit.full) : hash
-          if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            var result = navigator.clipboard.writeText(full)
-            if (result && typeof result.catch === 'function') result.catch(function () {})
-          }
+        var full = payload && payload.ok === true && payload.data.commit ? toText(payload.data.commit.full) : (toText(hash) || '')
+        if (!full) return
+        copyClientText(full, function (ok) {
+          if (!ok || !alive.current) return
           setCopied(true)
           if (copiedTimer.current !== null) clearTimeout(copiedTimer.current)
           copiedTimer.current = setTimeout(function () {
             if (alive.current) setCopied(false)
           }, 1600)
-        } catch (error) {
-          /* clipboard is best-effort */
-        }
+        })
       }
 
       /**
@@ -13936,20 +13935,16 @@ window.__ModuleLoader__.load({
       }, [path, staged, sessionId, refreshToken, hash])
 
       function onCopy() {
-        try {
-          var text = diff && diff.ok === true ? toText(diff.text) : ''
-          if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            var result = navigator.clipboard.writeText(text)
-            if (result && typeof result.catch === 'function') result.catch(function () {})
-          }
+        var text = diff && diff.ok === true ? toText(diff.text) : ''
+        if (!text) return
+        copyClientText(text, function (ok) {
+          if (!ok || !alive.current) return
           setCopied(true)
           if (copiedTimer.current !== null) clearTimeout(copiedTimer.current)
           copiedTimer.current = setTimeout(function () {
             if (alive.current) setCopied(false)
           }, 1600)
-        } catch (error) {
-          /* clipboard is best-effort */
-        }
+        })
       }
 
       function onBack() {
@@ -14248,20 +14243,16 @@ window.__ModuleLoader__.load({
       }
 
       function onCopy() {
-        try {
-          var text = diff && diff.ok === true ? toText(diff.text) : ''
-          if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            var result = navigator.clipboard.writeText(text)
-            if (result && typeof result.catch === 'function') result.catch(function () {})
-          }
+        var text = diff && diff.ok === true ? toText(diff.text) : ''
+        if (!text) return
+        copyClientText(text, function (ok) {
+          if (!ok || !alive.current) return
           setCopied(true)
           if (copiedTimer.current !== null) clearTimeout(copiedTimer.current)
           copiedTimer.current = setTimeout(function () {
             if (alive.current) setCopied(false)
           }, 1600)
-        } catch (error) {
-          /* clipboard is best-effort */
-        }
+        })
       }
 
       function pickFromList(file, groupKey) {
@@ -16529,27 +16520,9 @@ window.__ModuleLoader__.load({
       function copyText(value) {
         var text = toText(value)
         if (!text) return
-        try {
-          if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-            var written = navigator.clipboard.writeText(text)
-            if (written && typeof written.then === 'function') {
-              written.then(
-                function () {
-                  flash(t('copiedPath'))
-                },
-                function () {
-                  flash(t('copyFailed'))
-                }
-              )
-            } else {
-              flash(t('copiedPath'))
-            }
-            return
-          }
-        } catch (error2) {
-          /* ignore */
-        }
-        flash(t('copyFailed'))
+        copyClientText(text, function (ok) {
+          if (alive.current) flash(t(ok ? 'copiedPath' : 'copyFailed'))
+        })
       }
 
       function send(url, body, done) {
@@ -17836,8 +17809,7 @@ window.__ModuleLoader__.load({
         var href = safeHttpUrl(url)
         if (!href) return
         if (!openExternalUrl(href)) {
-          copyClientText(href)
-          flash(t('githubLinkCopied'))
+          notifyLinkCopy(href, t, flash)
         }
       }
 
@@ -17854,48 +17826,16 @@ window.__ModuleLoader__.load({
         })
       }
 
-      function copyDeviceCode(code) {
+      function copyDeviceCode(code, onResult) {
         var text = toText(code)
-        if (!text) return false
-        try {
-          var clipboard = typeof navigator !== 'undefined' && navigator ? navigator.clipboard : null
-          if (clipboard && typeof clipboard.writeText === 'function') {
-            var pending = clipboard.writeText(text)
-            if (pending && typeof pending.catch === 'function') pending.catch(function () {})
-            return true
-          }
-        } catch (error2) {
-          /* fall through to the textarea path */
-        }
-        try {
-          if (typeof document !== 'undefined' && document && typeof document.createElement === 'function') {
-            var host = document.documentElement || null
-            if (host && typeof host.appendChild === 'function') {
-              var area = document.createElement('textarea')
-              area.value = text
-              area.setAttribute('readonly', '')
-              area.style.position = 'fixed'
-              area.style.opacity = '0'
-              host.appendChild(area)
-              var copied = false
-              try {
-                if (typeof area.select === 'function') area.select()
-                copied = document.execCommand('copy') === true
-              } catch (error3) {
-                copied = false
-              }
-              try {
-                host.removeChild(area)
-              } catch (error3) {
-                /* ignore */
-              }
-              return copied
-            }
-          }
-        } catch (error2) {
+        if (!text) {
+          if (typeof onResult === 'function') onResult(false)
           return false
         }
-        return false
+        copyClientText(text, function (ok) {
+          if (typeof onResult === 'function') onResult(ok)
+        })
+        return true
       }
 
       function openDevicePage(url) {
@@ -18625,7 +18565,9 @@ window.__ModuleLoader__.load({
                             title: t('copy'),
                             'aria-label': t('copy'),
                             onClick: function () {
-                              if (copyDeviceCode(device.userCode)) flash(t('githubCodeCopied'))
+                              copyDeviceCode(device.userCode, function (ok) {
+                                flash(t(ok ? 'githubCodeCopied' : 'copyFailed'))
+                              })
                             }
                           },
                           '⧉'

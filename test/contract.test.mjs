@@ -666,6 +666,17 @@ check(
   'remote-image privacy option missing',
 )
 check(
+  'client: all clipboard UIs wait for real copy results and share fallback',
+  /function copyClientTextLegacy/.test(client)
+    && /function notifyLinkCopy/.test(client)
+    && /function copyDeviceCode\(code, onResult\)/.test(client)
+    && /copyDeviceCode\(device\.userCode, function \(ok\)/.test(client)
+    && /copyClientText\(full, function \(ok\)/.test(client)
+    && /copyClientText\(text, function \(ok\)/.test(client)
+    && !/navigator\.clipboard\.writeText\(/.test(client),
+  'clipboard result reporting incomplete',
+)
+check(
   'client: markdown code fences include a copy button',
   /function MarkdownCodeBlock/.test(client)
     && /h\(MarkdownCodeBlock, \{/.test(client)

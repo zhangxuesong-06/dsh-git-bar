@@ -3,6 +3,19 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.43.2] - 2026-12-26
+
+### 修复
+
+- **全部剪贴板操作统一等待真实结果**（PATCH：消除误报成功）：
+  - 提交哈希复制、两处差异复制、设备码复制、路径复制、设置页复制都改为调用回调式 `copyClientText`；
+    仅成功时才显示「已复制」/`copiedPath`/`githubCodeCopied`，失败显示 `copyFailed`；不再直接调用
+    `navigator.clipboard.writeText` 后立即报成功，也统一获得 `execCommand` 兜底。
+  - 链接打开失败时的复制提示改走 `notifyLinkCopy`：成功提示 `githubLinkCopied`，失败提示 `copyFailed`；
+    `copyDeviceCode(code, onResult)` 改为薄封装，设备登录页复制按钮回调更新 flash。
+- 测试：契约测试要求 `copyClientTextLegacy` / `notifyLinkCopy` / 回调式 `copyDeviceCode` / 各复制点回调，
+  且客户端不再直接出现 `navigator.clipboard.writeText(`；17 个测试文件全过。
+
 ## [1.43.1] - 2026-12-26
 
 ### 修复

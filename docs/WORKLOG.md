@@ -137,6 +137,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-26 | v1.42.3 | **远程图片隐私加固**：GitHub 来源 Markdown（正文/评论/发布说明/README 预览）图片改为显式安全链接，不自动请求远程图片；本地文件预览保持原样；smoke/契约测试；PATCH |
 | 12-26 | v1.43.0 | **Releases 本地筛选**：按标签/标题/作者/说明/状态过滤已加载 Releases，无匹配提示；切换仓库重置；契约测试；MINOR（新增筛选能力） |
 | 12-26 | v1.43.1 | **复查修复**：图谱恢复仅认成功 payload + Esc 走 onCommitBack；GitHub 文件预览禁用远程图片；`cachedRoute` epoch single-flight；读步骤拒绝 PUT/DELETE/PATCH；17 测试；PATCH |
+| 12-26 | v1.43.2 | **剪贴板结果一致性**：所有复制控件统一走 `copyClientText` 回调，失败显示 `copyFailed`；`copyDeviceCode` 回调化；`notifyLinkCopy` 替换链接兜底提示；契约测试禁止直接 `navigator.clipboard.writeText`；PATCH |
 
 ## 4. 关键决策（含理由）
 
