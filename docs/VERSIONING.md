@@ -46,6 +46,6 @@
 
 ## 发布前检查
 
-- `npm run check` 现在还会运行 `scripts/check-version.mjs`：校验 `package.json` 是严格 semver、`CHANGELOG.md` 顶部版本与包版本一致、`README.md` 中锁定版本与离线包名同步。
+- `npm run check` 现在还会运行 `scripts/check-version.mjs`：校验 `package.json` 是严格 semver、`CHANGELOG.md` 顶部版本与包版本一致、`README.md` 中锁定版本与离线包名同步；在 tag 触发的 CI 中还会校验 `GITHUB_REF_NAME === 'v' + 包版本`。
 - tag 必须等于 `v` + `package.json` 版本，且 npm 上同版本不存在；工作流 tag 发布会自动执行测试与 `publish to npm`。
 - 发布后执行 `npm run sync-mirror` 并确认镜像 integrity 与官方一致。

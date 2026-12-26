@@ -543,6 +543,12 @@ check(
   'graph scroll restoration missing',
 )
 check(
+  'versioning: tag-triggered releases verify the git tag matches package.json',
+  /GITHUB_REF_TYPE/.test(read('scripts/check-version.mjs'))
+    && /refName !== 'v' \+ version/.test(read('scripts/check-version.mjs')),
+  'tag/version guard missing',
+)
+check(
   'host: apply never lets optional startup failures escape',
   /if \(!ctx \|\| typeof ctx !== 'object'\) return/.test(host)
     && /canMountMcp = false/.test(host)

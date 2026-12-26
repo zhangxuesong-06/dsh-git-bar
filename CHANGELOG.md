@@ -3,6 +3,15 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.43.5] - 2026-12-26
+
+### 维护
+
+- **发布 tag 与版本号强校验**（PATCH：发布流程安全）：`scripts/check-version.mjs` 在 `GITHUB_REF_TYPE=tag`
+  时要求 `GITHUB_REF_NAME === 'v' + package.json version`，tag 与包版本不一致会让 `npm run check` 直接失败，
+  阻止错误 tag 进入发布作业；本地运行不受影响。
+- 测试：契约测试补 tag/version 守卫检查；更新 docs/VERSIONING.md 发布前检查说明；17 个测试文件全过。
+
 ## [1.43.4] - 2026-12-26
 
 ### 修复

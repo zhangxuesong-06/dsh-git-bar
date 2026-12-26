@@ -30,6 +30,12 @@ if (!readme.includes('`' + pkg.name + '@' + version + '`')) {
 if (!readme.includes(pkg.name + '-' + version + '.tgz')) {
   errors.push(`README.md is missing offline tarball ${pkg.name}-${version}.tgz`)
 }
+// On a tag-triggered CI release, the pushed tag must match the package version.
+const refType = String(process.env.GITHUB_REF_TYPE || '')
+const refName = String(process.env.GITHUB_REF_NAME || '')
+if (refType === 'tag' && refName !== '' && refName !== 'v' + version) {
+  errors.push(`release tag ${refName} does not match package version ${version} (expected v${version})`)
+}
 if (errors.length > 0) {
   console.error('version check failed:\n- ' + errors.join('\n- '))
   process.exit(1)
