@@ -180,6 +180,23 @@ try {
       !flattenNodes(hooks.renderMarkdownBlocks('![pic](javascript:alert(1))'), []).some(function (node) { return node && node.type === 'img' }),
       '',
     )
+    const mdDisabledNodes = flattenNodes(hooks.renderMarkdownBlocks('![pic](https://example.com/a.png)', { disableImages: true }), [])
+    check(
+      'markdown: remote images become explicit links when disabled',
+      !mdDisabledNodes.some(function (node) { return node && node.type === 'img' })
+        && mdDisabledNodes.some(function (node) {
+          return node && node.type === 'a' && node.props && /gitbar-md-imagelink/.test(String(node.props.className))
+            && node.props.href === 'https://example.com/a.png' && JSON.stringify(node.children).includes('pic')
+        }),
+      JSON.stringify(mdDisabledNodes),
+    )
+    const ghCommentNodes = flattenNodes(hooks.githubCommentBody('![tracker](https://evil.example/pixel.png)'), [])
+    check(
+      'markdown: GitHub comment bodies never auto-load remote images',
+      !ghCommentNodes.some(function (node) { return node && node.type === 'img' })
+        && ghCommentNodes.some(function (node) { return node && node.type === 'a' && node.props && node.props.href === 'https://evil.example/pixel.png' }),
+      JSON.stringify(ghCommentNodes),
+    )
     const mdBody = hooks.githubMarkdownBody('# Hi', 'empty', 'k')
     check(
       'markdown: body helper wraps rendered blocks',

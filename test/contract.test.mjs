@@ -637,6 +637,15 @@ check(
   'external link helper missing or duplicated window.open calls remain',
 )
 check(
+  'client: GitHub-origin markdown disables automatic remote images',
+  /options && options\.disableImages === true/.test(client)
+    && /renderMarkdownBlocks\(text, \{ disableImages: true \}\)/.test(client)
+    && /renderMarkdownBlocks\(clampMarkdownSource\(text, 20000\), \{ disableImages: true \}\)/.test(client)
+    && /renderMarkdownBlocks\(clampMarkdownSource\(text, 4000\), \{ disableImages: true \}\)/.test(client)
+    && /gitbar-md-imagelink/.test(client),
+  'remote-image privacy option missing',
+)
+check(
   'client: markdown code fences include a copy button',
   /function MarkdownCodeBlock/.test(client)
     && /h\(MarkdownCodeBlock, \{/.test(client)

@@ -134,6 +134,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-26 | v1.42.0 | **Releases 发布说明**：Host body（≤20k）；行内详情 Markdown（空说明提示/刷新收起）；草稿/预发布独立 chip 去重；MINOR（新增可展开说明能力） |
 | 12-26 | v1.42.1 | **图谱详情返回恢复**：来源为图谱时返回图谱；共享 `graphScrollRef` 保存/恢复滚动位置并抑制回顶；修复挂载时 payload 未到清空位置的竞态；PATCH |
 | 12-26 | v1.42.2 | **剪贴板回退与测试文档**：`copyClientText` Promise 拒绝后尝试 `copyClientTextLegacy`（textarea/execCommand）；WORKLOG 测试表补全 17 个文件；smoke/契约测试；PATCH |
+| 12-26 | v1.42.3 | **远程图片隐私加固**：GitHub 来源 Markdown（正文/评论/发布说明/README 预览）图片改为显式安全链接，不自动请求远程图片；本地文件预览保持原样；smoke/契约测试；PATCH |
 
 ## 4. 关键决策（含理由）
 

@@ -3,6 +3,17 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.42.3] - 2026-12-26
+
+### 安全加固
+
+- **GitHub 来源 Markdown 不再自动加载远程图片**（PATCH：隐私/安全加固）：`renderMarkdownBlocks` 新增可选
+  `{ disableImages: true }`，图片语法只渲染为显式安全链接（`🖼 alt`，仍经 `markdownSafeUrl` + `markdownOpenLink`），
+  不再发起远程图片请求，避免 PR/Issue/评论/发布说明/README 预览中的追踪像素泄露访问与 IP。
+  覆盖 `githubMarkdownBody`、`githubCommentBody`、`renderGithubMarkdown`；本地文件预览保持原样。
+- 测试：client-smoke 新增禁用图片时渲染为安全链接、GitHub 评论不产生 `<img>` 的断言；契约测试补选项与调用点检查；
+  17 个测试文件全过。
+
 ## [1.42.2] - 2026-12-26
 
 ### 修复

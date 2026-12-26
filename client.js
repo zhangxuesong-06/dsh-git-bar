@@ -10076,7 +10076,7 @@ window.__ModuleLoader__.load({
       if (!openExternalUrl(href)) copyClientText(href)
     }
 
-    function renderMarkdownInline(text, prefix) {
+    function renderMarkdownInline(text, prefix, options) {
       var source = toText(text)
       var nodes = []
       var buffer = ''
@@ -10108,7 +10108,30 @@ window.__ModuleLoader__.load({
           match = /^!\[([^\]\n]*)\]\(([^)\s]+)\)/.exec(rest)
           if (match) {
             var imageSrc = markdownSafeUrl(match[2])
-            if (imageSrc) {
+            if (!imageSrc) {
+              pushNode(match[0])
+            } else if (options && options.disableImages === true) {
+              // GitHub-origin content: never auto-fetch remote images (tracking
+              // pixels); render an explicit safe link the user may choose to open.
+              pushNode(
+                h(
+                  'a',
+                  {
+                    className: 'gitbar-md-link gitbar-md-imagelink',
+                    key: nextKey(),
+                    href: imageSrc,
+                    rel: 'noopener noreferrer',
+                    target: '_blank',
+                    title: imageSrc,
+                    onClick: function (event) {
+                      if (event && typeof event.preventDefault === 'function') event.preventDefault()
+                      markdownOpenLink(imageSrc)
+                    }
+                  },
+                  '🖼 ' + (match[1] || imageSrc)
+                )
+              )
+            } else {
               pushNode(
                 h('img', {
                   className: 'gitbar-md-img',
@@ -10127,8 +10150,6 @@ window.__ModuleLoader__.load({
                   }
                 })
               )
-            } else {
-              pushNode(match[0])
             }
             index += match[0].length
             continue
@@ -10153,7 +10174,7 @@ window.__ModuleLoader__.load({
                       markdownOpenLink(linkUrl)
                     }
                   },
-                  renderMarkdownInline(match[1], nextKey())
+                  renderMarkdownInline(match[1], nextKey(), options)
                 )
               )
             } else {
@@ -10190,7 +10211,7 @@ window.__ModuleLoader__.load({
         if (rest.indexOf('**') === 0) {
           match = /^\*\*([^*\n]+)\*\*/.exec(rest)
           if (match) {
-            pushNode(h('strong', { className: 'gitbar-md-strong', key: nextKey() }, renderMarkdownInline(match[1], nextKey())))
+            pushNode(h('strong', { className: 'gitbar-md-strong', key: nextKey() }, renderMarkdownInline(match[1], nextKey(), options)))
             index += match[0].length
             continue
           }
@@ -10198,7 +10219,7 @@ window.__ModuleLoader__.load({
         if (rest.indexOf('~~') === 0) {
           match = /^~~([^~\n]+)~~/.exec(rest)
           if (match) {
-            pushNode(h('del', { className: 'gitbar-md-del', key: nextKey() }, renderMarkdownInline(match[1], nextKey())))
+            pushNode(h('del', { className: 'gitbar-md-del', key: nextKey() }, renderMarkdownInline(match[1], nextKey(), options)))
             index += match[0].length
             continue
           }
@@ -10206,7 +10227,7 @@ window.__ModuleLoader__.load({
         if (rest.charAt(0) === '*' || rest.charAt(0) === '_') {
           match = rest.charAt(0) === '*' ? /^\*([^*\n]+)\*/.exec(rest) : /^_([^_\n]+)_/.exec(rest)
           if (match) {
-            pushNode(h('em', { className: 'gitbar-md-em', key: nextKey() }, renderMarkdownInline(match[1], nextKey())))
+            pushNode(h('em', { className: 'gitbar-md-em', key: nextKey() }, renderMarkdownInline(match[1], nextKey(), options)))
             index += match[0].length
             continue
           }
@@ -10319,7 +10340,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function renderMarkdownBlocks(source) {
+    function renderMarkdownBlocks(source, options) {
       var lines = toText(source).replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')
       var blocks = []
       var serial = 0
@@ -10356,7 +10377,7 @@ window.__ModuleLoader__.load({
         var heading = /^(#{1,6})\s+(.*)$/.exec(toText(line))
         if (heading) {
           var level = heading[1].length
-          blocks.push(h('h' + level, { className: 'gitbar-md-h gitbar-md-h' + level, key: nextKey() }, renderMarkdownInline(heading[2], nextKey())))
+          blocks.push(h('h' + level, { className: 'gitbar-md-h gitbar-md-h' + level, key: nextKey() }, renderMarkdownInline(heading[2], nextKey(), options)))
           index += 1
           continue
         }
@@ -10371,7 +10392,7 @@ window.__ModuleLoader__.load({
             quoteLines.push(toText(lines[index]).replace(/^>\s?/, ''))
             index += 1
           }
-          blocks.push(h('blockquote', { className: 'gitbar-md-quote', key: nextKey() }, renderMarkdownBlocks(quoteLines.join('\n'))))
+          blocks.push(h('blockquote', { className: 'gitbar-md-quote', key: nextKey() }, renderMarkdownBlocks(quoteLines.join('\n'), options)))
           continue
         }
         if (toText(line).indexOf('|') >= 0 && index + 1 < lines.length && markdownTableSeparator(lines[index + 1])) {
@@ -10387,7 +10408,7 @@ window.__ModuleLoader__.load({
             'tr',
             { key: nextKey() },
             headerCells.map(function (cell, cellIndex) {
-              return h('th', { className: 'gitbar-md-th', key: 'th-' + cellIndex, style: { textAlign: alignments[cellIndex] || 'left' } }, renderMarkdownInline(cell, nextKey()))
+              return h('th', { className: 'gitbar-md-th', key: 'th-' + cellIndex, style: { textAlign: alignments[cellIndex] || 'left' } }, renderMarkdownInline(cell, nextKey(), options))
             })
           )
           var tableRows = bodyRows.map(function (row) {
@@ -10399,7 +10420,7 @@ window.__ModuleLoader__.load({
                 return h(
                   'td',
                   { className: 'gitbar-md-td', key: 'td-' + cellIndex, style: { textAlign: alignments[cellIndex] || 'left' } },
-                  renderMarkdownInline(row[cellIndex] === undefined ? '' : row[cellIndex], nextKey())
+                  renderMarkdownInline(row[cellIndex] === undefined ? '' : row[cellIndex], nextKey(), options)
                 )
               })
             )
@@ -10436,13 +10457,13 @@ window.__ModuleLoader__.load({
                 return h(
                   'li',
                   { className: 'gitbar-md-li', key: itemKey },
-                  renderMarkdownInline(item.text, itemKey),
+                  renderMarkdownInline(item.text, itemKey, options),
                   item.children.length > 0
                     ? h(
                       'ul',
                       { className: 'gitbar-md-list gitbar-md-list-nested' },
                       item.children.map(function (child) {
-                        return h('li', { className: 'gitbar-md-li', key: nextKey() }, renderMarkdownInline(child.text, nextKey()))
+                        return h('li', { className: 'gitbar-md-li', key: nextKey() }, renderMarkdownInline(child.text, nextKey(), options))
                       })
                     )
                     : null
@@ -10464,7 +10485,7 @@ window.__ModuleLoader__.load({
         var paragraphChildren = []
         paragraphLines.forEach(function (paragraphLine, lineIndex) {
           if (lineIndex > 0) paragraphChildren.push(h('br', { key: 'br-' + lineIndex }))
-          paragraphChildren.push.apply(paragraphChildren, renderMarkdownInline(paragraphLine, nextKey()))
+          paragraphChildren.push.apply(paragraphChildren, renderMarkdownInline(paragraphLine, nextKey(), options))
         })
         blocks.push(h('p', { className: 'gitbar-md-p', key: nextKey() }, paragraphChildren))
       }
@@ -10472,7 +10493,7 @@ window.__ModuleLoader__.load({
     }
 
     function renderGithubMarkdown(text) {
-      return h('div', { className: 'gitbar-md' }, renderMarkdownBlocks(text))
+      return h('div', { className: 'gitbar-md' }, renderMarkdownBlocks(text, { disableImages: true }))
     }
 
     function describeClientNode(element) {
@@ -15866,14 +15887,14 @@ window.__ModuleLoader__.load({
     function githubMarkdownBody(source, emptyText, key) {
       var text = toText(source)
       if (text.trim() === '') return h('div', { className: 'gitbar-pr-bodytext', key: key }, emptyText)
-      return h('div', { className: 'gitbar-md gitbar-md-body', key: key }, renderMarkdownBlocks(clampMarkdownSource(text, 20000)))
+      return h('div', { className: 'gitbar-md gitbar-md-body', key: key }, renderMarkdownBlocks(clampMarkdownSource(text, 20000), { disableImages: true }))
     }
 
     /** Render a comment/review body as safe markdown blocks. */
     function githubCommentBody(source, key) {
       var text = toText(source)
       if (text.trim() === '') return null
-      return h('div', { className: 'gitbar-md gitbar-pr-comment-body', key: key }, renderMarkdownBlocks(clampMarkdownSource(text, 4000)))
+      return h('div', { className: 'gitbar-md gitbar-pr-comment-body', key: key }, renderMarkdownBlocks(clampMarkdownSource(text, 4000), { disableImages: true }))
     }
 
     function githubPrErrorText(t, reason, detail) {
