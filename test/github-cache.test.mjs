@@ -76,6 +76,36 @@ check(
   JSON.stringify(third),
 )
 
+// Two identical reads arriving together share ONE GitHub request.
+let releaseShared = null
+let signalSharedStarted = null
+const sharedStarted = new Promise((resolve) => {
+  signalSharedStarted = resolve
+})
+queued(async () => {
+  signalSharedStarted()
+  await new Promise((resolve) => {
+    releaseShared = resolve
+  })
+  return json([{ number: 2, title: 'Shared PR', state: 'closed' }])
+})
+const sharedFirst = ask('/dsh-git-bar/github/pulls?name=o/r&state=closed')
+await sharedStarted
+const sharedSecond = ask('/dsh-git-bar/github/pulls?name=o/r&state=closed')
+await new Promise((resolve) => setTimeout(resolve, 20))
+releaseShared()
+const [sharedA, sharedB] = await Promise.all([sharedFirst, sharedSecond])
+check(
+  'github cache: concurrent identical reads share one GitHub fetch',
+  sharedA.ok === true
+    && sharedB.ok === true
+    && sharedA.pulls.length === 1
+    && sharedB.pulls.length === 1
+    && sharedB.pulls[0].title === 'Shared PR'
+    && fetchQueue.length === 0,
+  JSON.stringify({ sharedA, sharedB, pending: fetchQueue.length }),
+)
+
 // A read that starts while a mutation is still in flight must not populate the
 // cache with pre-mutation data (and must not be served a cached snapshot).
 let releaseMutation = null

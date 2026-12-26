@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.41.2] - 2026-12-26
+
+### 修复
+
+- **GitHub 读缓存合并并发相同请求**（PATCH：性能/限流保护）：`cachedGithubRead` 新增
+  `githubReadInflight` single-flight（按缓存 key + epoch），同一时刻打开多个入口时只向 GitHub
+  发一次请求，其余调用共享结果；写操作递增 epoch 后不会复用旧请求；结束后仅清理自己注册的条目。
+- 测试：`github-cache` 新增「两个并发相同 reads 只消耗一次 fetch」用例；契约测试补 single-flight 检查；
+  17 个测试文件全过。
+
 ## [1.41.1] - 2026-12-25
 
 ### 修复

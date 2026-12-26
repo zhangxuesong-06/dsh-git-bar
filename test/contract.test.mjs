@@ -533,6 +533,13 @@ check(
   'review error reporting missing',
 )
 check(
+  'host: GitHub read cache coalesces concurrent identical reads',
+  /const githubReadInflight = new Map\(\)/.test(host)
+    && /if \(running && running\.epoch === epoch\) return running\.promise/.test(host)
+    && /if \(githubReadInflight\.get\(key\) === entry\) githubReadInflight\.delete\(key\)/.test(host),
+  'GitHub read single-flight missing',
+)
+check(
   'host+client: GitHub releases are read and shown',
   /async function githubReleases/.test(host)
     && /step === 'releases'/.test(host)

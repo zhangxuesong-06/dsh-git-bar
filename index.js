@@ -6406,6 +6406,7 @@ async function cachedRoute(key, producer, bypass = false) {
 const GITHUB_READ_CACHE_TTL_MS = 10_000
 const GITHUB_READ_CACHE_MAX = 128
 const githubReadCache = new Map()
+const githubReadInflight = new Map()
 let githubReadEpoch = 0
 
 async function cachedGithubRead(key, producer, bypass = false) {
@@ -6413,15 +6414,28 @@ async function cachedGithubRead(key, producer, bypass = false) {
   const hit = githubReadCache.get(key)
   if (hit && Date.now() - hit.at < GITHUB_READ_CACHE_TTL_MS) return hit.value
   const epoch = githubReadEpoch
-  const value = await producer()
-  if (value && value.ok === true && epoch === githubReadEpoch) {
-    githubReadCache.set(key, { at: Date.now(), value })
-    if (githubReadCache.size > GITHUB_READ_CACHE_MAX) {
-      const oldest = githubReadCache.keys().next().value
-      if (oldest !== undefined) githubReadCache.delete(oldest)
+  // Coalesce concurrent identical reads: GitHub is rate-limited and two panels
+  // opening at once should not spend two API calls for the same response.
+  const running = githubReadInflight.get(key)
+  if (running && running.epoch === epoch) return running.promise
+  const entry = { epoch, promise: null }
+  entry.promise = (async () => {
+    try {
+      const value = await producer()
+      if (value && value.ok === true && epoch === githubReadEpoch) {
+        githubReadCache.set(key, { at: Date.now(), value })
+        if (githubReadCache.size > GITHUB_READ_CACHE_MAX) {
+          const oldest = githubReadCache.keys().next().value
+          if (oldest !== undefined) githubReadCache.delete(oldest)
+        }
+      }
+      return value
+    } finally {
+      if (githubReadInflight.get(key) === entry) githubReadInflight.delete(key)
     }
-  }
-  return value
+  })()
+  githubReadInflight.set(key, entry)
+  return entry.promise
 }
 
 /** Answer one HTTP request from this plugin's route family. */

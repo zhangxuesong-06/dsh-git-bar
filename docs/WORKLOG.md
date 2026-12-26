@@ -130,6 +130,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-25 | v1.40.2 | **修复复制反馈误报**：DSH 0.3.0-rc.5 运行确认；`copyClientText(text, callback)` 等待剪贴板 Promise，拒绝返回 false；MarkdownCodeBlock 卸载忽略迟到回调；PATCH |
 | 12-25 | v1.41.0 | **Releases 只读区**：`/github/releases` 路由 + 10s 缓存；`RepoReleasesSection` 分页（10/页）、草稿/预发布标记、作者/时间、安全跳转；pulls/契约测试补齐；按严格 SemVer 为 MINOR（新增数据区） |
 | 12-25 | v1.41.1 | **外链误报修复**：`openExternalUrl` 统一 12 处 `window.open`，不再把 `noopener` 成功返回 null 当弹窗拦截；保留 `noopener,noreferrer` 与 `safeHttpUrl`；smoke + 契约测试；PATCH |
+| 12-26 | v1.41.2 | **GitHub 读缓存并发合并**：`cachedGithubRead` 增加 `githubReadInflight`（key+epoch single-flight）；并发相同读只 fetch 一次；github-cache/契约测试；PATCH |
 
 ## 4. 关键决策（含理由）
 
