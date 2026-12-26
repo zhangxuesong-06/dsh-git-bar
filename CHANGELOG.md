@@ -3,6 +3,15 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.43.6] - 2026-12-26
+
+### 维护
+
+- **Actions run ID 能力边界说明与回归测试**（PATCH：文档/测试校正）：明确 `runId` 接受 1–20 位正整数且
+  ≤ `Number.MAX_SAFE_INTEGER`（覆盖当前 GitHub 约 10^10 级大整数 ID），超过上限返回 `bad-number`，不再宣称
+  支持超出 JS 安全整数范围的任意 64 位值；pulls 新增 `9007199254740993` 拒绝且不触发 fetch 的用例。
+- 17 个测试文件全过。
+
 ## [1.43.5] - 2026-12-26
 
 ### 维护

@@ -696,6 +696,8 @@ check(
 )
 const actionsFraction = await ask('/dsh-git-bar/github/actions/run?name=o/r&runId=12.5')
 check('actions detail: non-integer run IDs are rejected', actionsFraction.ok === false && actionsFraction.reason === 'bad-number', JSON.stringify(actionsFraction))
+const actionsTooLarge = await ask('/dsh-git-bar/github/actions/run?name=o/r&runId=9007199254740993')
+check('actions detail: IDs above Number.MAX_SAFE_INTEGER are rejected without a fetch', actionsTooLarge.ok === false && actionsTooLarge.reason === 'bad-number', JSON.stringify(actionsTooLarge))
 
 // ── releases ─────────────────────────────────────────────────────────────
 queued((url) => {
