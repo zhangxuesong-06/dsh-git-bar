@@ -606,6 +606,14 @@ check(
   'GitHub Actions section missing',
 )
 check(
+  'client: Actions steps show their own duration',
+  /var stepDuration = githubDurationText\(step && step\.startedAt, step && step\.completedAt\)/.test(client)
+    && /className: 'gitbar-run-step-duration'/.test(client)
+    && /\.gitbar-run-step-duration\{/.test(client)
+    && /githubDurationText: githubDurationText/.test(client),
+  'Actions step duration missing',
+)
+check(
   'host+client: Actions run detail shows jobs and steps',
   /async function githubActionsRunDetail/.test(host)
     && /function githubRunId/.test(host)

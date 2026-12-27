@@ -7424,10 +7424,14 @@ window.__ModuleLoader__.load({
                                       'div',
                                       { className: 'gitbar-run-steps' },
                                       steps.map(function (step, index) {
+                                        var stepDuration = githubDurationText(step && step.startedAt, step && step.completedAt)
                                         return h(
                                           'div',
                                           { className: 'gitbar-run-step', key: 'step-' + String(index) },
                                           h('span', { className: 'gitbar-run-step-name' }, toText(step && step.name)),
+                                          stepDuration
+                                            ? h('span', { className: 'gitbar-run-step-duration' }, stepDuration)
+                                            : null,
                                           h('span', { className: 'gitbar-run-step-state' }, githubCheckStateText(t, step))
                                         )
                                       })
@@ -11755,7 +11759,8 @@ window.__ModuleLoader__.load({
       '.gitbar-run-job-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
       '.gitbar-run-steps{display:flex;flex-direction:column;gap:1px;max-height:120px;overflow:auto}',
       '.gitbar-run-step{display:flex;justify-content:space-between;gap:6px;font-size:11px;color:var(--dsw-alias-label-secondary)}',
-      '.gitbar-run-step-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-run-step-name{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-run-step-duration{flex:0 0 auto;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}',
       '.gitbar-run-job-name{border:none;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:11px;padding:0;cursor:pointer}',
       '.gitbar-pr-comment-body{font-size:11.5px;white-space:pre-wrap;word-break:break-word;color:var(--dsw-alias-label-primary)}',
       '.gitbar-pr-comment-body.gitbar-md{white-space:normal;display:flex;flex-direction:column;gap:4px}',
@@ -22670,7 +22675,8 @@ window.__ModuleLoader__.load({
           githubCommentBody: githubCommentBody,
           clampMarkdownSource: clampMarkdownSource,
           copyClientText: copyClientText,
-          openExternalUrl: openExternalUrl
+          openExternalUrl: openExternalUrl,
+          githubDurationText: githubDurationText
         },
         enumerable: false
       })

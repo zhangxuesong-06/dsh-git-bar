@@ -305,6 +305,15 @@ try {
       fallbackCopyResult === true,
       String(fallbackCopyResult),
     )
+    check(
+      'actions: step and job durations format in seconds, minutes and hours',
+      hooks.githubDurationText('2026-01-01T00:00:00Z', '2026-01-01T00:00:42Z') === '42s'
+        && hooks.githubDurationText('2026-01-01T00:00:00Z', '2026-01-01T00:02:30Z') === '2m 30s'
+        && hooks.githubDurationText('2026-01-01T00:00:00Z', '2026-01-01T01:05:00Z') === '1h 5m'
+        && hooks.githubDurationText('', '2026-01-01T01:05:00Z') === ''
+        && hooks.githubDurationText('2026-01-01T00:01:00Z', '2026-01-01T00:00:00Z') === '',
+      hooks.githubDurationText('2026-01-01T00:00:00Z', '2026-01-01T00:02:30Z'),
+    )
     const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
     let openCalls = []
     try {
