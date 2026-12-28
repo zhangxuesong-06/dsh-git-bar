@@ -712,6 +712,11 @@ check(
   'load-more failure preservation missing',
 )
 check(
+  'client: Actions and Releases filters disable autocomplete and spellcheck',
+  (client.match(/autoComplete: 'off',\n\s+spellCheck: false/g) || []).length >= 2,
+  'search input autocomplete attrs missing',
+)
+check(
   'client: detail toggles expose aria-expanded state',
   /'aria-expanded': pr\.expanded === number \? 'true' : 'false'/.test(client)
     && /'aria-expanded': view\.expanded === issueNumber \? 'true' : 'false'/.test(client)

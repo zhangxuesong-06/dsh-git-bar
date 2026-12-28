@@ -7274,6 +7274,8 @@ window.__ModuleLoader__.load({
         var actionsSearch = h('input', {
           type: 'text',
           className: 'gitbar-pr-search',
+          autoComplete: 'off',
+          spellCheck: false,
           value: view.query,
           placeholder: t('githubActionsSearchPlaceholder'),
           'aria-label': t('githubActionsSearchPlaceholder'),
@@ -7686,6 +7688,8 @@ window.__ModuleLoader__.load({
         var releasesSearch = h('input', {
           type: 'text',
           className: 'gitbar-pr-search',
+          autoComplete: 'off',
+          spellCheck: false,
           value: view.query,
           placeholder: t('githubReleasesSearchPlaceholder'),
           'aria-label': t('githubReleasesSearchPlaceholder'),

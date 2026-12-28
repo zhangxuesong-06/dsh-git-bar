@@ -149,6 +149,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-28 | v1.44.0 | **Releases 复制标签**：每行新增复制标签按钮，回调式成功/失败提示；契约测试；MINOR（新增操作入口） |
 | 12-28 | v1.44.1 | **测试**：github-cache 新增失败响应不缓存、下次重新 fetch 用例；PATCH |
 | 12-28 | v1.44.2 | **bad-repo 文案**：githubLoadErrorText 映射 githubRepoNotFound；smoke/契约测试；PATCH |
+| 12-28 | v1.44.3 | **筛选输入框**：Actions/Releases 筛选加 autoComplete off + spellCheck false；契约测试；PATCH |
 
 ## 4. 关键决策（含理由）
 
