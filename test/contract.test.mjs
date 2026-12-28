@@ -592,7 +592,10 @@ check(
     && /githubReleasesSearchPlaceholder/.test(client)
     && /githubReleasesNoMatch/.test(client)
     && /visibleReleases\.length === 0/.test(client)
-    && /visibleReleases\.map/.test(client),
+    && /visibleReleases\.map/.test(client)
+    && /githubReleaseCopyTag/.test(client)
+    && /githubReleaseTagCopied/.test(client)
+    && /copyClientText\(tag, function \(ok\)/.test(client),
   'GitHub Releases section missing',
 )
 check(

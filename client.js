@@ -294,6 +294,8 @@ window.__ModuleLoader__.load({
       githubReleaseDetails: '详情',
       githubReleaseHide: '收起',
       githubReleaseNoNotes: '没有发布说明',
+      githubReleaseCopyTag: '复制标签',
+      githubReleaseTagCopied: '已复制标签',
       githubReleasesEmpty: '暂无 Release',
       githubReleasesSearchPlaceholder: '筛选 Release（标签/标题/作者/说明/状态）',
       githubReleasesNoMatch: '没有匹配的 Release',
@@ -1039,6 +1041,8 @@ window.__ModuleLoader__.load({
       githubReleaseDetails: 'Details',
       githubReleaseHide: 'Hide',
       githubReleaseNoNotes: 'No release notes',
+      githubReleaseCopyTag: 'Copy tag',
+      githubReleaseTagCopied: 'Tag copied',
       githubReleasesEmpty: 'No releases',
       githubReleasesSearchPlaceholder: 'Filter releases (tag/title/author/notes/state)',
       githubReleasesNoMatch: 'No matching releases',
@@ -7754,6 +7758,23 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { className: 'gitbar-pr-rowactions' },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      className: 'gitbar-btn gitbar-github-btn',
+                      onClick: function () {
+                        var tag = toText(release && release.tagName)
+                        if (!tag) return
+                        copyClientText(tag, function (ok) {
+                          setView(function (previous) {
+                            return Object.assign({}, previous, { notice: t(ok ? 'githubReleaseTagCopied' : 'copyFailed') })
+                          })
+                        })
+                      }
+                    },
+                    t('githubReleaseCopyTag')
+                  ),
                   h(
                     'button',
                     {

@@ -146,6 +146,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-28 | v1.43.8 | **加载更多失败保留列表**：PR/Issues/Actions/Releases append 失败保留原列表 + 提示；契约测试；PATCH |
 | 12-28 | v1.43.9 | **安全边界文档**：README 补远程图片不自动加载、截断、外链 noopener/noreferrer、启动降级说明；文档版 PATCH |
 | 12-28 | v1.43.10 | **专用 404 文案**：`githubLoadErrorText` 映射 pr-not-found / issue-not-found；smoke/契约测试；PATCH |
+| 12-28 | v1.44.0 | **Releases 复制标签**：每行新增复制标签按钮，回调式成功/失败提示；契约测试；MINOR（新增操作入口） |
 
 ## 4. 关键决策（含理由）
 
