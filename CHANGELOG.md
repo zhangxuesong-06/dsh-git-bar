@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.0.1] - 2026-12-28
+
+### 修复
+
+- **工作树归档清理适配 DSH 0.4 事件**（PATCH）：DSH 0.4 的 Event 目录中归档通知为
+  `workspace/session-archived(request: { sessionId })`（parallel），不再列出旧的 `workspace/archive-notice`。
+  `installWorktreeHooks` 改听新事件：从 `request.sessionId`（兼容裸 id）启动 `cleanupArchivedWorktree`，
+  注册后立即返回、不阻塞归档写队列；清理失败仅捕获忽略（best effort）。
+- 测试：契约测试与 startup 测试更新为新事件检查；17 个测试文件全过。
+
 ## [2.0.0] - 2026-12-28
 
 ### ⚠️ 不兼容变更：DSH 0.4.0-rc.1

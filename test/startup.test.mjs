@@ -104,7 +104,7 @@ function baseCtx(overrides = {}) {
     threw === null
       && events.includes('agent/inbox/inserted')
       && events.includes('agent/pre-step')
-      && events.includes('workspace/archive-notice'),
+      && events.includes('workspace/session-archived'),
     threw ? String(threw.message) : events.join(','),
   )
 }

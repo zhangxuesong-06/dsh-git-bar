@@ -229,9 +229,11 @@ check(
   'create/restore routes missing',
 )
 check(
-  'host: archive cleanup hook is installed',
-  /ctx\.on\('workspace\/archive-notice'/.test(host) && /cleanupArchivedWorktree/.test(host),
-  'archive cleanup hook missing',
+  'host: archive cleanup hook uses the DSH 0.4 session-archived event',
+  /ctx\.on\('workspace\/session-archived'/.test(host)
+    && /cleanupArchivedWorktree/.test(host)
+    && /request && typeof request === 'object' \? request\.sessionId : request/.test(host),
+  'archive cleanup hook missing or stale',
 )
 check(
   'client: composer dock shows worktree progress',

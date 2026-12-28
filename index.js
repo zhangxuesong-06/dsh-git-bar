@@ -1335,16 +1335,17 @@ export function installWorktreeHooks(ctx) {
     }
     return typeof next === 'function' ? next() : undefined
   })
-  // Archiving a Session that got an automatic worktree removes that checkout,
-  // but only when it is clean and unlocked; the fallback notice is preserved.
-  ctx.on('workspace/archive-notice', async (sessionId, next) => {
-    const fallback = typeof next === 'function' ? await next() : undefined
+  // DSH 0.4: archiving a Session dispatches workspace/session-archived with
+  // `{ sessionId }`. Register the cleanup and return immediately so the
+  // registry's write queue is not held; cleanup itself is best effort.
+  ctx.on('workspace/session-archived', (request) => {
     try {
-      await cleanupArchivedWorktree(sessionId)
+      const sessionId = request && typeof request === 'object' ? request.sessionId : request
+      const task = cleanupArchivedWorktree(sessionId)
+      if (task && typeof task.catch === 'function') task.catch(() => {})
     } catch {
       /* cleanup is best effort */
     }
-    return fallback
   })
 }
 
