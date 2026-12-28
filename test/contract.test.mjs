@@ -62,11 +62,11 @@ check('client: uses dsw theme tokens', (client.match(/--dsw-alias-/g) || []).len
 check('host: exports apply', /export function apply\s*\(/.test(host), 'missing apply')
 check('host: waits for webServer', /export const inject = \['webServer'\]/.test(host), 'missing inject list')
 check(
-  'host: webServer route declares auth required (DSH 0.3 route admission)',
+  'host: webServer route declares auth required (DSH route admission)',
   /auth:\s*'required'/.test(host.slice(host.indexOf('webServer.register'), host.indexOf('webServer.register') + 400)),
   'webServer auth required missing',
 )
-check('manifest: engines.dsh targets the running DSH 0.3 line', /^\^0\.3\.0-rc\.4$/.test(String(pkg.engines && pkg.engines.dsh)), JSON.stringify(pkg.engines))
+check('manifest: engines.dsh targets the running DSH 0.4 line', /^\^0\.4\.0-rc\.1$/.test(String(pkg.engines && pkg.engines.dsh)), JSON.stringify(pkg.engines))
 check('host: prefix has no trailing slash', /const PREFIX = '\/dsh-git-bar'\r?\n/.test(host), 'prefix must be /dsh-git-bar without trailing slash')
 check('host: registers a prefix route', /kind:\s*'prefix'/.test(host), 'missing prefix registration')
 check('host: imports execFile and spawn only', /import \{ execFile, spawn \} from 'node:child_process'/.test(host), 'unexpected child_process import')
@@ -871,8 +871,8 @@ check(
   `top=${(changelog.match(/^## \[([^\]]+)\]/m) || [])[1]} pkg=${pkg.version}`,
 )
 check(
-  'docs: README targets DSH 0.3 and has no stale engines range',
-  readme.includes('^0.3.0-rc.4') && !readme.includes('0.2.1-rc.5') && !readme.includes('<0.3.0'),
+  'docs: README targets DSH 0.4 and has no stale engines range',
+  readme.includes('^0.4.0-rc.1') && !readme.includes('^0.3.0-rc.4') && !readme.includes('0.2.1-rc.5') && !readme.includes('<0.3.0'),
   'README DSH compatibility text is stale',
 )
 check(

@@ -3,6 +3,23 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.0.0] - 2026-12-28
+
+### ⚠️ 不兼容变更：DSH 0.4.0-rc.1
+
+- **更新 `engines.dsh` 为 `^0.4.0-rc.1`**（MAJOR：不再支持 0.3.x 旧运行时）。DSH 已升级到 0.4.0-rc.1，
+  旧声明 `^0.3.0-rc.4` 会触发 `incompatible-version` 并被安装门禁拒绝；这是按严格 SemVer 的破坏兼容变更。
+- 兼容性核对（基于运行中 0.4.0-rc.1 的实时 Inspector 与升级指南）：
+  - `workingDirectory`（`defaultDirectory`/`get`/`set`）、`sessions.get`、`agents.get`、`webServer.register`、
+    `credentials`、`loader` 仍为可用服务且签名匹配；`agent/inbox/inserted`、`agent/pre-step` 事件仍存在。
+  - 复核了 `v0.3.0-rc.4` 的 credentials-required/session-directory-readers、`v0.4.0-alpha.1` 的
+    cordis-event-options/workspace-client-environments、`v0.4.0-alpha.2` 的 explicit-hostid-workspace-files：
+    插件不使用被移除的 `/client/directories`、`workspaceFiles` RPC 或 `IWorkspaces` 实现；`ctx.on` 仅两参数调用；
+    未受这些迁移影响。
+- 其他随版本带入：README 指向 `docs/VERSIONING.md`，并把 `CHANGELOG.md`、`docs/VERSIONING.md`、
+  `docs/WORKLOG.md` 纳入 npm tarball，修复包内文档链接缺失。
+- 测试：17 个测试文件全过；契约测试门禁改为 DSH 0.4 范围。
+
 ## [1.44.4] - 2026-12-28
 
 ### 维护
