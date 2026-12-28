@@ -3,6 +3,14 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.43.9] - 2026-12-28
+
+### 文档
+
+- **安全边界与启动健壮性文档同步**（PATCH：文档）：README 补充「GitHub 来源 Markdown 不自动加载远程图片」、
+  外部内容截断、外链 `noopener,noreferrer` 与启动降级（空上下文/服务查询/定时器/effect 异常不阻断 DSH 启动）说明。
+- 17 个测试文件全过；`npm run check` 通过。
+
 ## [1.43.8] - 2026-12-28
 
 ### 修复

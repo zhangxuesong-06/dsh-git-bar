@@ -49,10 +49,10 @@
 | **GitHub Issues** | 仓库详情内只读 Issues 区：open/closed、每页 30 条加载更多、本地筛选（标题/作者/标签/编号）、标签与评论数、行内详情（正文（Markdown）/标签/评论/跳转 GitHub 评论）；独立组件与状态 |
 | **GitHub Actions** | 仓库详情内只读 Actions 区：每页 10 条运行、状态/结论本地化（通过/失败/进行中/排队等）、流程名/分支/事件/时间、本地筛选（流程/分支/事件/状态）、加载更多、点击打开 GitHub Actions 页面；行内「详情」展开 jobs、耗时与步骤（每个步骤也显示自身耗时），job 可打开 GitHub 页面；独立组件与状态 |
 | **GitHub Releases** | 仓库详情内只读 Releases 区：每页 10 条、加载更多、本地筛选（标签/标题/作者/说明/状态）、tag/标题/草稿/预发布标记/作者/时间，行内「详情」以 Markdown 展开发布说明（空说明提示）；点击打开 GitHub Release 页面（被拦截时复制链接并提示）；独立组件与 10s 读缓存（含最多 20000 字符正文） |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.43.8` |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@1.43.9` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.43.8.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-1.43.9.tgz` |
 
 对应的工具调用：
 
@@ -291,6 +291,11 @@ npm run sync-mirror                      # 发布后同步国内镜像（见下�
   由随包的 `cordis.patch.yml` 声明行挂载（`DSH_GIT_BAR_MCP=off` 可关闭运行时路径）。
 - Web 路由在 DSH 0.3 中显式声明 `auth: 'required'`（只有已认证的页面会话可调用）；此外 Host 对非 GET 请求检查
   `Origin` / `Host` 同源与 512KB 请求体上限，GitHub 内容路径拒绝 `.`/`..` 段，外部链接只允许 `http(s)`。
+- **GitHub 来源 Markdown 不自动加载远程图片**（PR/Issue 正文与评论、评审、Release 说明、GitHub README/Markdown 文件预览）：
+  图片语法只渲染为需用户主动点击的安全链接，避免追踪像素；本地文件预览仍可显示图片。外部正文/评论分别按 20k/4k 字符截断。
+  所有外链经 `openExternalUrl` 使用 `noopener,noreferrer` 打开，复制兜底只在环境不支持打开时触发。
+- **启动健壮性**：Host `apply` 防御性处理空上下文、可选服务查询、定时器与 `ctx.effect` 异常；路由冲突、工作树钩子失败或
+  清理失败都会降级而不阻断 DSH 启动。
 
 ## 常见问题
 
