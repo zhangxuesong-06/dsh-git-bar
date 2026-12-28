@@ -3,6 +3,13 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.44.4] - 2026-12-28
+
+### 维护
+
+- **版本校验与发布包文档完整性**（PATCH：发布流程/打包）：`scripts/check-version.mjs` 要求 README 包含指向 `docs/VERSIONING.md` 的链接，防止发布时丢失严格版本规则入口；同时把 `CHANGELOG.md`、`docs/VERSIONING.md`、`docs/WORKLOG.md` 加入 `package.json` 的 `files`，修复 npm 包内 README 引用文档缺失的问题。
+- 测试：契约测试同步检查该规则；`npm pack --dry-run` 确认新增文档均已打入 tarball；17 个测试文件全过。
+
 ## [1.44.3] - 2026-12-28
 
 ### 舒适度

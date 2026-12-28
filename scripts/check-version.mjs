@@ -30,6 +30,9 @@ if (!readme.includes('`' + pkg.name + '@' + version + '`')) {
 if (!readme.includes(pkg.name + '-' + version + '.tgz')) {
   errors.push(`README.md is missing offline tarball ${pkg.name}-${version}.tgz`)
 }
+if (!readme.includes('docs/VERSIONING.md')) {
+  errors.push('README.md must link the strict versioning policy docs/VERSIONING.md')
+}
 // On a tag-triggered CI release, the pushed tag must match the package version.
 const refType = String(process.env.GITHUB_REF_TYPE || '')
 const refName = String(process.env.GITHUB_REF_NAME || '')

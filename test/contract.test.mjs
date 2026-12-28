@@ -545,7 +545,9 @@ check(
 check(
   'versioning: tag-triggered releases verify the git tag matches package.json',
   /GITHUB_REF_TYPE/.test(read('scripts/check-version.mjs'))
-    && /refName !== 'v' \+ version/.test(read('scripts/check-version.mjs')),
+    && /refName !== 'v' \+ version/.test(read('scripts/check-version.mjs'))
+    && /README\.md must link the strict versioning policy docs\/VERSIONING\.md/.test(read('scripts/check-version.mjs'))
+    && readme.includes('docs/VERSIONING.md'),
   'tag/version guard missing',
 )
 check(

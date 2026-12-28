@@ -1,6 +1,6 @@
 {
   "name": "dsh-git-bar",
-  "version": "1.44.3",
+  "version": "1.44.4",
   "description": "Git capsule for the DeepSeek Harness Web GUI: branch and working-tree changes in the session header, a commit graph with branch/tag checkout, and per-file diff review in the right sidebar.",
   "license": "MIT",
   "type": "module",
@@ -49,7 +49,10 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "docs/PLUGIN.md"
+    "CHANGELOG.md",
+    "docs/PLUGIN.md",
+    "docs/VERSIONING.md",
+    "docs/WORKLOG.md"
   ],
   "dsh": {
     "manifestVersion": 1,
