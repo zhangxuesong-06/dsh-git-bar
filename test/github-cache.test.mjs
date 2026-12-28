@@ -106,6 +106,17 @@ check(
   JSON.stringify({ sharedA, sharedB, pending: fetchQueue.length }),
 )
 
+// Failures (e.g. GitHub 500) must not be cached as successful reads.
+queued(() => json({ message: 'temporary outage' }, { status: 500 }))
+const failedRead = await ask('/dsh-git-bar/github/pulls?name=o/r&state=open&page=2')
+queued(() => json([{ number: 3, title: 'After retry', state: 'open' }]))
+const retriedRead = await ask('/dsh-git-bar/github/pulls?name=o/r&state=open&page=2')
+check(
+  'github cache: failed read is not cached and the next call refetches',
+  failedRead.ok === false && retriedRead.ok === true && retriedRead.pulls.length === 1 && retriedRead.pulls[0].title === 'After retry' && fetchQueue.length === 0,
+  JSON.stringify({ failedRead, retriedRead, pending: fetchQueue.length }),
+)
+
 // A read that starts while a mutation is still in flight must not populate the
 // cache with pre-mutation data (and must not be served a cached snapshot).
 let releaseMutation = null

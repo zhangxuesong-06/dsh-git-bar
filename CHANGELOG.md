@@ -3,6 +3,13 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.44.1] - 2026-12-28
+
+### 测试
+
+- **GitHub 读缓存失败不缓存的回归测试**（PATCH：测试）：`github-cache` 新增 GitHub 500 失败后下一次相同读必须重新 fetch 并成功的用例，锁定 `cachedGithubRead` 只缓存 `ok === true` 的语义。
+- 17 个测试文件全过。
+
 ## [1.44.0] - 2026-12-28
 
 ### 新增
