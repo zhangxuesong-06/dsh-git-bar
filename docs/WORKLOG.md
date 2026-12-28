@@ -143,6 +143,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-26 | v1.43.5 | **发布 tag 强校验**：CI tag 触发时 `check-version.mjs` 要求 `GITHUB_REF_NAME === v<package.json version>`；契约测试 + VERSIONING 文档同步；PATCH |
 | 12-26 | v1.43.6 | **run ID 边界校正**：PLUGIN 文档明确 ≤ `Number.MAX_SAFE_INTEGER`；pulls 新增 9007199254740993 拒绝且不 fetch 用例；PATCH |
 | 12-27 | v1.43.7 | **Actions 步骤耗时**：步骤行显示 `githubDurationText(startedAt, completedAt)`，空/倒序不显示；smoke/契约测试；17 测试全过；PATCH |
+| 12-28 | v1.43.8 | **加载更多失败保留列表**：PR/Issues/Actions/Releases append 失败保留原列表 + 提示；契约测试；PATCH |
 
 ## 4. 关键决策（含理由）
 

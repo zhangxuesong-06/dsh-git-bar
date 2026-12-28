@@ -689,6 +689,18 @@ check(
   'remote-image privacy option missing',
 )
 check(
+  'client: load-more failures keep already loaded lists and report a notice',
+  /append && previous\.pulls\.length > 0/.test(client)
+    && /append && previous\.issues\.length > 0/.test(client)
+    && /append && previous\.runs\.length > 0/.test(client)
+    && /append && previous\.releases\.length > 0/.test(client)
+    && /githubPullsMoreFail/.test(client)
+    && /githubIssuesMoreFail/.test(client)
+    && /githubActionsMoreFail/.test(client)
+    && /githubReleasesMoreFail/.test(client),
+  'load-more failure preservation missing',
+)
+check(
   'client: detail toggles expose aria-expanded state',
   /'aria-expanded': pr\.expanded === number \? 'true' : 'false'/.test(client)
     && /'aria-expanded': view\.expanded === issueNumber \? 'true' : 'false'/.test(client)

@@ -300,6 +300,10 @@ window.__ModuleLoader__.load({
       githubReleasesLoadMore: '加载更多 Release',
       githubReleasesLoadFail: 'Releases 加载失败',
       githubReleasesRetry: '重试',
+      githubPullsMoreFail: '加载更多 PR 失败，已保留已加载的列表',
+      githubIssuesMoreFail: '加载更多 Issue 失败，已保留已加载的列表',
+      githubActionsMoreFail: '加载更多运行失败，已保留已加载的列表',
+      githubReleasesMoreFail: '加载更多 Release 失败，已保留已加载的列表',
       githubPrSearchPlaceholder: '筛选 PR（标题/分支/作者）',
       githubPrDetails: '详情',
       githubPrHide: '收起',
@@ -1041,6 +1045,10 @@ window.__ModuleLoader__.load({
       githubReleasesLoadMore: 'Load more releases',
       githubReleasesLoadFail: 'Failed to load releases',
       githubReleasesRetry: 'Retry',
+      githubPullsMoreFail: 'Failed to load more pull requests; loaded items are kept',
+      githubIssuesMoreFail: 'Failed to load more issues; loaded items are kept',
+      githubActionsMoreFail: 'Failed to load more runs; loaded items are kept',
+      githubReleasesMoreFail: 'Failed to load more releases; loaded items are kept',
       githubPrSearchPlaceholder: 'Filter PRs (title/branch/author)',
       githubPrDetails: 'Details',
       githubPrHide: 'Hide',
@@ -5434,6 +5442,13 @@ window.__ModuleLoader__.load({
               return
             }
             setPr(function (previous) {
+              if (append && previous.pulls.length > 0) {
+                return Object.assign({}, previous, {
+                  pending: false,
+                  morePending: false,
+                  notice: t('githubPullsMoreFail')
+                })
+              }
               return Object.assign({}, previous, {
                 pending: false,
                 morePending: false,
@@ -6629,6 +6644,13 @@ window.__ModuleLoader__.load({
               return
             }
             setView(function (previous) {
+              if (append && previous.issues.length > 0) {
+                return Object.assign({}, previous, {
+                  pending: false,
+                  morePending: false,
+                  notice: t('githubIssuesMoreFail')
+                })
+              }
               return Object.assign({}, previous, {
                 pending: false,
                 morePending: false,
@@ -7104,6 +7126,13 @@ window.__ModuleLoader__.load({
               return
             }
             setView(function (previous) {
+              if (append && previous.runs.length > 0) {
+                return Object.assign({}, previous, {
+                  pending: false,
+                  morePending: false,
+                  notice: t('githubActionsMoreFail')
+                })
+              }
               return Object.assign({}, previous, {
                 pending: false,
                 morePending: false,
@@ -7558,6 +7587,13 @@ window.__ModuleLoader__.load({
               return
             }
             setView(function (previous) {
+              if (append && previous.releases.length > 0) {
+                return Object.assign({}, previous, {
+                  pending: false,
+                  morePending: false,
+                  notice: t('githubReleasesMoreFail')
+                })
+              }
               return Object.assign({}, previous, {
                 pending: false,
                 morePending: false,
