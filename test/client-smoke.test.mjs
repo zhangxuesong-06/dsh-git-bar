@@ -321,6 +321,7 @@ try {
         && hooks.githubLoadErrorText(errorKey, 'issue-not-found', 'x') === 'githubIssueNotFound'
         && hooks.githubLoadErrorText(errorKey, 'run-not-found', 'x') === 'githubActionRunNotFound'
         && hooks.githubLoadErrorText(errorKey, 'network', 'x') === 'githubNetworkFailed'
+        && hooks.githubLoadErrorText(errorKey, 'bad-repo', 'x') === 'githubRepoNotFound'
         && hooks.githubLoadErrorText(errorKey, 'mystery', 'fallback') === 'fallback',
       '',
     )

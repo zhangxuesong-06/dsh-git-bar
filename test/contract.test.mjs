@@ -695,6 +695,7 @@ check(
   'client: PR and Issue not-found reasons use specific locale keys',
   /safe === 'pr-not-found'\) return t\('githubPrNotFound'\)/.test(client)
     && /safe === 'issue-not-found'\) return t\('githubIssueNotFound'\)/.test(client)
+    && /safe === 'bad-repo'\) return t\('githubRepoNotFound'\)/.test(client)
     && /githubLoadErrorText: githubLoadErrorText/.test(client),
   'not-found error mapping missing',
 )

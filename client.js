@@ -15964,6 +15964,7 @@ window.__ModuleLoader__.load({
       if (safe === 'rate-limit') return t('githubRateLimited')
       if (safe === 'forbidden') return t('githubForbidden')
       if (safe === 'bad-credentials') return t('githubBadCredentials')
+      if (safe === 'bad-repo') return t('githubRepoNotFound')
       if (safe === 'not-signed-in') return t('githubReposSignIn')
       if (safe === 'run-not-found') return t('githubActionRunNotFound')
       if (safe === 'pr-not-found') return t('githubPrNotFound')

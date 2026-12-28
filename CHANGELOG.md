@@ -3,6 +3,13 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.44.2] - 2026-12-28
+
+### 修复
+
+- **无效仓库错误文案明确化**（PATCH）：`githubLoadErrorText` 将 Host 的 `bad-repo` 映射到 `githubRepoNotFound`（仓库不存在或无权访问），不再落到通用错误。
+- 测试：client-smoke / 契约测试补 `bad-repo` 映射断言；17 个测试文件全过。
+
 ## [1.44.1] - 2026-12-28
 
 ### 测试
