@@ -145,6 +145,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-27 | v1.43.7 | **Actions 步骤耗时**：步骤行显示 `githubDurationText(startedAt, completedAt)`，空/倒序不显示；smoke/契约测试；17 测试全过；PATCH |
 | 12-28 | v1.43.8 | **加载更多失败保留列表**：PR/Issues/Actions/Releases append 失败保留原列表 + 提示；契约测试；PATCH |
 | 12-28 | v1.43.9 | **安全边界文档**：README 补远程图片不自动加载、截断、外链 noopener/noreferrer、启动降级说明；文档版 PATCH |
+| 12-28 | v1.43.10 | **专用 404 文案**：`githubLoadErrorText` 映射 pr-not-found / issue-not-found；smoke/契约测试；PATCH |
 
 ## 4. 关键决策（含理由）
 

@@ -3,6 +3,14 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.43.10] - 2026-12-28
+
+### 修复
+
+- **PR / Issue 不存在时显示专用错误文案**（PATCH）：`githubLoadErrorText` 新增 `pr-not-found` → `githubPrNotFound`、
+  `issue-not-found` → `githubIssueNotFound` 映射，不再落到通用错误；未知原因仍使用调用方 fallback。
+- 测试：client-smoke 新增错误文案映射用例；契约测试补两项断言；17 个测试文件全过。
+
 ## [1.43.9] - 2026-12-28
 
 ### 文档

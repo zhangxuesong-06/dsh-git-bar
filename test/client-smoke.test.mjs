@@ -314,6 +314,16 @@ try {
         && hooks.githubDurationText('2026-01-01T00:01:00Z', '2026-01-01T00:00:00Z') === '',
       hooks.githubDurationText('2026-01-01T00:00:00Z', '2026-01-01T00:02:30Z'),
     )
+    const errorKey = (key) => key
+    check(
+      'errors: specific not-found reasons map to specific locale keys',
+      hooks.githubLoadErrorText(errorKey, 'pr-not-found', 'x') === 'githubPrNotFound'
+        && hooks.githubLoadErrorText(errorKey, 'issue-not-found', 'x') === 'githubIssueNotFound'
+        && hooks.githubLoadErrorText(errorKey, 'run-not-found', 'x') === 'githubActionRunNotFound'
+        && hooks.githubLoadErrorText(errorKey, 'network', 'x') === 'githubNetworkFailed'
+        && hooks.githubLoadErrorText(errorKey, 'mystery', 'fallback') === 'fallback',
+      '',
+    )
     const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
     let openCalls = []
     try {

@@ -15945,6 +15945,8 @@ window.__ModuleLoader__.load({
       if (safe === 'bad-credentials') return t('githubBadCredentials')
       if (safe === 'not-signed-in') return t('githubReposSignIn')
       if (safe === 'run-not-found') return t('githubActionRunNotFound')
+      if (safe === 'pr-not-found') return t('githubPrNotFound')
+      if (safe === 'issue-not-found') return t('githubIssueNotFound')
       if (safe === 'network') return t('githubNetworkFailed')
       return t(fallback || 'error')
     }
@@ -22712,7 +22714,8 @@ window.__ModuleLoader__.load({
           clampMarkdownSource: clampMarkdownSource,
           copyClientText: copyClientText,
           openExternalUrl: openExternalUrl,
-          githubDurationText: githubDurationText
+          githubDurationText: githubDurationText,
+          githubLoadErrorText: githubLoadErrorText
         },
         enumerable: false
       })

@@ -689,6 +689,13 @@ check(
   'remote-image privacy option missing',
 )
 check(
+  'client: PR and Issue not-found reasons use specific locale keys',
+  /safe === 'pr-not-found'\) return t\('githubPrNotFound'\)/.test(client)
+    && /safe === 'issue-not-found'\) return t\('githubIssueNotFound'\)/.test(client)
+    && /githubLoadErrorText: githubLoadErrorText/.test(client),
+  'not-found error mapping missing',
+)
+check(
   'client: load-more failures keep already loaded lists and report a notice',
   /append && previous\.pulls\.length > 0/.test(client)
     && /append && previous\.issues\.length > 0/.test(client)
