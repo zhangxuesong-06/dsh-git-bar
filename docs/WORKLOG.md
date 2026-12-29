@@ -154,6 +154,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-28 | v2.0.0 | **DSH 0.4.0-rc.1 兼容（MAJOR）**：DSH 运行时升级导致旧 engines 被拒；实时 Service/Event 核对通过，engines.dsh 改 `^0.4.0-rc.1`；排除旧 0.3 支持；打包文档随包；17 测试 |
 | 12-28 | v2.0.1 | **归档事件适配**：`workspace/archive-notice` → `workspace/session-archived({sessionId})`，清理异步 best effort 不阻塞归档队列；契约/startup 测试；PATCH |
 | 12-29 | v2.0.2 | **status 方法门禁**：`/github/status` 仅允许 GET/HEAD，PUT/PATCH/DELETE 返回 405；pulls/契约测试；PATCH |
+| 12-29 | v2.0.3 | **旧提示清理**：PR/Issues/Actions/Releases 加载开始重置 `notice`，避免失败/复制提示残留；契约测试；PATCH |
 
 ## 4. 关键决策（含理由）
 

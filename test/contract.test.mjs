@@ -714,6 +714,7 @@ check(
     && /append && previous\.issues\.length > 0/.test(client)
     && /append && previous\.runs\.length > 0/.test(client)
     && /append && previous\.releases\.length > 0/.test(client)
+    && (client.match(/pending: append !== true,\n\s+morePending: append === true,\n\s+error: '',\n\s+detail: '',\n\s+notice: '',/g) || []).length >= 4
     && /githubPullsMoreFail/.test(client)
     && /githubIssuesMoreFail/.test(client)
     && /githubActionsMoreFail/.test(client)
