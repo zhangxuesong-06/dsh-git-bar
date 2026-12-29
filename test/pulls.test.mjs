@@ -762,6 +762,10 @@ const releasesBad = await ask('/dsh-git-bar/github/releases?name=' + encodeURICo
 check('releases: dot-segment repo names are rejected', releasesBad.ok === false && releasesBad.reason === 'bad-repo', JSON.stringify(releasesBad))
 const releasesPut = await ask('/dsh-git-bar/github/releases?name=o/r', 'PUT')
 check('releases: non-GET/HEAD methods are rejected without a GitHub fetch', releasesPut.ok === false && releasesPut.reason === 'method-not-allowed', JSON.stringify(releasesPut))
+const statusPut = await ask('/dsh-git-bar/github/status', 'PUT')
+check('security: github status route only accepts GET/HEAD', statusPut.ok === false && statusPut.reason === 'method-not-allowed', JSON.stringify(statusPut))
+const statusGet = await ask('/dsh-git-bar/github/status', 'GET')
+check('security: github status GET still answers', statusGet.ok === true, JSON.stringify(statusGet))
 
 // ── signed out ───────────────────────────────────────────────────────────
 rmSync(join(dataDir, 'github-token.json'), { force: true })

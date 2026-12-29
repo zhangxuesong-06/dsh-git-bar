@@ -3,6 +3,13 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.0.2] - 2026-12-29
+
+### 修复
+
+- **`/github/status` 只读方法门禁**（PATCH：安全/一致性）：该路由此前位于 GitHub 方法守卫之前，PUT/PATCH/DELETE 会被执行并误计入写操作；现在仅允许 GET/HEAD，其余返回 `405 method-not-allowed`。客户端原本使用 GET，无行为回归。
+- 测试：pulls 新增 `PUT /github/status` 返回 405 且 `GET` 仍正常的用例；契约测试补该守卫；17 个测试文件全过。
+
 ## [2.0.1] - 2026-12-28
 
 ### 修复

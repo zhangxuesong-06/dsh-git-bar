@@ -6581,6 +6581,10 @@ async function handle(ctx, req, res) {
     if (action.startsWith('github/')) {
       const step = action.slice('github/'.length)
       if (step === 'status') {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          send(405, { ok: false, reason: 'method-not-allowed' })
+          return
+        }
         send(200, await githubStatus(ctx))
         return
       }

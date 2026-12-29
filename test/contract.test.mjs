@@ -562,6 +562,11 @@ check(
   'startup guards missing',
 )
 check(
+  'host: github status route rejects non-GET/HEAD methods',
+  /if \(step === 'status'\) \{\n\s+if \(req\.method !== 'GET' && req\.method !== 'HEAD'\) \{\n\s+send\(405, \{ ok: false, reason: 'method-not-allowed' \}\)\n\s+return\n\s+\}\n\s+send\(200, await githubStatus\(ctx\)\)/.test(host),
+  'github status method guard missing',
+)
+check(
   'host: GitHub read steps only accept GET/HEAD (and POST where applicable)',
   /const githubReadSteps = new Set\(\[/.test(host)
     && /const githubReadMethod = req\.method === 'GET' \|\| req\.method === 'HEAD'/.test(host)
