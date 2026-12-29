@@ -42,16 +42,22 @@ function baseCtx(overrides = {}) {
 }
 
 {
+  const events = []
   let threw = null
   try {
-    apply(baseCtx())
+    apply(baseCtx({ on(name, handler) { events.push(name) } }))
   } catch (error) {
     threw = error
   }
-  check('startup: no webServer is a clean no-op', threw === null, threw ? String(threw.message) : '')
+  check(
+    'startup: no webServer is a clean no-op that still installs worktree hooks',
+    threw === null && events.includes('agent/inbox/inserted') && events.includes('agent/pre-step') && events.includes('workspace/session-archived'),
+    threw ? String(threw.message) : events.join(','),
+  )
 }
 
 {
+  const events = []
   let threw = null
   try {
     apply(
@@ -61,12 +67,17 @@ function baseCtx(overrides = {}) {
             throw new Error('route conflict')
           },
         },
+        on(name, handler) { events.push(name) },
       }),
     )
   } catch (error) {
     threw = error
   }
-  check('startup: a route conflict never escapes apply', threw === null, threw ? String(threw.message) : '')
+  check(
+    'startup: a route conflict never escapes apply and still installs worktree hooks',
+    threw === null && events.includes('workspace/session-archived'),
+    threw ? String(threw.message) : events.join(','),
+  )
 }
 
 {

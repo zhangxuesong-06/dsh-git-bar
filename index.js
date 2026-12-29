@@ -7441,6 +7441,21 @@ export function apply(ctx) {
       /* ignore */
     }
   }
+  // A New Session row can ask for a worktree before the first message; the
+  // hooks create it as Agent maintenance so the turn starts in the checkout.
+  // Install them independently of the HTTP transport: a route conflict or a
+  // composition without webServer must not disable session worktree behavior.
+  try {
+    installWorktreeHooks(ctx)
+  } catch (error) {
+    try {
+      ctx.logger?.warn?.(
+        `dsh-git-bar: worktree hooks are unavailable (${String(error && error.message ? error.message : error)})`,
+      )
+    } catch (logError) {
+      /* ignore */
+    }
+  }
   let webServer = null
   try {
     webServer = ctx.get('webServer')
@@ -7466,18 +7481,13 @@ export function apply(ctx) {
     )
   } catch (error) {
     // A route conflict must never keep DSH from booting; the UI half still loads.
-    ctx.logger?.warn?.(
-      `dsh-git-bar: host routes are unavailable (${String(error && error.message ? error.message : error)})`,
-    )
+    try {
+      ctx.logger?.warn?.(
+        `dsh-git-bar: host routes are unavailable (${String(error && error.message ? error.message : error)})`,
+      )
+    } catch (logError) {
+      /* ignore */
+    }
     return
-  }
-  // A New Session row can ask for a worktree before the first message; the
-  // hooks create it as Agent maintenance so the turn starts in the checkout.
-  try {
-    installWorktreeHooks(ctx)
-  } catch (error) {
-    ctx.logger?.warn?.(
-      `dsh-git-bar: worktree hooks are unavailable (${String(error && error.message ? error.message : error)})`,
-    )
   }
 }

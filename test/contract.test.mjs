@@ -562,6 +562,16 @@ check(
   'startup guards missing',
 )
 check(
+  'host: worktree hooks install before optional HTTP route registration',
+  (function () {
+    const body = host.slice(host.indexOf('export function apply'))
+    const hook = body.indexOf('installWorktreeHooks(ctx)')
+    const route = body.indexOf("webServer = ctx.get('webServer')")
+    return hook >= 0 && route >= 0 && hook < route
+  })(),
+  'worktree hooks depend on route registration order',
+)
+check(
   'host: github status route rejects non-GET/HEAD methods',
   /if \(step === 'status'\) \{\n\s+if \(req\.method !== 'GET' && req\.method !== 'HEAD'\) \{\n\s+send\(405, \{ ok: false, reason: 'method-not-allowed' \}\)\n\s+return\n\s+\}\n\s+send\(200, await githubStatus\(ctx\)\)/.test(host),
   'github status method guard missing',

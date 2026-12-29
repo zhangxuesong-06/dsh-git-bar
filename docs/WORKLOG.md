@@ -155,6 +155,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-28 | v2.0.1 | **归档事件适配**：`workspace/archive-notice` → `workspace/session-archived({sessionId})`，清理异步 best effort 不阻塞归档队列；契约/startup 测试；PATCH |
 | 12-29 | v2.0.2 | **status 方法门禁**：`/github/status` 仅允许 GET/HEAD，PUT/PATCH/DELETE 返回 405；pulls/契约测试；PATCH |
 | 12-29 | v2.0.3 | **旧提示清理**：PR/Issues/Actions/Releases 加载开始重置 `notice`，避免失败/复制提示残留；契约测试；PATCH |
+| 12-29 | v2.0.4 | **钩子独立于路由**：`apply` 先安装工作树会话钩子再注册路由，无 webServer/路由冲突时新会话工作树与归档清理仍可用；startup/契约测试；PATCH |
 
 ## 4. 关键决策（含理由）
 

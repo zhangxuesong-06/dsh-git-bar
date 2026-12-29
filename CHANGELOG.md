@@ -3,6 +3,13 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.0.4] - 2026-12-29
+
+### 修复
+
+- **工作树会话钩子不再依赖 HTTP 路由注册成功**（PATCH）：`apply` 现在先安装 `installWorktreeHooks`（`agent/inbox/inserted`、`agent/pre-step`、`workspace/session-archived`），再尝试注册 Web 路由；无 `webServer` 的 Headless 组合或路由冲突时，新会话工作树创建与归档清理仍能正常工作。日志调用也加上保护，避免日志服务异常影响启动。
+- 测试：startup 的「无 webServer」「路由冲突」两个场景改为断言工作树钩子仍被安装；契约测试检查钩子安装顺序；17 个测试文件全过。
+
 ## [2.0.3] - 2026-12-29
 
 ### 修复
