@@ -5893,11 +5893,11 @@ async function openLocalTerminal(rawPath) {
   }
   try {
     if (process.platform === 'win32') {
-      // `start` needs an explicit empty title (`""`), otherwise the first token
-      // is treated as the program name and Windows reports "cannot find dsh-git-bar".
-      // Give the console a stable title instead of a stray backslash.
-      const title = (target.split(/[\\/]/).filter(Boolean).pop() || 'git').replace(/[^\w .-]/g, '_')
-      const child = spawn('cmd.exe', ['/c', 'start', '""', 'cmd.exe', '/k', `title ${title} && cd /d ${target}`], {
+      // Launch cmd with the directory as its working directory instead of
+      // interpolating the path into a command line: `&` and `%` are legal in
+      // Windows folder names and would be interpreted by cmd.exe.
+      const child = spawn('cmd.exe', ['/c', 'start', '""', 'cmd.exe'], {
+        cwd: target,
         detached: true,
         stdio: 'ignore',
         windowsHide: false,

@@ -553,6 +553,13 @@ check(
   'tag/version guard missing',
 )
 check(
+  'host: local terminal launch never interpolates the path into cmd.exe',
+  /spawn\('cmd\.exe', \['\/c', 'start', '""', 'cmd\.exe'\], \{[\s\S]{0,120}cwd: target/.test(host)
+    && !/cd \/d \$\{target\}/.test(host)
+    && !/'cmd\.exe', '\/k', `title/.test(host),
+  'local terminal command interpolation regression',
+)
+check(
   'host: apply never lets optional startup failures escape',
   /if \(!ctx \|\| typeof ctx !== 'object'\) return/.test(host)
     && /canMountMcp = false/.test(host)

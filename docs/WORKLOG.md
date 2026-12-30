@@ -157,6 +157,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-29 | v2.0.3 | **旧提示清理**：PR/Issues/Actions/Releases 加载开始重置 `notice`，避免失败/复制提示残留；契约测试；PATCH |
 | 12-29 | v2.0.4 | **钩子独立于路由**：`apply` 先安装工作树会话钩子再注册路由，无 webServer/路由冲突时新会话工作树与归档清理仍可用；startup/契约测试；PATCH |
 | 12-30 | v2.0.5 | **版本规则修订**：跟随 DSH 版本更新归 MINOR（第二位），MAJOR 仅保留给底层完全重写；历史 2.0.0 例外；契约测试；PATCH |
+| 12-30 | v2.0.6 | **安全修复（High）**：本地终端不再拼接目录到 cmd 命令，改用 `cwd: target` 启动；修 Windows 路径中 `&`/`%` 命令注入；契约测试；PATCH |
 
 ## 4. 关键决策（含理由）
 

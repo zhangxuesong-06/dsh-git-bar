@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.0.6] - 2026-12-30
+
+### 安全修复
+
+- **修复 Windows 本地终端命令注入（High）**：`openLocalTerminal` 原先把目录路径直接拼进
+  `cmd.exe /k "title … && cd /d ${target}"`；Windows 文件夹名可包含 `&` / `%`，可借此执行额外命令。
+  现在改为 `spawn('cmd.exe', ['/c', 'start', '""', 'cmd.exe'], { cwd: target, ... })`，完全不在命令行
+  中插入路径；新终端仍从目标目录打开。
+- 测试：契约测试断言不再出现 `cd /d ${target}` 或 `title` 插值，并要求以 `cwd: target` 启动；17 个测试文件全过。
+
 ## [2.0.5] - 2026-12-30
 
 ### 维护
