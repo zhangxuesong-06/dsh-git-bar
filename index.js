@@ -1107,18 +1107,22 @@ function agentSessionId(agent) {
  * retry; the message itself goes on in the original checkout.
  */
 async function createSessionWorktree(ctx, agent, request, signal) {
-  const workingDirectory = ctx.get('workingDirectory')
-  if (!workingDirectory || typeof workingDirectory.set !== 'function') {
-    throw new Error('the working-directory service is not mounted')
-  }
   const session = agent && agent.session ? agent.session : null
-  const cwd = session ? workingDirectory.get(session) : ''
-  if (typeof cwd !== 'string' || cwd.trim() === '') throw new Error('the Session working directory is unknown')
+  const sessionId = session && typeof session.id === 'string' ? session.id : ''
+  // Claim the request before any await or validation throw. The inbox hook
+  // calls this inside runMaintenance; without the eager claim a pre-step can
+  // slip in and start a second addWorktree for the same Session.
   request.creating = true
   request.failed = false
   request.error = ''
   request.phase = 'prepare'
   try {
+    const workingDirectory = ctx.get('workingDirectory')
+    if (!workingDirectory || typeof workingDirectory.set !== 'function') {
+      throw new Error('the working-directory service is not mounted')
+    }
+    const cwd = session ? workingDirectory.get(session) : ''
+    if (typeof cwd !== 'string' || cwd.trim() === '') throw new Error('the Session working directory is unknown')
     let created = null
     let failure = 'git-error'
     for (let attempt = 0; attempt < 3 && created === null; attempt += 1) {
@@ -1152,7 +1156,7 @@ async function createSessionWorktree(ctx, agent, request, signal) {
     worktreeRequests.delete(session.id)
   } catch (error) {
     if (signal && signal.aborted) {
-      worktreeRequests.delete(session.id)
+      if (sessionId !== '') worktreeRequests.delete(sessionId)
       return
     }
     request.failed = true
@@ -1198,6 +1202,9 @@ function holdSessionWorktree(ctx, agent) {
   const request = worktreeRequests.get(id)
   if (!request || request.creating || request.created || request.pending !== true || request.failed === true) return
   if (typeof agent.runMaintenance !== 'function') return
+  // Claim synchronously so a pre-step that arrives before the maintenance
+  // callback starts cannot launch a second worktree creation.
+  request.creating = true
   let task
   try {
     task = agent.runMaintenance(async (signal) => {

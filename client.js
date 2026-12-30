@@ -291,6 +291,8 @@ window.__ModuleLoader__.load({
       githubReleasesTitle: 'Releases',
       githubReleaseDraft: '草稿',
       githubReleasePrerelease: '预发布',
+      githubReleaseAll: '全部',
+      githubReleaseStable: '正式',
       githubReleaseDetails: '详情',
       githubReleaseHide: '收起',
       githubReleaseNoNotes: '没有发布说明',
@@ -1038,6 +1040,8 @@ window.__ModuleLoader__.load({
       githubReleasesTitle: 'Releases',
       githubReleaseDraft: 'Draft',
       githubReleasePrerelease: 'Pre-release',
+      githubReleaseAll: 'All',
+      githubReleaseStable: 'Stable',
       githubReleaseDetails: 'Details',
       githubReleaseHide: 'Hide',
       githubReleaseNoNotes: 'No release notes',
@@ -7528,6 +7532,7 @@ window.__ModuleLoader__.load({
         hasMore: false,
         expanded: 0,
         query: '',
+        releaseState: 'all',
         morePending: false,
         notice: ''
       })
@@ -7639,6 +7644,7 @@ window.__ModuleLoader__.load({
           hasMore: false,
           expanded: 0,
           query: '',
+          releaseState: 'all',
           morePending: false,
           notice: ''
         })
@@ -7676,19 +7682,50 @@ window.__ModuleLoader__.load({
           )
         )
         var releasesQuery = toText(view.query).trim().toLowerCase()
-        var visibleReleases = releasesQuery === ''
-          ? view.releases
-          : view.releases.filter(function (release) {
-            var text = [
-              toText(release && release.tagName),
-              toText(release && release.name),
-              toText(release && release.author),
-              toText(release && release.body),
-              release && release.draft === true ? t('githubReleaseDraft') : '',
-              release && release.prerelease === true ? t('githubReleasePrerelease') : ''
-            ].join('\n')
-            return text.toLowerCase().includes(releasesQuery)
+        var releaseState = view.releaseState === 'stable' || view.releaseState === 'prerelease' || view.releaseState === 'draft' ? view.releaseState : 'all'
+        var visibleReleases = view.releases.filter(function (release) {
+          var draft = release && release.draft === true
+          var prerelease = release && release.prerelease === true
+          if (releaseState === 'stable' && (draft || prerelease)) return false
+          if (releaseState === 'prerelease' && !prerelease) return false
+          if (releaseState === 'draft' && !draft) return false
+          if (releasesQuery === '') return true
+          var text = [
+            toText(release && release.tagName),
+            toText(release && release.name),
+            toText(release && release.author),
+            toText(release && release.body),
+            draft ? t('githubReleaseDraft') : '',
+            prerelease ? t('githubReleasePrerelease') : ''
+          ].join('\n')
+          return text.toLowerCase().includes(releasesQuery)
+        })
+        var releaseFilters = h(
+          'div',
+          { className: 'gitbar-release-filters' },
+          [
+            { key: 'all', label: t('githubReleaseAll') },
+            { key: 'stable', label: t('githubReleaseStable') },
+            { key: 'prerelease', label: t('githubReleasePrerelease') },
+            { key: 'draft', label: t('githubReleaseDraft') }
+          ].map(function (filter) {
+            return h(
+              'button',
+              {
+                type: 'button',
+                key: 'release-filter-' + filter.key,
+                className: 'gitbar-pr-tab' + (releaseState === filter.key ? ' gitbar-pr-tab-active' : ''),
+                'aria-pressed': releaseState === filter.key ? 'true' : 'false',
+                onClick: function () {
+                  setView(function (previous) {
+                    return Object.assign({}, previous, { releaseState: filter.key })
+                  })
+                }
+              },
+              filter.label
+            )
           })
+        )
         var releasesSearch = h('input', {
           type: 'text',
           className: 'gitbar-pr-search',
@@ -7832,6 +7869,7 @@ window.__ModuleLoader__.load({
           releasesHead,
           view.notice ? h('div', { className: 'gitbar-pr-notice', role: 'status' }, view.notice) : null,
           releasesSearch,
+          releaseFilters,
           releasesList,
           releasesMore
         )
@@ -11787,6 +11825,7 @@ window.__ModuleLoader__.load({
       '.gitbar-pr-main{display:flex;align-items:baseline;gap:6px;padding:0;border:none;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit}',
       '.gitbar-pr-number{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-release-tag{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-release-filters{display:flex;gap:4px;flex-wrap:wrap;align-items:center}',
       '.gitbar-pr-title{font-size:12px;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-pr-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-pr-branches{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,"Cascadia Code",Consolas,monospace}',

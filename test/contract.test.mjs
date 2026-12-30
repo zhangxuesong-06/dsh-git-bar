@@ -553,6 +553,14 @@ check(
   'tag/version guard missing',
 )
 check(
+  'host: worktree creation is claimed before maintenance starts and early failures settle',
+  /request\.creating = true\s*\n\s*let task/.test(host)
+    && /request\.creating = true\s*\n\s*request\.failed = false/.test(host)
+    && /the working-directory service is not mounted/.test(host)
+    && /request\.failed = true\s*\n\s*request\.pending = false/.test(host),
+  'worktree request race/pending guard missing',
+)
+check(
   'host: local terminal launch never interpolates the path into cmd.exe',
   /spawn\('cmd\.exe', \['\/c', 'start', '""', 'cmd\.exe'\], \{[\s\S]{0,120}cwd: target/.test(host)
     && !/cd \/d \$\{target\}/.test(host)
@@ -621,7 +629,13 @@ check(
     && /visibleReleases\.map/.test(client)
     && /githubReleaseCopyTag/.test(client)
     && /githubReleaseTagCopied/.test(client)
-    && /copyClientText\(tag, function \(ok\)/.test(client),
+    && /copyClientText\(tag, function \(ok\)/.test(client)
+    && /githubReleaseAll/.test(client)
+    && /githubReleaseStable/.test(client)
+    && /releaseState === 'stable'/.test(client)
+    && /releaseState === 'prerelease'/.test(client)
+    && /releaseState === 'draft'/.test(client)
+    && /className: 'gitbar-release-filters'/.test(client),
   'GitHub Releases section missing',
 )
 check(

@@ -158,6 +158,8 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-29 | v2.0.4 | **钩子独立于路由**：`apply` 先安装工作树会话钩子再注册路由，无 webServer/路由冲突时新会话工作树与归档清理仍可用；startup/契约测试；PATCH |
 | 12-30 | v2.0.5 | **版本规则修订**：跟随 DSH 版本更新归 MINOR（第二位），MAJOR 仅保留给底层完全重写；历史 2.0.0 例外；契约测试；PATCH |
 | 12-30 | v2.0.6 | **安全修复（High）**：本地终端不再拼接目录到 cmd 命令，改用 `cwd: target` 启动；修 Windows 路径中 `&`/`%` 命令注入；契约测试；PATCH |
+| 12-30 | v2.0.7 | **工作树竞态修复**：inbox 钩子先占用 creating；createSessionWorktree 早期校验失败也标记 failed/pending=false；契约测试；PATCH |
+| 12-30 | v2.1.0 | **Releases 状态筛选**：全部/正式/预发布/草稿 tab，与搜索叠加，aria-pressed；契约测试；MINOR（新增筛选能力） |
 
 ## 4. 关键决策（含理由）
 
