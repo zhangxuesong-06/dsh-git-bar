@@ -882,6 +882,8 @@ check(
       && /MINOR/.test(versioning)
       && /PATCH/.test(versioning)
       && /拿不准时选 PATCH/.test(versioning)
+      && /跟随 DSH 运行时版本的兼容更新/.test(versioning)
+      && /完全重写底层架构/.test(versioning)
       && Boolean(top)
       && top[1] === pkg.version
       && /check-version\.mjs/.test(read('package.json'))
