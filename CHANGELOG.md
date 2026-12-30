@@ -3,6 +3,16 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.1.1] - 2026-12-30
+
+### 安全加固
+
+- **同源检查不再对 `Origin: null` / 非 http(s) / 缺少 Host 放行**（PATCH）：`requestSameOrigin` 原先遇到
+  `origin === '' / 'null'`、非 http(s) 或缺少 Host 时直接返回 true；现在 `null`（sandbox/file 文档）、
+  不可解析/非 http(s) origin 以及有 Origin 但无 Host 均拒绝，只有 http(s) 且 origin.host 与 Host 一致才放行。
+  无 Origin 的非浏览器/内部请求仍保持兼容。
+- 测试：pulls 新增 `Origin: null`、`file://` 两种跨源写入被拒的用例；契约测试补守卫检查；17 个测试文件全过。
+
 ## [2.1.0] - 2026-12-30
 
 ### 新增

@@ -1940,11 +1940,17 @@ function requestSameOrigin(req) {
     const site = typeof headers['sec-fetch-site'] === 'string' ? headers['sec-fetch-site'].toLowerCase() : ''
     if (site === 'cross-site') return false
     const origin = typeof headers.origin === 'string' ? headers.origin : ''
-    if (origin === '' || origin === 'null') return true
-    if (!/^https?:\/\//i.test(origin)) return true
+    // Non-browser/internal callers may omit Origin entirely; browsers send it
+    // on every non-GET request. If it is present it must be a real http(s)
+    // origin whose host matches Host; "null" (sandboxed/file documents) and
+    // unparsable origins are rejected instead of failing open.
+    if (origin === '') return true
+    if (origin === 'null') return false
+    const parsed = new URL(origin)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
     const host = typeof headers.host === 'string' ? headers.host : ''
-    if (host === '') return true
-    return new URL(origin).host.toLowerCase() === host.toLowerCase()
+    if (host === '') return false
+    return parsed.host.toLowerCase() === host.toLowerCase()
   } catch {
     return false
   }

@@ -265,6 +265,22 @@ const crossOrigin = await ask(
 )
 check('security: cross-origin POST is rejected', crossOrigin.ok === false && crossOrigin.reason === 'bad-origin', JSON.stringify(crossOrigin))
 
+const nullOrigin = await ask(
+  '/dsh-git-bar/github/pr/state',
+  'POST',
+  { name: 'o/r', title: 'T', head: 'feat', base: 'main' },
+  { origin: 'null', host: '127.0.0.1:50783' },
+)
+check('security: Origin null is rejected', nullOrigin.ok === false && nullOrigin.reason === 'bad-origin', JSON.stringify(nullOrigin))
+
+const fileOrigin = await ask(
+  '/dsh-git-bar/github/pr/state',
+  'POST',
+  { name: 'o/r', title: 'T', head: 'feat', base: 'main' },
+  { origin: 'file:///tmp/test.html', host: '127.0.0.1:50783' },
+)
+check('security: non-http origin is rejected', fileOrigin.ok === false && fileOrigin.reason === 'bad-origin', JSON.stringify(fileOrigin))
+
 const sameOrigin = await ask(
   '/dsh-git-bar/github/pr/state',
   'POST',

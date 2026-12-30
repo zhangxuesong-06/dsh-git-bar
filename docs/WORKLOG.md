@@ -160,6 +160,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-30 | v2.0.6 | **安全修复（High）**：本地终端不再拼接目录到 cmd 命令，改用 `cwd: target` 启动；修 Windows 路径中 `&`/`%` 命令注入；契约测试；PATCH |
 | 12-30 | v2.0.7 | **工作树竞态修复**：inbox 钩子先占用 creating；createSessionWorktree 早期校验失败也标记 failed/pending=false；契约测试；PATCH |
 | 12-30 | v2.1.0 | **Releases 状态筛选**：全部/正式/预发布/草稿 tab，与搜索叠加，aria-pressed；契约测试；MINOR（新增筛选能力） |
+| 12-30 | v2.1.1 | **同源检查加固**：Origin null / 非 http(s) / 有 Origin 无 Host 拒绝；pulls/契约测试；PATCH |
 
 ## 4. 关键决策（含理由）
 

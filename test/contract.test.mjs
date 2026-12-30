@@ -553,6 +553,13 @@ check(
   'tag/version guard missing',
 )
 check(
+  'host: same-origin guard rejects null and non-http origins',
+  /if \(origin === 'null'\) return false/.test(host)
+    && /parsed\.protocol !== 'http:' && parsed\.protocol !== 'https:'/.test(host)
+    && /if \(host === ''\) return false/.test(host),
+  'same-origin guard still fails open',
+)
+check(
   'host: worktree creation is claimed before maintenance starts and early failures settle',
   /request\.creating = true\s*\n\s*let task/.test(host)
     && /request\.creating = true\s*\n\s*request\.failed = false/.test(host)
