@@ -619,6 +619,17 @@ check(
   'GitHub read single-flight missing',
 )
 check(
+  'host+client: a PR comment can be posted from the discussion panel',
+  /async function githubPrComment/.test(host)
+    && /GITHUB_PR_COMMENT_MAX/.test(host)
+    && /step === 'pr\/comment'/.test(host)
+    && /function submitPrComment/.test(client)
+    && /GITHUB_BASE \+ '\/pr\/comment'/.test(client)
+    && /githubPrCommentPlaceholder/.test(client)
+    && /\.gitbar-pr-commentform\{/.test(client),
+  'PR comment composer missing',
+)
+check(
   'host+client: GitHub releases are read and shown',
   /async function githubReleases/.test(host)
     && /step === 'releases'/.test(host)

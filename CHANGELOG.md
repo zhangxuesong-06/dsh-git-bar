@@ -3,6 +3,19 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.2.0] - 2027-01-02
+
+### 新增
+
+- **PR 讨论区就地发表评论**（MINOR：新增写操作入口）：PR 行内详情底部新增 Markdown 评论输入框与「发表评论」按钮，
+  成功后清空草稿、提示「评论已发表」并强制刷新讨论列表；空内容与超过 20000 字符在客户端先行拦截，
+  失败原因走既有错误文案。顺带修正 2.0.7 幽灵条目（该版本未发布，其修复已随 2.1.0 发布）。
+- Host：新增 `POST /dsh-git-bar/github/pr/comment`（`{ name, number, body }`），调用 GitHub issue comments
+  接口，返回 id/author/body/createdAt/htmlUrl；空正文 `bad-message`、超长 `body-too-long`、缺 PR
+  `pr-not-found`；写请求走既有同源校验与缓存失效。
+- 测试：pulls 新增评论 POST 的 URL/正文、返回映射、空正文、超长、坏编号、404、非 POST 七项；契约测试补
+  Host 路由与评论框检查；17 个测试文件全过。
+
 ## [2.1.1] - 2026-12-30
 
 ### 安全加固
@@ -20,16 +33,6 @@
 - **Releases 状态快捷筛选**（MINOR：新增筛选能力）：Releases 区新增「全部 / 正式 / 预发布 / 草稿」四个状态 tab，
   与本地搜索叠加过滤；`aria-pressed` 标记当前状态，无匹配继续显示既有提示；切换仓库重置为全部。
 - 测试：契约测试补状态 tab 文案、`releaseState` 分支与 `.gitbar-release-filters` 检查；17 个测试文件全过。
-
-## [2.0.7] - 2026-12-30
-
-### 修复
-
-- **工作树创建竞态**（PATCH）：`holdSessionWorktree` 在调用 `agent.runMaintenance` 前同步置 `request.creating = true`，
-  避免 `agent/pre-step` 在 maintenance 回调开始前启动第二次 `git worktree add`。
-- **创建前失败不再卡 pending**：`createSessionWorktree` 把服务/目录校验移入 try，并先设置 `creating/failed/error/phase`；
-  缺少 workingDirectory 或 Session 目录时也会标记失败、结束 pending，进度条不再永久等待。
-- 测试：契约测试检查提前占用、早期失败落盘与 `creating` 复位；17 个测试文件全过。
 
 ## [2.0.6] - 2026-12-30
 

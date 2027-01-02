@@ -776,6 +776,46 @@ const releasesPageTwo = await ask('/dsh-git-bar/github/releases?name=o/r&page=2'
 check('releases: page two is mapped', releasesPageTwo.ok === true && releasesPageTwo.page === 2 && releasesPageTwo.releases.length === 0, JSON.stringify(releasesPageTwo))
 const releasesBad = await ask('/dsh-git-bar/github/releases?name=' + encodeURIComponent('../x'))
 check('releases: dot-segment repo names are rejected', releasesBad.ok === false && releasesBad.reason === 'bad-repo', JSON.stringify(releasesBad))
+// ── PR comment ───────────────────────────────────────────────────────────
+queued((url, init) => {
+  check(
+    'pr comment: posts to the issue comments endpoint with the body',
+    url === 'https://api.github.com/repos/o/r/issues/9/comments' && init.method === 'POST' && JSON.parse(init.body).body === 'Looks good\n\n- a',
+    url + ' ' + init.method + ' ' + init.body,
+  )
+  return json(
+    {
+      id: 4242,
+      user: { login: 'octo' },
+      body: 'Looks good\n\n- a',
+      created_at: '2026-01-02T00:00:00Z',
+      html_url: 'https://github.com/o/r/pull/9#issuecomment-4242',
+    },
+    { status: 201 },
+  )
+})
+const postedComment = await ask('/dsh-git-bar/github/pr/comment', 'POST', { name: 'o/r', number: 9, body: '  Looks good\n\n- a  ' })
+check(
+  'pr comment: created comment is mapped for the client',
+  postedComment.ok === true
+    && postedComment.number === 9
+    && postedComment.comment.id === 4242
+    && postedComment.comment.author === 'octo'
+    && postedComment.comment.htmlUrl === 'https://github.com/o/r/pull/9#issuecomment-4242',
+  JSON.stringify(postedComment),
+)
+const emptyComment = await ask('/dsh-git-bar/github/pr/comment', 'POST', { name: 'o/r', number: 9, body: '   ' })
+check('pr comment: blank body is rejected before any fetch', emptyComment.ok === false && emptyComment.reason === 'bad-message', JSON.stringify(emptyComment))
+const longComment = await ask('/dsh-git-bar/github/pr/comment', 'POST', { name: 'o/r', number: 9, body: 'x'.repeat(20001) })
+check('pr comment: oversized body is rejected', longComment.ok === false && longComment.reason === 'body-too-long', JSON.stringify(longComment))
+const badNumberComment = await ask('/dsh-git-bar/github/pr/comment', 'POST', { name: 'o/r', number: 'x', body: 'hi' })
+check('pr comment: non-numeric PR number is rejected', badNumberComment.ok === false && badNumberComment.reason === 'bad-number', JSON.stringify(badNumberComment))
+queued(() => json({ message: 'Not Found' }, { status: 404 }))
+const missingPrComment = await ask('/dsh-git-bar/github/pr/comment', 'POST', { name: 'o/r', number: 77, body: 'hi' })
+check('pr comment: missing PR maps to pr-not-found', missingPrComment.ok === false && missingPrComment.reason === 'pr-not-found', JSON.stringify(missingPrComment))
+const putComment = await ask('/dsh-git-bar/github/pr/comment', 'PUT')
+check('pr comment: non-POST method is rejected', putComment.ok === false && putComment.reason === 'method-not-allowed', JSON.stringify(putComment))
+
 const releasesPut = await ask('/dsh-git-bar/github/releases?name=o/r', 'PUT')
 check('releases: non-GET/HEAD methods are rejected without a GitHub fetch', releasesPut.ok === false && releasesPut.reason === 'method-not-allowed', JSON.stringify(releasesPut))
 const statusPut = await ask('/dsh-git-bar/github/status', 'PUT')

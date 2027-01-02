@@ -4352,6 +4352,9 @@ function githubPrSummary(pull) {
   }
 }
 
+/** Longest comment body accepted by the composer, matching GitHub's practical limit. */
+const GITHUB_PR_COMMENT_MAX = 20000
+
 const GITHUB_PR_STATES = new Set(['open', 'closed', 'all'])
 const GITHUB_PR_METHODS = new Set(['merge', 'squash', 'rebase'])
 
@@ -4630,6 +4633,46 @@ async function githubActionsRunDetail(ctx, fullName, requestedRunId) {
     run: githubActionRunSummary(data),
     jobs,
     jobsError: jobsResult.ok ? '' : (jobsResult.reason ?? 'http-error'),
+  }
+}
+
+/** Publish one comment on a pull request or issue and return the created row. */
+async function githubPrComment(ctx, payload = {}) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(payload.name)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const number = githubPrNumber(payload.number)
+  if (number === 0) return { ok: false, reason: 'bad-number' }
+  const text = typeof payload.body === 'string' ? payload.body.trim() : ''
+  if (text === '') return { ok: false, reason: 'bad-message' }
+  if (text.length > GITHUB_PR_COMMENT_MAX) return { ok: false, reason: 'body-too-long' }
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const result = await githubRequest(`/repos/${encoded}/issues/${number}/comments`, {
+    token: access.token,
+    method: 'POST',
+    body: { body: text },
+  })
+  if (!result.ok) {
+    return {
+      ok: false,
+      reason: result.status === 404 ? 'pr-not-found' : (result.reason ?? 'http-error'),
+      detail: result.detail ?? '',
+      status: result.status ?? 0,
+    }
+  }
+  const data = result.data && typeof result.data === 'object' ? result.data : {}
+  return {
+    ok: true,
+    repo: name,
+    number,
+    comment: {
+      id: Number(data.id) || 0,
+      author: asText(data.user && data.user.login),
+      body: asText(data.body).slice(0, 4000),
+      createdAt: asText(data.created_at),
+      htmlUrl: asText(data.html_url),
+    },
   }
 }
 
@@ -6850,6 +6893,15 @@ async function handle(ctx, req, res) {
           return
         }
         send(200, await githubPrMerge(ctx, payload))
+        return
+      }
+      if (step === 'pr/comment') {
+        const payload = await readPrPayload(req)
+        if (payload.__tooLarge === true) {
+          send(200, { ok: false, reason: 'payload-too-large' })
+          return
+        }
+        send(200, await githubPrComment(ctx, payload))
         return
       }
       if (step === 'pr/state') {

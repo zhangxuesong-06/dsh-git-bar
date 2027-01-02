@@ -315,6 +315,11 @@ window.__ModuleLoader__.load({
       githubPrFilesTitle: '文件（{n}）',
       githubPrChecksTitle: '检查',
       githubPrCommentsTitle: '讨论',
+      githubPrCommentPlaceholder: '写一条评论…（支持 Markdown）',
+      githubPrCommentSubmit: '发表评论',
+      githubPrCommentBusy: '发表中…',
+      githubPrCommentDone: '评论已发表',
+      githubPrCommentFail: '评论发表失败',
       githubPrNoComments: '暂无评论或评审',
       githubPrReviewsLoadFail: '评审加载失败',
       githubPrCommentCount: '{n} 条评论',
@@ -1064,6 +1069,11 @@ window.__ModuleLoader__.load({
       githubPrFilesTitle: 'Files ({n})',
       githubPrChecksTitle: 'Checks',
       githubPrCommentsTitle: 'Discussion',
+      githubPrCommentPlaceholder: 'Write a comment… (Markdown supported)',
+      githubPrCommentSubmit: 'Comment',
+      githubPrCommentBusy: 'Posting…',
+      githubPrCommentDone: 'Comment posted',
+      githubPrCommentFail: 'Could not post the comment',
       githubPrNoComments: 'No comments or reviews yet',
       githubPrReviewsLoadFail: 'Failed to load reviews',
       githubPrCommentCount: '{n} comments',
@@ -5273,7 +5283,10 @@ window.__ModuleLoader__.load({
         detailError: '',
         comments: null,
         commentsPending: false,
-        commentsError: ''
+        commentsError: '',
+        commentDraft: '',
+        commentBusy: false,
+        commentError: ''
       })
     }
 
@@ -5324,6 +5337,9 @@ window.__ModuleLoader__.load({
         comments: null,
         commentsPending: false,
         commentsError: '',
+        commentDraft: '',
+        commentBusy: false,
+        commentError: '',
         createOpen: false,
         defaultHead: '',
         defaultBase: '',
@@ -5641,6 +5657,51 @@ window.__ModuleLoader__.load({
             }
             setPr(function (previous) {
               return prCommentsLoadedState(previous, number, data, result && result.reason)
+            })
+          }
+        )
+      }
+
+      function submitPrComment(number) {
+        var text = toText(pr.commentDraft).trim()
+        if (!text || pr.commentBusy || pr.busy !== '' || prBusyRef.current !== '') return
+        if (text.length > 20000) {
+          setPr(function (previous) {
+            return Object.assign({}, previous, { commentError: 'body-too-long' })
+          })
+          return
+        }
+        prBusyRef.current = 'comment'
+        setPr(function (previous) {
+          return Object.assign({}, previous, { commentBusy: true, commentError: '' })
+        })
+        prActionAbort.current = requestJson(
+          GITHUB_BASE + '/pr/comment',
+          {
+            method: 'POST',
+            body: JSON.stringify({ name: repoName, number: number, body: text })
+          },
+          function (result) {
+            prActionAbort.current = null
+            prBusyRef.current = ''
+            if (!alive.current) return
+            if (result && result.ok === true) {
+              setPr(function (previous) {
+                return Object.assign({}, previous, {
+                  commentBusy: false,
+                  commentError: '',
+                  commentDraft: '',
+                  notice: t('githubPrCommentDone')
+                })
+              })
+              loadPrComments(number, true)
+              return
+            }
+            setPr(function (previous) {
+              return Object.assign({}, previous, {
+                commentBusy: false,
+                commentError: toText(result && result.reason) || 'error'
+              })
             })
           }
         )
@@ -6363,7 +6424,45 @@ window.__ModuleLoader__.load({
                                         }
                                         return h('div', { className: 'gitbar-pr-commentlist' }, commentItems)
                                       })()
-                                      : null
+                                      : null,
+                              pr.expanded === number
+                                ? h(
+                                  'div',
+                                  { className: 'gitbar-pr-commentform' },
+                                  h('textarea', {
+                                    className: 'gitbar-pr-commentinput',
+                                    rows: 3,
+                                    value: pr.commentDraft,
+                                    placeholder: t('githubPrCommentPlaceholder'),
+                                    'aria-label': t('githubPrCommentPlaceholder'),
+                                    disabled: pr.commentBusy,
+                                    onChange: function (event) {
+                                      updatePrField('commentDraft', event && event.target ? event.target.value : '')
+                                    }
+                                  }),
+                                  pr.commentError
+                                    ? h(
+                                      'div',
+                                      { className: 'gitbar-pr-error', role: 'alert' },
+                                      githubLoadErrorText(t, pr.commentError, 'githubPrCommentFail')
+                                    )
+                                    : null,
+                                  h(
+                                    'div',
+                                    { className: 'gitbar-pr-commentactions' },
+                                    h(
+                                      'button',
+                                      {
+                                        type: 'button',
+                                        className: 'gitbar-btn gitbar-github-primary',
+                                        disabled: pr.commentBusy || toText(pr.commentDraft).trim() === '',
+                                        onClick: function () { submitPrComment(number) }
+                                      },
+                                      pr.commentBusy ? t('githubPrCommentBusy') : t('githubPrCommentSubmit')
+                                    )
+                                  )
+                                )
+                                : null
                               )
                             )
                             : null
@@ -11852,6 +11951,10 @@ window.__ModuleLoader__.load({
       '.gitbar-pr-check-danger{color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-pr-check-pending{color:var(--dsw-alias-state-warn-primary)}',
       '.gitbar-pr-comments{display:flex;flex-direction:column;gap:3px}',
+      '.gitbar-pr-commentform{display:flex;flex-direction:column;gap:4px;margin-top:6px}',
+      '.gitbar-pr-commentinput{width:100%;box-sizing:border-box;resize:vertical;min-height:56px;padding:6px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;line-height:1.5}',
+      '.gitbar-pr-commentinput:disabled{opacity:.6}',
+      '.gitbar-pr-commentactions{display:flex;justify-content:flex-end;gap:6px}',
       '.gitbar-pr-comments-head{display:flex;align-items:center;justify-content:space-between;gap:6px}',
       '.gitbar-pr-commentlist{display:flex;flex-direction:column;gap:4px;max-height:160px;overflow:auto}',
       '.gitbar-pr-comment{display:flex;flex-direction:column;gap:1px;padding:3px 0;border-top:1px solid var(--dsw-alias-border-l1)}',

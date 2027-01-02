@@ -161,6 +161,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 12-30 | v2.0.7 | **工作树竞态修复**：inbox 钩子先占用 creating；createSessionWorktree 早期校验失败也标记 failed/pending=false；契约测试；PATCH |
 | 12-30 | v2.1.0 | **Releases 状态筛选**：全部/正式/预发布/草稿 tab，与搜索叠加，aria-pressed；契约测试；MINOR（新增筛选能力） |
 | 12-30 | v2.1.1 | **同源检查加固**：Origin null / 非 http(s) / 有 Origin 无 Host 拒绝；pulls/契约测试；PATCH |
+| 01-02 | v2.2.0 | **PR 评论**：`POST /github/pr/comment` + 讨论区评论框（Markdown、20000 上限、成功刷新）；修正 2.0.7 幽灵条目；pulls/契约测试；MINOR |
 
 ## 4. 关键决策（含理由）
 
