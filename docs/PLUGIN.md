@@ -92,6 +92,7 @@
 | `POST /dsh-git-bar/branch/create` | `{name, from?, switch?, mode?, confirmStash?}`：新建分支，可选切换；`switch` 且脏工作区时 `mode:'ask'` 返回 `dirty`、`'stash'` 需 `confirmStash:true`（否则 `confirm-required`，不建分支也不 stash），确认后先建分支再 stash；`branch-exists` / `bad-branch` |
 | `POST /dsh-git-bar/branch/delete` | `{name, force?}`：删除分支；`current-branch` / `unmerged` / `checked-out` |
 | `POST /dsh-git-bar/branch/rename` | `{from, to}`：重命名分支；`branch-exists` / `unknown-branch` |
+| `GET /dsh-git-bar/sync?session=` | HEAD 与上游之间的待推送/待拉取提交：返回 branch/upstream/ahead/behind/outgoing[]/incoming[]（各最多 20 条）；无上游 `no-upstream`、游离 HEAD `detached`；800ms 读缓存 |
 | `GET /dsh-git-bar/stashes` | 列出 stash（ref / 时间 / 说明） |
 | `POST /dsh-git-bar/stash/push` | `{message?, includeUntracked?}`：保存当前改动，无改动 `created:false` |
 | `POST /dsh-git-bar/stash/apply` | `{ref, pop?}`：应用或弹出；冲突 `conflict`（stash 保留） |

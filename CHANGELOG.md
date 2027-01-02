@@ -3,6 +3,18 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.10.0] - 2027-01-02
+
+### 新增
+
+- **同步状态面板**（MINOR：新增只读视图）：胶囊展开面板新增「同步状态」，点开列出待推送 / 待拉取的提交
+  （短哈希 + 主题，各最多 20 条，显示 ahead/behind 数量）；本地与上游一致、没有上游、游离 HEAD、读取失败各有说明。
+  面板默认收起，只有点开时才请求。
+- Host：新增 `GET /dsh-git-bar/sync?session=`：返回 branch/upstream/ahead/behind/outgoing/incoming；
+  无上游 `no-upstream`、游离 HEAD `detached`；走 800ms 读缓存。
+- 测试：daily 用真实远端验证 incoming/outgoing 两个方向；client-render 验证「未展开不请求、展开后请求并渲染」；
+  契约测试补路由与 UI 检查。18 个测试文件全过。
+
 ## [2.9.1] - 2027-01-02
 
 ### 修复（独立审计）

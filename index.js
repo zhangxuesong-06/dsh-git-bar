@@ -1356,6 +1356,40 @@ export function installWorktreeHooks(ctx) {
   })
 }
 
+/** Outgoing/incoming commits between HEAD and its upstream. */
+async function collectSync(root) {
+  const head = await git(root, ['rev-parse', '--abbrev-ref', 'HEAD'])
+  if (head.failed) return { ok: false, reason: 'git-error', detail: clipText(head.err || head.out) }
+  const branch = head.out.trim()
+  if (branch === 'HEAD') return { ok: false, reason: 'detached' }
+  const upstream = await git(root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'])
+  const upstreamName = upstream.failed ? '' : upstream.out.trim()
+  if (upstreamName === '') return { ok: false, reason: 'no-upstream' }
+  const outgoing = await git(root, ['log', '--oneline', '--no-decorate', '-n', '20', `${upstreamName}..HEAD`])
+  const incoming = await git(root, ['log', '--oneline', '--no-decorate', '-n', '20', `HEAD..${upstreamName}`])
+  const aheadCount = await git(root, ['rev-list', '--count', `${upstreamName}..HEAD`])
+  const behindCount = await git(root, ['rev-list', '--count', `HEAD..${upstreamName}`])
+  const parse = (out) =>
+    String(out || '')
+      .split(String.fromCharCode(10))
+      .map((line) => line.trim())
+      .filter((line) => line !== '')
+      .map((line) => {
+        const match = /^([0-9a-f]{7,40})\s+(.*)$/i.exec(line)
+        return match ? { shortSha: match[1].slice(0, 7), subject: clipText(match[2]) } : null
+      })
+      .filter((item) => item !== null)
+  return {
+    ok: true,
+    branch,
+    upstream: upstreamName,
+    ahead: Math.max(0, Number(aheadCount.out.trim()) || 0),
+    behind: Math.max(0, Number(behindCount.out.trim()) || 0),
+    outgoing: parse(outgoing.out),
+    incoming: parse(incoming.out),
+  }
+}
+
 /** Merge one local branch into the current one; conflicts stay in the tree. */
 async function mergeBranch(root, payload = {}) {
   const raw = typeof payload.branch === 'string' ? payload.branch.trim() : ''
@@ -7335,6 +7369,18 @@ async function handle(ctx, req, res) {
       if (action === 'branch/create') send(200, await createBranch(root, payload))
       else if (action === 'branch/delete') send(200, await deleteBranch(root, payload))
       else send(200, await renameBranch(root, payload))
+      return
+    }
+
+    if (action === 'sync') {
+      const cwd = resolveCwd(ctx, url)
+      send(
+        200,
+        await cachedRoute(`sync|${cwd}`, async () => {
+          const root = await repositoryRoot(cwd)
+          return root ? collectSync(root) : { ok: false, reason: 'not-a-repository' }
+        }),
+      )
       return
     }
 

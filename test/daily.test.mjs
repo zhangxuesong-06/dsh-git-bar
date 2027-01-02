@@ -85,6 +85,42 @@ const Q = '?session=s1'
   sh(dir, ['checkout', 'main'])
   const merged = await ask(dir, `/dsh-git-bar/merge${Q}`, 'POST', { branch: 'merge-src' })
   check('merge: fast-forward merges the branch', merged.ok === true && merged.fastForward === true && existsSync(join(dir, 'merged.txt')), JSON.stringify(merged))
+  // ── sync (outgoing / incoming) ──────────────────────────────────────────
+  {
+    const remote = join(base, 'remote-sync.git')
+    sh(dir, ['init', '--bare', remote])
+    sh(dir, ['remote', 'add', 'origin', remote])
+    sh(dir, ['push', '-u', 'origin', 'main'])
+
+    // Another clone pushes one commit first, so this checkout is behind.
+    const other = join(base, 'other-sync')
+    execFileSync('git', ['clone', '-b', 'main', remote, other], { encoding: 'utf8' })
+    sh(other, ['config', 'user.name', 'T'])
+    sh(other, ['config', 'user.email', 't@l'])
+    writeFileSync(join(other, 'from-remote.txt'), 'remote only\n')
+    sh(other, ['add', '-A'])
+    sh(other, ['commit', '-m', 'remote commit'])
+    sh(other, ['push', 'origin', 'main'])
+    execFileSync('git', ['fetch', 'origin'], { cwd: dir, encoding: 'utf8' })
+    const behind = await ask(dir, `/dsh-git-bar/sync${Q}`)
+    check(
+      'sync: incoming commit is listed',
+      behind.ok === true && behind.behind === 1 && behind.incoming.length === 1 && behind.incoming[0].subject === 'remote commit',
+      JSON.stringify(behind),
+    )
+
+    // A local commit on top makes it ahead as well (diverged is fine to display).
+    writeFileSync(join(dir, 'to-push.txt'), 'local only\n')
+    sh(dir, ['add', '-A'])
+    sh(dir, ['commit', '-m', 'local commit for push'])
+    const sync = await ask(dir, `/dsh-git-bar/sync${Q}`)
+    check(
+      'sync: outgoing commit is listed',
+      sync.ok === true && sync.upstream === 'origin/main' && sync.ahead === 1 && sync.outgoing.length === 1 && sync.outgoing[0].subject === 'local commit for push',
+      JSON.stringify(sync),
+    )
+  }
+
   // ── stash diff ──────────────────────────────────────────────────────────
   writeFileSync(join(dir, 'stashed.txt'), 'stashed content\n')
   const saved = await ask(dir, `/dsh-git-bar/stash/push${Q}`, 'POST', { message: 'preview me', includeUntracked: true })

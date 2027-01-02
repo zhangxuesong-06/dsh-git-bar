@@ -499,6 +499,35 @@ const issueDetail = {
   mounted.runtime.unmount()
 }
 
+// ── Sync list: toggling loads outgoing commits ─────────────────────────────
+{
+  requests.length = 0
+  router = (url) => {
+    if (url.includes('/dsh-git-bar/sync')) {
+      return {
+        ok: true,
+        branch: 'main',
+        upstream: 'origin/main',
+        ahead: 1,
+        behind: 0,
+        outgoing: [{ shortSha: 'abc1234', subject: 'local commit' }],
+        incoming: [],
+      }
+    }
+    return { ok: false, reason: 'not-mocked' }
+  }
+  const mounted = mount('SyncList', { sessionId: 's1' })
+  await mounted.settle()
+  const callsBefore = requests.length
+  check('render sync: nothing is requested before opening', callsBefore === 0, String(callsBefore))
+  buttonWithText(mounted.tree(), 'syncTitle')[0].props.onClick({})
+  await mounted.settle()
+  const calls = requests.filter((entry) => entry.url.includes('/dsh-git-bar/sync'))
+  check('render sync: opening requests the sync state', calls.length === 1, JSON.stringify(calls))
+  check('render sync: the outgoing commit renders', byClass(mounted.tree(), 'gitbar-sync-row').length === 1, String(byClass(mounted.tree(), 'gitbar-sync-row').length))
+  mounted.runtime.unmount()
+}
+
 // ── Stash: preview the patch without applying it ───────────────────────────
 {
   requests.length = 0

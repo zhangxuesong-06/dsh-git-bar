@@ -173,6 +173,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 01-02 | v2.8.0 | **代码搜索**：`GET /github/search`（repo 限定、20/页、bad-query/rate-limit 映射）；仓库详情搜索框 + 命中片段；pulls/client-render/契约测试；MINOR |
 | 01-02 | v2.9.0 | **仓库 Star**：`POST /github/star`（PUT/DELETE user/starred）+ 详情头部 ★/☆；pulls/github/契约测试；MINOR |
 | 01-02 | v2.9.1 | **审计修复**：star 缓存/串仓库/abort；成功提示被刷新清掉（Issue/重跑/PR）；合并分支名；stash 预览串位；client-render 回归；PATCH |
+| 01-02 | v2.10.0 | **同步状态**：`GET /sync`（outgoing/incoming 各≤20）+ 展开面板「同步状态」按需加载；daily/client-render/契约测试；MINOR |
 
 ## 4. 关键决策（含理由）
 

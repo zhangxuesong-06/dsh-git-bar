@@ -42,6 +42,7 @@ window.__ModuleLoader__.load({
     var DIFF_URL = '/dsh-git-bar/diff'
     var BRANCHES_URL = '/dsh-git-bar/branches'
     var SWITCH_URL = '/dsh-git-bar/switch'
+    var SYNC_URL = '/dsh-git-bar/sync'
     var MERGE_URL = '/dsh-git-bar/merge'
     var COMMIT_URL = '/dsh-git-bar/commit'
     var COMMIT_DIFF_URL = '/dsh-git-bar/commit-diff'
@@ -142,6 +143,13 @@ window.__ModuleLoader__.load({
       conflict: '冲突',
       conflicts: '工作区有未解决的冲突',
       commits: '最近提交',
+      syncTitle: '同步状态',
+      syncUpToDate: '本地与上游一致',
+      syncOutgoing: '待推送',
+      syncIncoming: '待拉取',
+      syncNoUpstream: '当前分支没有配置上游',
+      syncDetached: '游离 HEAD 下无法比较上游',
+      syncFail: '无法读取同步状态',
       changes: '改动',
       clean: '工作区干净',
       notRepo: '不是 git 仓库',
@@ -946,6 +954,13 @@ window.__ModuleLoader__.load({
       conflict: 'Conflicts',
       conflicts: 'Unresolved conflicts in the working tree',
       commits: 'Recent commits',
+      syncTitle: 'Sync status',
+      syncUpToDate: 'Up to date with the upstream',
+      syncOutgoing: 'To push',
+      syncIncoming: 'To pull',
+      syncNoUpstream: 'This branch has no upstream',
+      syncDetached: 'No upstream comparison in detached HEAD',
+      syncFail: 'Could not read the sync state',
       changes: 'changes',
       clean: 'Working tree clean',
       notRepo: 'Not a git repository',
@@ -12762,6 +12777,11 @@ window.__ModuleLoader__.load({
       '.gitbar-pr-main{display:flex;align-items:baseline;gap:6px;padding:0;border:none;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit}',
       '.gitbar-pr-number{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-release-tag{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-sync-list{display:flex;flex-direction:column;gap:2px;padding:4px 0}',
+      '.gitbar-sync-group{font-size:10.5px;font-weight:600;color:var(--dsw-alias-label-secondary);margin-top:4px}',
+      '.gitbar-sync-row{display:flex;gap:6px;align-items:baseline;font-size:11px;min-width:0}',
+      '.gitbar-sync-sha{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dsw-alias-brand-primary);flex:none}',
+      '.gitbar-sync-subject{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-star-on{color:var(--dsw-alias-state-warn-primary);border-color:var(--dsw-alias-state-warn-primary)}',
       '.gitbar-search-bar{display:flex;gap:6px;align-items:center}',
       '.gitbar-search-bar .gitbar-pr-search{flex:1 1 auto;min-width:0}',
@@ -13628,6 +13648,124 @@ window.__ModuleLoader__.load({
         return h('div', { className: 'gitbar-list' }, nodes)
       } catch (error) {
         return h('div', { className: 'gitbar-empty' }, t('error'))
+      }
+    }
+
+    /** Outgoing/incoming commits against the upstream, loaded on demand. */
+    function SyncList(props) {
+      var t = props.t || translate
+      var sessionId = toText(props.sessionId)
+      var openHook = useState(false)
+      var open = openHook[0]
+      var setOpen = openHook[1]
+      var dataHook = useState(null)
+      var data = dataHook[0]
+      var setData = dataHook[1]
+      var alive = useRef(true)
+      var abort = useRef(null)
+
+      function load() {
+        try {
+          if (abort.current) abort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        abort.current = null
+        setData({ loading: true })
+        abort.current = requestJson(withQuery(SYNC_URL, [{ key: 'session', value: sessionId }]), null, function (result) {
+          abort.current = null
+          if (!alive.current) return
+          setData(result && typeof result === 'object' ? result : { ok: false, reason: 'error' })
+        })
+      }
+
+      useEffect(function () {
+        alive.current = true
+        return function () {
+          alive.current = false
+          try {
+            if (abort.current) abort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          abort.current = null
+        }
+      }, [sessionId])
+
+      function toggle() {
+        var next = !open
+        setOpen(next)
+        if (next && !data) load()
+      }
+
+      try {
+        var rows = []
+        if (open && data && data.ok === true) {
+          if (data.outgoing.length === 0 && data.incoming.length === 0) {
+            rows.push(h('div', { className: 'gitbar-gp-hint', key: 'sync-empty' }, t('syncUpToDate')))
+          }
+          if (data.outgoing.length > 0) {
+            rows.push(h('div', { className: 'gitbar-sync-group', key: 'sync-out' }, t('syncOutgoing') + ' · ' + data.ahead))
+            data.outgoing.forEach(function (item, index) {
+              rows.push(
+                h(
+                  'div',
+                  { className: 'gitbar-sync-row', key: 'sync-out-' + index },
+                  h('span', { className: 'gitbar-sync-sha' }, toText(item && item.shortSha)),
+                  h('span', { className: 'gitbar-sync-subject' }, toText(item && item.subject))
+                )
+              )
+            })
+          }
+          if (data.incoming.length > 0) {
+            rows.push(h('div', { className: 'gitbar-sync-group', key: 'sync-in' }, t('syncIncoming') + ' · ' + data.behind))
+            data.incoming.forEach(function (item, index) {
+              rows.push(
+                h(
+                  'div',
+                  { className: 'gitbar-sync-row', key: 'sync-in-' + index },
+                  h('span', { className: 'gitbar-sync-sha' }, toText(item && item.shortSha)),
+                  h('span', { className: 'gitbar-sync-subject' }, toText(item && item.subject))
+                )
+              )
+            })
+          }
+        }
+        var errorNode =
+          open && data && data.ok !== true && data.loading !== true
+            ? h(
+              'div',
+              { className: 'gitbar-gp-hint', key: 'sync-error' },
+              toText(data.reason) === 'no-upstream'
+                ? t('syncNoUpstream')
+                : toText(data.reason) === 'detached'
+                  ? t('syncDetached')
+                  : githubLoadErrorText(t, data.reason, 'syncFail')
+            )
+            : null
+        var loadingNode = open && data && data.loading === true ? h('div', { className: 'gitbar-gp-hint', key: 'sync-loading' }, t('loading')) : null
+        return h(
+          'div',
+          { className: 'gitbar-sync' },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-commitstoggle',
+              'aria-expanded': open ? 'true' : 'false',
+              onClick: toggle
+            },
+            h('span', { className: 'gitbar-commitstitle' }, t('syncTitle')),
+            h('span', { className: 'gitbar-commitschev' + (open ? ' gitbar-commitschev-open' : ''), 'aria-hidden': 'true' }, '›')
+          ),
+          h(
+            'div',
+            { className: 'gitbar-commits-shell' + (open ? ' gitbar-commits-shell-open' : ''), 'aria-hidden': open ? 'false' : 'true' },
+            h('div', { className: 'gitbar-commits-clip' }, h('div', { className: 'gitbar-sync-list' }, loadingNode, errorNode, rows))
+          )
+        )
+      } catch (error) {
+        return null
       }
     }
 
@@ -22306,6 +22444,15 @@ window.__ModuleLoader__.load({
         if (flashRow) children.push(flashRow)
         if (chipsRow) children.push(chipsRow)
         children.push(bodyNode)
+        if (mode === 'list' && !briefState && state && toText(state.upstream) !== '') {
+          children.push(
+            h(SyncList, {
+              key: 'sync',
+              t: t,
+              sessionId: props.sessionId
+            })
+          )
+        }
         if (mode === 'list' && commits.length > 0 && !briefState) {
           children.push(
             h(CommitList, {
@@ -23906,6 +24053,7 @@ window.__ModuleLoader__.load({
           RepoActionsSection: RepoActionsSection,
           RepoReleasesSection: RepoReleasesSection,
           BranchPicker: BranchPicker,
+          SyncList: SyncList,
           StashView: StashView,
           RepoSearchSection: RepoSearchSection
         },

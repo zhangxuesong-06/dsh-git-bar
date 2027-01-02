@@ -44,6 +44,7 @@
 
 | 方式 | 输入 |
 | --- | --- |
+| **同步状态** | 展开面板里的「同步状态」列出待推送 / 待拉取提交（最多各 20 条），无上游或游离 HEAD 有说明；点击才加载 |
 | **性能** | Host 对 state/graph/branches/tags/stashes/worktrees 做 800ms 读穿缓存并在写操作后清空；客户端同一 GET 请求合并；图谱 SVG 使用 memo |
 | **GitHub PR** | GitHub 账号面板的仓库详情列出 open/closed PR（每页 30 条，可加载更多/本地筛选），行内详情显示标签、正文（Markdown）、改动文件、检查状态与讨论（评论/评审，可刷新、可跳转 GitHub、可就地发表评论、批准或请求修改）；可新建、合并（预检 mergeable + 确认，可选删除源分支）、关闭/重新打开；PR/详情/讨论各有 15s/30s/15s 缓存，整个区块独立渲染 |
 | **GitHub Issues** | 仓库详情内只读 Issues 区：open/closed、每页 30 条加载更多、本地筛选（标题/作者/标签/编号）、标签与评论数、新建 Issue、行内详情（正文（Markdown）/标签/评论/就地评论/跳转 GitHub 评论）；独立组件与状态 |
@@ -51,10 +52,10 @@
 | **仓库 Star** | 仓库详情头部一键 Star / 取消 Star，按钮显示 ★/☆ 与当前状态（`aria-pressed`），失败有提示 |
 | **GitHub 代码搜索** | 仓库详情内搜索框：关键词限定在当前仓库（GitHub code search），每页 20 条、可加载更多，显示文件路径与命中片段，点击打开 GitHub；限流/无权限有专用提示 |
 | **GitHub Releases** | 仓库详情内只读 Releases 区：每页 10 条、加载更多、全部/正式/预发布/草稿状态 tab、本地筛选（标签/标题/作者/说明/状态）、tag/标题/草稿/预发布标记/作者/时间，行内「复制标签」一键复制 tag；「详情」以 Markdown 展开发布说明（空说明提示）；点击打开 GitHub Release 页面（被拦截时复制链接并提示）；独立组件与 10s 读缓存（含最多 20000 字符正文） |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@2.9.1` |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@2.10.0` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-2.9.1.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-2.10.0.tgz` |
 
 对应的工具调用：
 
