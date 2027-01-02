@@ -7410,6 +7410,10 @@ async function handle(ctx, req, res) {
     }
 
     if (action === 'sync') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        send(405, { ok: false, reason: 'method-not-allowed' })
+        return
+      }
       const cwd = resolveCwd(ctx, url)
       send(
         200,

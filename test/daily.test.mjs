@@ -109,6 +109,9 @@ const Q = '?session=s1'
       JSON.stringify(behind),
     )
 
+    const syncPost = await ask(dir, `/dsh-git-bar/sync${Q}`, 'POST', {})
+    check('sync: POST refused', syncPost.ok === false && syncPost.reason === 'method-not-allowed', JSON.stringify(syncPost))
+
     // A local commit on top makes it ahead as well (diverged is fine to display).
     writeFileSync(join(dir, 'to-push.txt'), 'local only\n')
     sh(dir, ['add', '-A'])

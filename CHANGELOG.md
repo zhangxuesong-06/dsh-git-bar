@@ -3,6 +3,14 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.11.1] - 2027-01-02
+
+### 修复
+
+- **`/dsh-git-bar/sync` 缺少方法门禁**：该只读路由此前接受任意方法，非 GET 会被当作写请求清空读缓存并执行读取；
+  现在仅允许 GET/HEAD，其余返回 `405 method-not-allowed`。
+- 测试：daily 新增 `POST /sync` 被拒用例。18 个测试文件全过。
+
 ## [2.11.0] - 2027-01-02
 
 ### 新增

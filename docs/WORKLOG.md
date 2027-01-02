@@ -175,6 +175,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 01-02 | v2.9.1 | **审计修复**：star 缓存/串仓库/abort；成功提示被刷新清掉（Issue/重跑/PR）；合并分支名；stash 预览串位；client-render 回归；PATCH |
 | 01-02 | v2.10.0 | **同步状态**：`GET /sync`（outgoing/incoming 各≤20）+ 展开面板「同步状态」按需加载；daily/client-render/契约测试；MINOR |
 | 01-02 | v2.11.0 | **Fork + 只重跑失败作业**：`POST /github/fork`；仓库头部 Fork、失败运行「只重跑失败作业」；pulls/client-render/契约测试；MINOR |
+| 01-02 | v2.11.1 | **sync 方法门禁**：只读路由仅 GET/HEAD；daily 测试；PATCH |
 
 ## 4. 关键决策（含理由）
 

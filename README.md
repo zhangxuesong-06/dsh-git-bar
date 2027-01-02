@@ -53,10 +53,10 @@
 | **仓库 Star** | 仓库详情头部一键 Star / 取消 Star，按钮显示 ★/☆ 与当前状态（`aria-pressed`），失败有提示 |
 | **GitHub 代码搜索** | 仓库详情内搜索框：关键词限定在当前仓库（GitHub code search），每页 20 条、可加载更多，显示文件路径与命中片段，点击打开 GitHub；限流/无权限有专用提示 |
 | **GitHub Releases** | 仓库详情内只读 Releases 区：每页 10 条、加载更多、全部/正式/预发布/草稿状态 tab、本地筛选（标签/标题/作者/说明/状态）、tag/标题/草稿/预发布标记/作者/时间，行内「复制标签」一键复制 tag；「详情」以 Markdown 展开发布说明（空说明提示）；点击打开 GitHub Release 页面（被拦截时复制链接并提示）；独立组件与 10s 读缓存（含最多 20000 字符正文） |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@2.11.0` |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@2.11.1` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-2.11.0.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-2.11.1.tgz` |
 
 对应的工具调用：
 
