@@ -320,6 +320,11 @@ window.__ModuleLoader__.load({
       githubPrCommentBusy: '发表中…',
       githubPrCommentDone: '评论已发表',
       githubPrCommentFail: '评论发表失败',
+      githubPrApprove: '批准',
+      githubPrRequestChanges: '请求修改',
+      githubPrReviewApproved: '已批准该 PR',
+      githubPrReviewRequested: '已提交「请求修改」评审',
+      githubPrReviewRejected: '评审被拒绝（可能不能评审自己的 PR，或需要写权限）',
       githubPrNoComments: '暂无评论或评审',
       githubPrReviewsLoadFail: '评审加载失败',
       githubPrCommentCount: '{n} 条评论',
@@ -1074,6 +1079,11 @@ window.__ModuleLoader__.load({
       githubPrCommentBusy: 'Posting…',
       githubPrCommentDone: 'Comment posted',
       githubPrCommentFail: 'Could not post the comment',
+      githubPrApprove: 'Approve',
+      githubPrRequestChanges: 'Request changes',
+      githubPrReviewApproved: 'Pull request approved',
+      githubPrReviewRequested: 'Change request submitted',
+      githubPrReviewRejected: 'Review rejected (own PRs or missing write access)',
       githubPrNoComments: 'No comments or reviews yet',
       githubPrReviewsLoadFail: 'Failed to load reviews',
       githubPrCommentCount: '{n} comments',
@@ -5707,6 +5717,53 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function submitPrReview(number, event) {
+        var wanted = toText(event).toUpperCase()
+        if (wanted !== 'APPROVE' && wanted !== 'REQUEST_CHANGES') return
+        var text = toText(pr.commentDraft).trim()
+        if (pr.commentBusy || pr.busy !== '' || prBusyRef.current !== '') return
+        if (wanted === 'REQUEST_CHANGES' && text === '') {
+          setPr(function (previous) {
+            return Object.assign({}, previous, { commentError: 'bad-message' })
+          })
+          return
+        }
+        prBusyRef.current = 'review'
+        setPr(function (previous) {
+          return Object.assign({}, previous, { commentBusy: true, commentError: '' })
+        })
+        prActionAbort.current = requestJson(
+          GITHUB_BASE + '/pr/review',
+          {
+            method: 'POST',
+            body: JSON.stringify({ name: repoName, number: number, event: wanted, body: text })
+          },
+          function (result) {
+            prActionAbort.current = null
+            prBusyRef.current = ''
+            if (!alive.current) return
+            if (result && result.ok === true) {
+              setPr(function (previous) {
+                return Object.assign({}, previous, {
+                  commentBusy: false,
+                  commentError: '',
+                  commentDraft: '',
+                  notice: t(wanted === 'APPROVE' ? 'githubPrReviewApproved' : 'githubPrReviewRequested')
+                })
+              })
+              loadPrComments(number, true)
+              return
+            }
+            setPr(function (previous) {
+              return Object.assign({}, previous, {
+                commentBusy: false,
+                commentError: toText(result && result.reason) || 'review-rejected'
+              })
+            })
+          }
+        )
+      }
+
       function openLink(url) {
         var target = safeHttpUrl(url)
         if (!target) return
@@ -6459,6 +6516,26 @@ window.__ModuleLoader__.load({
                                         onClick: function () { submitPrComment(number) }
                                       },
                                       pr.commentBusy ? t('githubPrCommentBusy') : t('githubPrCommentSubmit')
+                                    ),
+                                    h(
+                                      'button',
+                                      {
+                                        type: 'button',
+                                        className: 'gitbar-btn gitbar-pr-approve',
+                                        disabled: pr.commentBusy || pr.busy !== '',
+                                        onClick: function () { submitPrReview(number, 'APPROVE') }
+                                      },
+                                      t('githubPrApprove')
+                                    ),
+                                    h(
+                                      'button',
+                                      {
+                                        type: 'button',
+                                        className: 'gitbar-btn',
+                                        disabled: pr.commentBusy || pr.busy !== '',
+                                        onClick: function () { submitPrReview(number, 'REQUEST_CHANGES') }
+                                      },
+                                      t('githubPrRequestChanges')
                                     )
                                   )
                                 )
@@ -11954,7 +12031,8 @@ window.__ModuleLoader__.load({
       '.gitbar-pr-commentform{display:flex;flex-direction:column;gap:4px;margin-top:6px}',
       '.gitbar-pr-commentinput{width:100%;box-sizing:border-box;resize:vertical;min-height:56px;padding:6px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;line-height:1.5}',
       '.gitbar-pr-commentinput:disabled{opacity:.6}',
-      '.gitbar-pr-commentactions{display:flex;justify-content:flex-end;gap:6px}',
+      '.gitbar-pr-commentactions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}',
+      '.gitbar-pr-approve{color:var(--dsw-alias-state-success-primary);border-color:var(--dsw-alias-state-success-primary)}',
       '.gitbar-pr-comments-head{display:flex;align-items:center;justify-content:space-between;gap:6px}',
       '.gitbar-pr-commentlist{display:flex;flex-direction:column;gap:4px;max-height:160px;overflow:auto}',
       '.gitbar-pr-comment{display:flex;flex-direction:column;gap:1px;padding:3px 0;border-top:1px solid var(--dsw-alias-border-l1)}',
@@ -16115,6 +16193,8 @@ window.__ModuleLoader__.load({
       if (safe === 'forbidden') return t('githubForbidden')
       if (safe === 'bad-credentials') return t('githubBadCredentials')
       if (safe === 'bad-repo') return t('githubRepoNotFound')
+      if (safe === 'review-rejected') return t('githubPrReviewRejected')
+      if (safe === 'bad-event') return t('error')
       if (safe === 'not-signed-in') return t('githubReposSignIn')
       if (safe === 'run-not-found') return t('githubActionRunNotFound')
       if (safe === 'pr-not-found') return t('githubPrNotFound')

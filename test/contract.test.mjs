@@ -619,6 +619,17 @@ check(
   'GitHub read single-flight missing',
 )
 check(
+  'host+client: a PR review can be submitted from the discussion panel',
+  /async function githubPrReview/.test(host)
+    && /GITHUB_PR_REVIEW_EVENTS/.test(host)
+    && /step === 'pr\/review'/.test(host)
+    && /function submitPrReview/.test(client)
+    && /GITHUB_BASE \+ '\/pr\/review'/.test(client)
+    && /githubPrApprove/.test(client)
+    && /githubPrRequestChanges/.test(client),
+  'PR review submission missing',
+)
+check(
   'host+client: a PR comment can be posted from the discussion panel',
   /async function githubPrComment/.test(host)
     && /GITHUB_PR_COMMENT_MAX/.test(host)

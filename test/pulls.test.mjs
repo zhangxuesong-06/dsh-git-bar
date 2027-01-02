@@ -813,6 +813,42 @@ check('pr comment: non-numeric PR number is rejected', badNumberComment.ok === f
 queued(() => json({ message: 'Not Found' }, { status: 404 }))
 const missingPrComment = await ask('/dsh-git-bar/github/pr/comment', 'POST', { name: 'o/r', number: 77, body: 'hi' })
 check('pr comment: missing PR maps to pr-not-found', missingPrComment.ok === false && missingPrComment.reason === 'pr-not-found', JSON.stringify(missingPrComment))
+// ── PR review ────────────────────────────────────────────────────────────
+queued((url, init) => {
+  check(
+    'pr review: approve posts the review event',
+    url === 'https://api.github.com/repos/o/r/pulls/9/reviews' && init.method === 'POST' && JSON.parse(init.body).event === 'APPROVE',
+    url + ' ' + init.method + ' ' + init.body,
+  )
+  return json({ id: 77, state: 'APPROVED', user: { login: 'octo' }, submitted_at: '2026-01-02T01:00:00Z', html_url: 'https://github.com/o/r/pull/9#pullrequestreview-77' }, { status: 201 })
+})
+const approved = await ask('/dsh-git-bar/github/pr/review', 'POST', { name: 'o/r', number: 9, event: 'approve' })
+check(
+  'pr review: approve maps the created review',
+  approved.ok === true && approved.review.id === 77 && approved.review.state === 'APPROVED' && approved.review.author === 'octo',
+  JSON.stringify(approved),
+)
+queued((url, init) => {
+  const payload = JSON.parse(init.body)
+  check(
+    'pr review: request-changes carries the reason',
+    url === 'https://api.github.com/repos/o/r/pulls/9/reviews' && payload.event === 'REQUEST_CHANGES' && payload.body === 'Please add tests',
+    url + ' ' + init.body,
+  )
+  return json({ id: 78, state: 'CHANGES_REQUESTED', user: { login: 'octo' }, submitted_at: '', html_url: '' }, { status: 200 })
+})
+const requested = await ask('/dsh-git-bar/github/pr/review', 'POST', { name: 'o/r', number: 9, event: 'REQUEST_CHANGES', body: '  Please add tests  ' })
+check('pr review: request-changes succeeds', requested.ok === true && requested.review.state === 'CHANGES_REQUESTED', JSON.stringify(requested))
+const reviewNoBody = await ask('/dsh-git-bar/github/pr/review', 'POST', { name: 'o/r', number: 9, event: 'REQUEST_CHANGES' })
+check('pr review: request-changes without a reason is rejected locally', reviewNoBody.ok === false && reviewNoBody.reason === 'bad-message', JSON.stringify(reviewNoBody))
+const reviewBadEvent = await ask('/dsh-git-bar/github/pr/review', 'POST', { name: 'o/r', number: 9, event: 'PENDING' })
+check('pr review: unknown events are rejected', reviewBadEvent.ok === false && reviewBadEvent.reason === 'bad-event', JSON.stringify(reviewBadEvent))
+queued(() => json({ message: 'Unprocessable Entity' }, { status: 422 }))
+const reviewRejected = await ask('/dsh-git-bar/github/pr/review', 'POST', { name: 'o/r', number: 9, event: 'APPROVE' })
+check('pr review: 422 maps to review-rejected', reviewRejected.ok === false && reviewRejected.reason === 'review-rejected', JSON.stringify(reviewRejected))
+const reviewGet = await ask('/dsh-git-bar/github/pr/review', 'GET')
+check('pr review: GET is rejected', reviewGet.ok === false && reviewGet.reason === 'method-not-allowed', JSON.stringify(reviewGet))
+
 const putComment = await ask('/dsh-git-bar/github/pr/comment', 'PUT')
 check('pr comment: non-POST method is rejected', putComment.ok === false && putComment.reason === 'method-not-allowed', JSON.stringify(putComment))
 

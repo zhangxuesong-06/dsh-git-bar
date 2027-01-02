@@ -3,6 +3,18 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.3.0] - 2027-01-02
+
+### 新增
+
+- **PR 就地评审**（MINOR：新增写操作入口）：讨论区评论框旁新增「批准」「请求修改」按钮，复用同一段 Markdown 文本作为
+  评审说明；批准可不填说明，请求修改必须填写；成功后提示「已批准该 PR」/「已提交请求修改评审」并刷新讨论列表。
+- Host：新增 `POST /dsh-git-bar/github/pr/review`（`{ name, number, event, body }`），event 仅接受
+  APPROVE / REQUEST_CHANGES / COMMENT；COMMENT 或 REQUEST_CHANGES 缺正文返回 `bad-message`，
+  非法 event `bad-event`，GitHub 422 → `review-rejected`（附专用文案）。
+- 测试：pulls 新增批准事件、请求修改带说明、缺说明、非法 event、422 映射、GET 拒绝六项；契约测试补
+  Host 路由与两个按钮检查；17 个测试文件全过。
+
 ## [2.2.0] - 2027-01-02
 
 ### 新增

@@ -4676,6 +4676,54 @@ async function githubPrComment(ctx, payload = {}) {
   }
 }
 
+/** Review events the panel may submit; PENDING is a GitHub draft state, not a submission. */
+const GITHUB_PR_REVIEW_EVENTS = new Set(['APPROVE', 'REQUEST_CHANGES', 'COMMENT'])
+
+/** Submit one review on a pull request and return the created row. */
+async function githubPrReview(ctx, payload = {}) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(payload.name)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const number = githubPrNumber(payload.number)
+  if (number === 0) return { ok: false, reason: 'bad-number' }
+  const wanted = typeof payload.event === 'string' ? payload.event.trim().toUpperCase() : ''
+  if (!GITHUB_PR_REVIEW_EVENTS.has(wanted)) return { ok: false, reason: 'bad-event' }
+  const text = typeof payload.body === 'string' ? payload.body.trim() : ''
+  if (text.length > GITHUB_PR_COMMENT_MAX) return { ok: false, reason: 'body-too-long' }
+  // GitHub requires a body for COMMENT reviews; REQUEST_CHANGES without a
+  // reason is unhelpful to the author, so both need text here.
+  if (wanted !== 'APPROVE' && text === '') return { ok: false, reason: 'bad-message' }
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const result = await githubRequest(`/repos/${encoded}/pulls/${number}/reviews`, {
+    token: access.token,
+    method: 'POST',
+    body: text === '' ? { event: wanted } : { event: wanted, body: text },
+  })
+  if (!result.ok) {
+    const status = result.status ?? 0
+    return {
+      ok: false,
+      reason: status === 404 ? 'pr-not-found' : status === 422 ? 'review-rejected' : (result.reason ?? 'http-error'),
+      detail: result.detail ?? '',
+      status,
+    }
+  }
+  const data = result.data && typeof result.data === 'object' ? result.data : {}
+  return {
+    ok: true,
+    repo: name,
+    number,
+    review: {
+      id: Number(data.id) || 0,
+      state: asText(data.state) || wanted,
+      author: asText(data.user && data.user.login),
+      submittedAt: asText(data.submitted_at),
+      htmlUrl: asText(data.html_url),
+    },
+  }
+}
+
 /** Read issue comments and reviews for one PR (used by the inline discussion view). */
 async function githubPrComments(ctx, fullName, requestedNumber) {
   const access = await githubAccessToken(ctx)
@@ -6902,6 +6950,15 @@ async function handle(ctx, req, res) {
           return
         }
         send(200, await githubPrComment(ctx, payload))
+        return
+      }
+      if (step === 'pr/review') {
+        const payload = await readPrPayload(req)
+        if (payload.__tooLarge === true) {
+          send(200, { ok: false, reason: 'payload-too-large' })
+          return
+        }
+        send(200, await githubPrReview(ctx, payload))
         return
       }
       if (step === 'pr/state') {
