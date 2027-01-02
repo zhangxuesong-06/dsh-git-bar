@@ -4724,6 +4724,46 @@ async function githubPrReview(ctx, payload = {}) {
   }
 }
 
+/** Run-level Actions controls the panel may trigger. */
+const GITHUB_RUN_ACTIONS = new Map([
+  ['rerun', 'rerun'],
+  ['rerun_failed', 'rerun-failed-jobs'],
+  ['cancel', 'cancel'],
+])
+
+/** Re-run or cancel one workflow run; the caller refreshes the list afterwards. */
+async function githubActionRunAction(ctx, payload = {}) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(payload.name)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const runId = githubRunId(payload.runId)
+  if (runId === '') return { ok: false, reason: 'bad-number' }
+  const wanted = typeof payload.action === 'string' ? payload.action.trim().toLowerCase() : ''
+  const suffix = GITHUB_RUN_ACTIONS.get(wanted)
+  if (!suffix) return { ok: false, reason: 'bad-action' }
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const result = await githubRequest(`/repos/${encoded}/actions/runs/${runId}/${suffix}`, {
+    token: access.token,
+    method: 'POST',
+  })
+  if (!result.ok) {
+    const status = result.status ?? 0
+    return {
+      ok: false,
+      reason:
+        status === 404
+          ? 'run-not-found'
+          : status === 409 || status === 422
+            ? 'not-actionable'
+            : (result.reason ?? 'http-error'),
+      detail: result.detail ?? '',
+      status,
+    }
+  }
+  return { ok: true, repo: name, runId, action: wanted }
+}
+
 /** Read issue comments and reviews for one PR (used by the inline discussion view). */
 async function githubPrComments(ctx, fullName, requestedNumber) {
   const access = await githubAccessToken(ctx)
@@ -6959,6 +6999,15 @@ async function handle(ctx, req, res) {
           return
         }
         send(200, await githubPrReview(ctx, payload))
+        return
+      }
+      if (step === 'actions/act') {
+        const payload = await readPrPayload(req)
+        if (payload.__tooLarge === true) {
+          send(200, { ok: false, reason: 'payload-too-large' })
+          return
+        }
+        send(200, await githubActionRunAction(ctx, payload))
         return
       }
       if (step === 'pr/state') {

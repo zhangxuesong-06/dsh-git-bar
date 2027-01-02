@@ -284,6 +284,12 @@ window.__ModuleLoader__.load({
       githubActionsLoadFail: 'Actions 加载失败',
       githubActionsRetry: '重试',
       githubActionDetails: '详情',
+      githubRunRerun: '重新运行',
+      githubRunCancel: '取消运行',
+      githubRunCancelConfirm: '确认取消',
+      githubRunQueued: '已请求重新运行',
+      githubRunCancelled: '已请求取消运行',
+      githubRunActionFail: '操作失败（可能需要 Actions 写权限）',
       githubActionHide: '收起',
       githubActionOpenJob: '打开',
       githubActionsNoJobs: '没有任务信息',
@@ -1043,6 +1049,12 @@ window.__ModuleLoader__.load({
       githubActionsLoadFail: 'Failed to load Actions runs',
       githubActionsRetry: 'Retry',
       githubActionDetails: 'Details',
+      githubRunRerun: 'Re-run',
+      githubRunCancel: 'Cancel run',
+      githubRunCancelConfirm: 'Confirm cancel',
+      githubRunQueued: 'Re-run requested',
+      githubRunCancelled: 'Cancellation requested',
+      githubRunActionFail: 'Action failed (write access to Actions may be required)',
       githubActionHide: 'Hide',
       githubActionOpenJob: 'Open',
       githubActionsNoJobs: 'No job information',
@@ -7232,6 +7244,9 @@ window.__ModuleLoader__.load({
         runDetail: null,
         runDetailPending: false,
         runDetailError: '',
+        actionBusy: 0,
+        actionConfirm: 0,
+        actionError: '',
         notice: ''
       })
       var view = viewHook[0]
@@ -7239,6 +7254,7 @@ window.__ModuleLoader__.load({
       var alive = useRef(true)
       var abort = useRef(null)
       var detailAbort = useRef(null)
+      var actionAbort = useRef(null)
 
       function loadRuns(fullName, options) {
         var name = toText(fullName)
@@ -7332,6 +7348,52 @@ window.__ModuleLoader__.load({
         )
       }
 
+      function submitRunAction(run, action) {
+        var runId = Number(run && run.id) || 0
+        if (runId <= 0) return
+        if (view.actionBusy > 0) return
+        var wanted = toText(action)
+        if (wanted !== 'rerun' && wanted !== 'rerun_failed' && wanted !== 'cancel') return
+        // Cancel is irreversible for the current attempt: require a second click.
+        if (wanted === 'cancel' && view.actionConfirm !== runId) {
+          setView(function (previous) {
+            return Object.assign({}, previous, { actionConfirm: runId, actionError: '', notice: '' })
+          })
+          return
+        }
+        setView(function (previous) {
+          return Object.assign({}, previous, { actionBusy: runId, actionConfirm: 0, actionError: '', notice: '' })
+        })
+        actionAbort.current = requestJson(
+          GITHUB_BASE + '/actions/act',
+          {
+            method: 'POST',
+            body: JSON.stringify({ name: repoName, runId: runId, action: wanted })
+          },
+          function (result) {
+            actionAbort.current = null
+            if (!alive.current) return
+            if (result && result.ok === true) {
+              setView(function (previous) {
+                return Object.assign({}, previous, {
+                  actionBusy: 0,
+                  actionError: '',
+                  notice: t(wanted === 'cancel' ? 'githubRunCancelled' : 'githubRunQueued')
+                })
+              })
+              loadRuns(repoName, { page: 1 })
+              return
+            }
+            setView(function (previous) {
+              return Object.assign({}, previous, {
+                actionBusy: 0,
+                actionError: toText(result && result.reason) || 'error'
+              })
+            })
+          }
+        )
+      }
+
       function openRun(run) {
         var url = safeHttpUrl(run && run.htmlUrl)
         if (!url) return
@@ -7410,6 +7472,9 @@ window.__ModuleLoader__.load({
           runDetail: null,
           runDetailPending: false,
           runDetailError: '',
+          actionBusy: 0,
+          actionConfirm: 0,
+          actionError: '',
           notice: ''
         })
         loadRuns(repoName, { page: 1 })
@@ -7573,7 +7638,33 @@ window.__ModuleLoader__.load({
                       onClick: function () { toggleRunDetail(runId) }
                     },
                     view.expanded === runId ? t('githubActionHide') : t('githubActionDetails')
-                  )
+                  ),
+                  runStatus === 'completed'
+                    ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'gitbar-btn gitbar-github-btn',
+                        disabled: view.actionBusy === runId,
+                        title: t('githubRunRerun'),
+                        onClick: function () { submitRunAction(run, 'rerun') }
+                      },
+                      view.actionBusy === runId ? t('loading') : t('githubRunRerun')
+                    )
+                    : null,
+                  runStatus === 'in_progress' || runStatus === 'queued'
+                    ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'gitbar-btn gitbar-github-danger',
+                        disabled: view.actionBusy === runId,
+                        title: t('githubRunCancel'),
+                        onClick: function () { submitRunAction(run, 'cancel') }
+                      },
+                      view.actionConfirm === runId ? t('githubRunCancelConfirm') : t('githubRunCancel')
+                    )
+                    : null
                 ),
                 view.expanded === runId
                   ? h(
@@ -7686,6 +7777,9 @@ window.__ModuleLoader__.load({
           { className: 'gitbar-repo-section gitbar-pr-section gitbar-actions-section' },
           actionsHead,
           view.notice ? h('div', { className: 'gitbar-pr-notice', role: 'status' }, view.notice) : null,
+          view.actionError
+            ? h('div', { className: 'gitbar-pr-error', role: 'alert' }, githubLoadErrorText(t, view.actionError, 'githubRunActionFail'))
+            : null,
           actionsSearch,
           actionsList,
           actionsMore

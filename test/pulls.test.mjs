@@ -710,6 +710,39 @@ check(
   actionsBigId.ok === true && actionsBigId.run && actionsBigId.run.id === 5123456789 && actionsBigId.jobs.length === 0,
   JSON.stringify(actionsBigId),
 )
+// ── Actions run actions ──────────────────────────────────────────────────
+queued((url, init) => {
+  check(
+    'actions act: rerun posts to the rerun endpoint',
+    url === 'https://api.github.com/repos/o/r/actions/runs/5123456789/rerun' && init.method === 'POST',
+    url + ' ' + init.method,
+  )
+  return new Response('', { status: 201, headers: { 'content-type': 'application/json', 'x-oauth-scopes': 'repo, workflow' } })
+})
+const rerun = await ask('/dsh-git-bar/github/actions/act', 'POST', { name: 'o/r', runId: 5123456789, action: 'rerun' })
+check('actions act: rerun succeeds for large ids', rerun.ok === true && rerun.action === 'rerun' && rerun.runId === '5123456789', JSON.stringify(rerun))
+queued((url) => {
+  check('actions act: rerun-failed uses its endpoint', url === 'https://api.github.com/repos/o/r/actions/runs/9/rerun-failed-jobs', url)
+  return new Response('', { status: 201 })
+})
+const rerunFailed = await ask('/dsh-git-bar/github/actions/act', 'POST', { name: 'o/r', runId: 9, action: 'rerun_failed' })
+check('actions act: rerun-failed succeeds', rerunFailed.ok === true && rerunFailed.action === 'rerun_failed', JSON.stringify(rerunFailed))
+queued((url) => {
+  check('actions act: cancel uses the cancel endpoint', url === 'https://api.github.com/repos/o/r/actions/runs/9/cancel', url)
+  return new Response('', { status: 202 })
+})
+const cancelled = await ask('/dsh-git-bar/github/actions/act', 'POST', { name: 'o/r', runId: 9, action: 'cancel' })
+check('actions act: cancel succeeds', cancelled.ok === true && cancelled.action === 'cancel', JSON.stringify(cancelled))
+const badAction = await ask('/dsh-git-bar/github/actions/act', 'POST', { name: 'o/r', runId: 9, action: 'delete' })
+check('actions act: unknown actions are rejected', badAction.ok === false && badAction.reason === 'bad-action', JSON.stringify(badAction))
+const badRunId = await ask('/dsh-git-bar/github/actions/act', 'POST', { name: 'o/r', runId: 'x', action: 'rerun' })
+check('actions act: bad run ids are rejected', badRunId.ok === false && badRunId.reason === 'bad-number', JSON.stringify(badRunId))
+queued(() => new Response(JSON.stringify({ message: 'Cannot rerun' }), { status: 409, headers: { 'content-type': 'application/json' } }))
+const conflict = await ask('/dsh-git-bar/github/actions/act', 'POST', { name: 'o/r', runId: 9, action: 'rerun' })
+check('actions act: 409 maps to not-actionable', conflict.ok === false && conflict.reason === 'not-actionable', JSON.stringify(conflict))
+const actGet = await ask('/dsh-git-bar/github/actions/act', 'GET')
+check('actions act: GET is rejected', actGet.ok === false && actGet.reason === 'method-not-allowed', JSON.stringify(actGet))
+
 const actionsFraction = await ask('/dsh-git-bar/github/actions/run?name=o/r&runId=12.5')
 check('actions detail: non-integer run IDs are rejected', actionsFraction.ok === false && actionsFraction.reason === 'bad-number', JSON.stringify(actionsFraction))
 const actionsTooLarge = await ask('/dsh-git-bar/github/actions/run?name=o/r&runId=9007199254740993')

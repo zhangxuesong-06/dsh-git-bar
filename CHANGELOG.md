@@ -3,6 +3,18 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.4.0] - 2027-01-02
+
+### 新增
+
+- **Actions 运行控制**（MINOR：新增写操作入口）：运行列表每行按状态显示「重新运行」（已完成）或「取消运行」
+  （进行中/排队中，需再次点击确认）；请求成功后刷新列表并提示，失败显示专用文案。
+- Host：新增 `POST /dsh-git-bar/github/actions/act`（`{ name, runId, action }`），支持
+  `rerun` / `rerun_failed` / `cancel` 三个动作，分别调用 GitHub 的 rerun、rerun-failed-jobs、cancel 接口；
+  未知动作 `bad-action`、坏 runId `bad-number`、409/422 → `not-actionable`、404 → `run-not-found`。
+- 测试：pulls 新增 rerun/rerun-failed/cancel 端点、未知动作、坏 runId、409 映射、GET 拒绝七项；
+  契约测试补 Host 路由与两个按钮检查；17 个测试文件全过。
+
 ## [2.3.0] - 2027-01-02
 
 ### 新增

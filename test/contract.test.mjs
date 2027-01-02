@@ -619,6 +619,17 @@ check(
   'GitHub read single-flight missing',
 )
 check(
+  'host+client: Actions runs can be re-run or cancelled',
+  /async function githubActionRunAction/.test(host)
+    && /GITHUB_RUN_ACTIONS/.test(host)
+    && /step === 'actions\/act'/.test(host)
+    && /function submitRunAction/.test(client)
+    && /GITHUB_BASE \+ '\/actions\/act'/.test(client)
+    && /githubRunRerun/.test(client)
+    && /githubRunCancelConfirm/.test(client),
+  'Actions run controls missing',
+)
+check(
   'host+client: a PR review can be submitted from the discussion panel',
   /async function githubPrReview/.test(host)
     && /GITHUB_PR_REVIEW_EVENTS/.test(host)
