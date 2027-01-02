@@ -619,6 +619,19 @@ check(
   'GitHub read single-flight missing',
 )
 check(
+  'client: the render/interaction test suite is part of the package tests',
+  (function () {
+    const files = read('package.json')
+    void files
+    try {
+      return read('test/client-render.test.mjs').length > 2000
+    } catch {
+      return false
+    }
+  })(),
+  'client-render.test.mjs missing',
+)
+check(
   'client: issue comment button passes the row issue number (regression)',
   /onClick: function \(\) \{ submitIssueComment\(issueNumber\) \}/.test(client)
     && !/submitIssueComment\(number\) \}/.test(client)

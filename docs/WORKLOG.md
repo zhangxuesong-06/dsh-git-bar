@@ -167,6 +167,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 01-02 | v2.5.0 | **Issues 可写**：新建 Issue 表单 + 详情评论框；`POST /github/issue/create`、`/issue/comment`；pulls/契约测试；MINOR |
 | 01-02 | v2.5.1 | **写操作自查修复**：Issue 评论后保留详情刷新、issue-not-found 文案、卸载中止写请求；pulls/契约测试；PATCH |
 | 01-02 | v2.5.2 | **审计修复（致命）**：Issue 评论传未绑定 number → ReferenceError；草稿串号、写操作文案、同步忙锁、Actions keepDetail、410 映射；pulls/契约测试；PATCH |
+| 01-02 | v2.5.3 | **客户端渲染+交互测试**：微型 React 挂载 Issues/PR/Actions 并点击按钮断言请求；补错误映射/预检/keepDetail/410；18 测试文件 |
 
 ## 4. 关键决策（含理由）
 

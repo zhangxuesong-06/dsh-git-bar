@@ -1,0 +1,382 @@
+// Client render + interaction smoke test: mounts the GitHub sections with a tiny
+// React/hook runtime and a stubbed fetch, then clicks the real buttons. Unit
+// tests cannot reach this layer — it catches unbound identifiers in handlers,
+// wrong props, and controls that never send their request.
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+
+const results = []
+const check = (name, ok, detail) => results.push({ name, ok: Boolean(ok), detail: detail === undefined ? '' : String(detail) })
+
+const here = dirname(fileURLToPath(import.meta.url))
+const source = readFileSync(join(here, '..', 'client.js'), 'utf8')
+
+let definition = null
+const fakeWindow = {
+  __ModuleLoader__: {
+    load(def) {
+      definition = def
+    },
+  },
+}
+globalThis.window = fakeWindow
+globalThis.setTimeout = (fn) => {
+  void fn
+  return 0
+}
+globalThis.clearTimeout = () => {}
+new Function('window', source)(fakeWindow)
+
+const requests = []
+let router = () => ({ ok: false, reason: 'not-mocked' })
+globalThis.fetch = async (url, init = {}) => {
+  const text = String(url)
+  const method = init.method || 'GET'
+  const body = typeof init.body === 'string' ? init.body : ''
+  requests.push({ url: text, method, body })
+  return { ok: true, status: 200, json: async () => router(text, method, body) }
+}
+
+function createRuntime() {
+  const states = []
+  const refs = []
+  const cleanups = []
+  const effects = []
+  let hookIndex = 0
+  let dirty = false
+  let unmounted = false
+
+  const React = {
+    createElement(type, props, ...children) {
+      return { type, props: props && typeof props === 'object' ? props : {}, children }
+    },
+    useState(initial) {
+      const index = hookIndex
+      hookIndex += 1
+      if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial
+      const set = (next) => {
+        if (unmounted) return
+        const value = typeof next === 'function' ? next(states[index]) : next
+        if (value !== states[index]) {
+          states[index] = value
+          dirty = true
+        }
+      }
+      return [states[index], set]
+    },
+    useRef(initial) {
+      const index = hookIndex
+      hookIndex += 1
+      if (!(index in refs)) refs[index] = { current: initial }
+      return refs[index]
+    },
+    useEffect(fn, deps) {
+      const index = hookIndex
+      hookIndex += 1
+      effects.push({ index, fn, deps: Array.isArray(deps) ? deps.slice() : null })
+    },
+    useMemo(fn) {
+      hookIndex += 1
+      return fn()
+    },
+    useCallback(fn) {
+      hookIndex += 1
+      return fn
+    },
+    memo(component) {
+      return component
+    },
+  }
+
+  const api = definition.factory((name) => {
+    if (name === 'react') return React
+    throw new Error(`unexpected require: ${name}`)
+  })
+
+  return {
+    api,
+    states,
+    refs,
+    cleanups,
+    effects,
+    resetHooks: () => { hookIndex = 0 },
+    isDirty: () => dirty,
+    clearDirty: () => { dirty = false },
+    unmount: () => {
+      unmounted = true
+      cleanups.forEach((fn) => {
+        try {
+          if (typeof fn === 'function') fn()
+        } catch {
+          /* ignore */
+        }
+      })
+    },
+  }
+}
+
+function mount(componentName, props) {
+  const runtime = createRuntime()
+  const component = runtime.api.__dshGitBarTest[componentName]
+  if (typeof component !== 'function') throw new Error('missing component ' + componentName)
+  const componentProps = Object.assign({ t: (key) => key }, props)
+  const seenDeps = new Map()
+  let tree = null
+
+  function render() {
+    runtime.clearDirty()
+    runtime.resetHooks()
+    const start = runtime.effects.length
+    tree = component(componentProps)
+    const declared = runtime.effects.slice(start)
+    for (const effect of declared) {
+      const before = seenDeps.get(effect.index)
+      const same =
+        Array.isArray(effect.deps) &&
+        Array.isArray(before) &&
+        effect.deps.length === before.length &&
+        effect.deps.every((value, i) => Object.is(value, before[i]))
+      if (same) continue
+      seenDeps.set(effect.index, effect.deps)
+      const cleanup = effect.fn()
+      if (typeof cleanup === 'function') runtime.cleanups.push(cleanup)
+    }
+  }
+
+  async function settle(rounds = 14) {
+    for (let i = 0; i < rounds; i += 1) {
+      await Promise.resolve()
+      await Promise.resolve()
+      if (runtime.isDirty()) render()
+    }
+  }
+
+  render()
+
+  return { runtime, render, settle, tree: () => tree }
+}
+
+function walk(nodes, out) {
+  const list = Array.isArray(nodes) ? nodes : [nodes]
+  for (const node of list) {
+    if (node === null || node === undefined || typeof node === 'boolean') continue
+    if (Array.isArray(node)) {
+      walk(node, out)
+      continue
+    }
+    if (typeof node !== 'object') continue
+    out.push(node)
+    if (node.children) walk(node.children, out)
+  }
+  return out
+}
+
+function textOf(node) {
+  if (node === null || node === undefined) return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map((child) => textOf(child)).join('')
+  if (typeof node !== 'object') return ''
+  return (node.children || []).map((child) => textOf(child)).join('')
+}
+
+function findAll(tree, predicate) {
+  return walk([tree], []).filter((node) => node.type && predicate(node))
+}
+
+function byClass(tree, part) {
+  return findAll(tree, (node) => String(node.props && node.props.className ? node.props.className : '').includes(part))
+}
+
+function buttonWithText(tree, text) {
+  return findAll(tree, (node) => node.type === 'button' && textOf(node).includes(text))
+}
+
+const issueList = {
+  ok: true,
+  issues: [
+    {
+      number: 12,
+      title: 'Bug: render crash',
+      state: 'open',
+      author: 'octo',
+      comments: 0,
+      labels: [],
+      createdAt: '2026-01-01T00:00:00Z',
+      htmlUrl: 'https://github.com/o/r/issues/12',
+    },
+  ],
+}
+const issueDetail = {
+  ok: true,
+  issue: {
+    number: 12,
+    title: 'Bug: render crash',
+    body: 'Steps to reproduce',
+    state: 'open',
+    author: 'octo',
+    labels: [],
+    comments: [],
+    commentsError: '',
+    createdAt: '2026-01-01T00:00:00Z',
+    htmlUrl: 'https://github.com/o/r/issues/12',
+  },
+}
+
+// ── Issues: expand a row and post a comment through the rendered UI ─────────
+{
+  requests.length = 0
+  router = (url) => {
+    if (url.includes('/github/issues')) return issueList
+    if (url.includes('/github/issue?')) return issueDetail
+    if (url.includes('/github/issue/comment')) return { ok: true, comment: { id: 5 } }
+    return { ok: false, reason: 'not-mocked' }
+  }
+  const mounted = mount('RepoIssuesSection', { repoName: 'o/r' })
+  await mounted.settle()
+  check('render issues: the fetched row is rendered', byClass(mounted.tree(), 'gitbar-pr-row').length >= 1, String(byClass(mounted.tree(), 'gitbar-pr-row').length))
+
+  const detailButtons = buttonWithText(mounted.tree(), 'githubIssueDetails')
+  check('render issues: the detail toggle is rendered', detailButtons.length >= 1, String(detailButtons.length))
+  if (detailButtons.length === 0) {
+    console.error('DIAG requests=' + JSON.stringify(requests))
+    console.error('DIAG tree=' + JSON.stringify(walk([mounted.tree()], []).slice(0, 24).map((node) => node.type + '.' + String(node.props && node.props.className || '') + ':' + textOf(node).slice(0, 30))))
+    process.exit(1)
+  }
+  detailButtons[0].props.onClick({})
+  await mounted.settle()
+  check('render issues: detail loads after clicking', byClass(mounted.tree(), 'gitbar-pr-commentform').length >= 1, String(byClass(mounted.tree(), 'gitbar-pr-commentform').length))
+
+  const textareas = findAll(mounted.tree(), (node) => node.type === 'textarea')
+  check('render issues: the comment box is present', textareas.length >= 1, String(textareas.length))
+  textareas[0].props.onChange({ target: { value: 'thanks for the fix' } })
+  await mounted.settle()
+
+  const submit = buttonWithText(mounted.tree(), 'githubPrCommentSubmit')
+  check(
+    'render issues: the comment submit button enables after typing',
+    submit.length >= 1 && submit[0].props.disabled === false,
+    JSON.stringify(submit.map((node) => node.props.disabled)),
+  )
+  submit[0].props.onClick({})
+  await mounted.settle()
+
+  const posted = requests.filter((entry) => entry.method === 'POST' && entry.url.includes('/github/issue/comment'))
+  check(
+    'render issues: clicking submit posts the comment for that issue',
+    posted.length === 1 && /"number":12/.test(posted[0].body) && /thanks for the fix/.test(posted[0].body),
+    JSON.stringify(posted),
+  )
+  mounted.runtime.unmount()
+}
+
+// ── Pull requests: comment and approve through the rendered UI ──────────────
+{
+  requests.length = 0
+  const pullRow = {
+    number: 9,
+    title: 'Add widget',
+    state: 'open',
+    draft: false,
+    author: 'octo',
+    branch: 'feat',
+    base: 'main',
+    createdAt: '2026-01-01T00:00:00Z',
+    htmlUrl: 'https://github.com/o/r/pull/9',
+    labels: [],
+  }
+  router = (url) => {
+    if (url.includes('/github/pulls')) return { ok: true, pulls: [pullRow], hasMore: false, page: 1 }
+    if (url.includes('/github/pr/detail')) {
+      return { ok: true, pr: { ...pullRow, body: 'Adds a widget', files: [], checks: [], mergeable: true, mergeableState: 'clean' } }
+    }
+    if (url.includes('/github/pr/comments')) return { ok: true, comments: [], reviews: [] }
+    if (url.includes('/github/pr/comment')) return { ok: true, comment: { id: 1 } }
+    if (url.includes('/github/pr/review')) return { ok: true, review: { id: 2, state: 'APPROVED' } }
+    return { ok: false, reason: 'not-mocked' }
+  }
+  const mounted = mount('RepoPullsSection', { repoName: 'o/r', defaultBranch: 'main' })
+  await mounted.settle()
+  check('render pulls: the row is rendered', byClass(mounted.tree(), 'gitbar-pr-row').length >= 1, String(byClass(mounted.tree(), 'gitbar-pr-row').length))
+
+  const detailToggle = buttonWithText(mounted.tree(), 'githubPrDetails')
+  check('render pulls: the detail toggle is rendered', detailToggle.length >= 1, String(detailToggle.length))
+  detailToggle[0].props.onClick({})
+  await mounted.settle()
+
+  const boxes = findAll(mounted.tree(), (node) => node.type === 'textarea')
+  check('render pulls: the composer is rendered', boxes.length >= 1, String(boxes.length))
+  boxes[0].props.onChange({ target: { value: 'Ship it' } })
+  await mounted.settle()
+
+  const approve = buttonWithText(mounted.tree(), 'githubPrApprove')
+  check('render pulls: the approve button is rendered', approve.length === 1, String(approve.length))
+  approve[0].props.onClick({})
+  await mounted.settle()
+  const reviewPost = requests.filter((entry) => entry.method === 'POST' && entry.url.includes('/github/pr/review'))
+  check(
+    'render pulls: approving posts an APPROVE review with the body',
+    reviewPost.length === 1 && /"event":"APPROVE"/.test(reviewPost[0].body) && /Ship it/.test(reviewPost[0].body),
+    JSON.stringify(reviewPost),
+  )
+
+  // Approving cleared the draft, so type again before commenting.
+  const boxesAgain = findAll(mounted.tree(), (node) => node.type === 'textarea')
+  check('render pulls: the composer is still rendered after approving', boxesAgain.length >= 1, String(boxesAgain.length))
+  boxesAgain[0].props.onChange({ target: { value: 'One more note' } })
+  await mounted.settle()
+
+  const commentButton = buttonWithText(mounted.tree(), 'githubPrCommentSubmit')
+  check('render pulls: the comment button is rendered', commentButton.length >= 1 && commentButton[0].props.disabled === false, String(commentButton.length))
+  commentButton[0].props.onClick({})
+  await mounted.settle()
+  const commentPost = requests.filter((entry) => entry.method === 'POST' && entry.url.includes('/github/pr/comment'))
+  check(
+    'render pulls: posting a comment sends the discussion comment',
+    commentPost.length === 1 && /"number":9/.test(commentPost[0].body),
+    JSON.stringify(commentPost),
+  )
+  mounted.runtime.unmount()
+}
+
+// ── Actions: re-run a finished run from the row ─────────────────────────────
+{
+  requests.length = 0
+  const run = {
+    id: 424242,
+    runNumber: 7,
+    name: 'CI',
+    title: 'CI',
+    event: 'push',
+    status: 'completed',
+    conclusion: 'failure',
+    branch: 'main',
+    headSha: 'abc1234',
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:01:00Z',
+    htmlUrl: 'https://github.com/o/r/actions/runs/424242',
+  }
+  router = (url) => {
+    if (url.includes('/github/actions/runs')) return { ok: true, runs: [run], page: 1, hasMore: false, totalCount: 1 }
+    if (url.includes('/github/actions/act')) return { ok: true }
+    return { ok: false, reason: 'not-mocked' }
+  }
+  const mounted = mount('RepoActionsSection', { repoName: 'o/r' })
+  await mounted.settle()
+  const rerun = buttonWithText(mounted.tree(), 'githubRunRerun')
+  check('render actions: the rerun button is rendered', rerun.length === 1, String(rerun.length))
+  rerun[0].props.onClick({})
+  await mounted.settle()
+  const act = requests.filter((entry) => entry.method === 'POST' && entry.url.includes('/github/actions/act'))
+  check(
+    'render actions: clicking rerun posts the run action',
+    act.length === 1 && /"action":"rerun"/.test(act[0].body) && /424242/.test(act[0].body),
+    JSON.stringify(act),
+  )
+  mounted.runtime.unmount()
+}
+
+const failed = results.filter((entry) => !entry.ok)
+console.log(JSON.stringify(results, null, 2))
+console.log(failed.length === 0 ? 'ALL CHECKS PASSED' : `FAILED: ${failed.map((entry) => entry.name).join(', ')}`)
+process.exitCode = failed.length === 0 ? 0 : 1

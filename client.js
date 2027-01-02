@@ -23367,7 +23367,11 @@ window.__ModuleLoader__.load({
           copyClientText: copyClientText,
           openExternalUrl: openExternalUrl,
           githubDurationText: githubDurationText,
-          githubLoadErrorText: githubLoadErrorText
+          githubLoadErrorText: githubLoadErrorText,
+          RepoIssuesSection: RepoIssuesSection,
+          RepoPullsSection: RepoPullsSection,
+          RepoActionsSection: RepoActionsSection,
+          RepoReleasesSection: RepoReleasesSection
         },
         enumerable: false
       })

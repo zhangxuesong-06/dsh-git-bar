@@ -3,6 +3,22 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.5.3] - 2027-01-02
+
+### 测试与修复
+
+- **新增客户端渲染 / 交互测试（`test/client-render.test.mjs`）**：用内置的微型 React 运行时 + 桩 fetch 真正挂载
+  `RepoIssuesSection` / `RepoPullsSection` / `RepoActionsSection`，再点击界面上的「详情」「发表评论」「批准」
+  「重新运行」并断言发出的请求。此前的纯函数测试无法发现「按钮里引用了不存在的变量」这类缺陷（v2.5.2 的
+  致命 Issue 评论 bug 正是如此），这层测试可以拦住它。
+- 其余随本版修复：
+  - 写操作失败原因映射：`bad-message` / `body-too-long` / `title-too-long` / `bad-title` /
+    `not-actionable` / `bad-action` / `issues-disabled` / `payload-too-large` / `timeout` 均有专用中英文提示；
+  - `REQUEST_CHANGES` 增加 20000 字符本地预检；
+  - Actions 任一操作进行中时禁用所有行的重跑/取消，操作成功后保留正在查看的运行详情；
+  - 建 Issue 时 GitHub 410（禁用 Issues）映射为 `issues-disabled`。
+- 测试：18 个测试文件全过（`npm test` 自动发现新文件）。
+
 ## [2.5.2] - 2027-01-02
 
 ### 修复（独立审计）
