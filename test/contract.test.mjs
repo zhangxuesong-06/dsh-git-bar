@@ -632,6 +632,17 @@ check(
   'client-render.test.mjs missing',
 )
 check(
+  'host+client: repository code search is wired through the host',
+  /async function githubCodeSearch/.test(host)
+    && /step === 'search'/.test(host)
+    && /'releases', 'search'/.test(host)
+    && /function RepoSearchSection/.test(client)
+    && /h\(RepoSearchSection/.test(client)
+    && /githubSearchPlaceholder/.test(client)
+    && /gitbar-search-hit/.test(client),
+  'code search missing',
+)
+check(
   'host+client: stashes can be previewed without applying them',
   /action === 'stash\/diff'/.test(host)
     && /include-untracked/.test(host)

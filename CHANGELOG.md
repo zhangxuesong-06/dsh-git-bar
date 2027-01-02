@@ -3,6 +3,18 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.8.0] - 2027-01-02
+
+### 新增
+
+- **仓库代码搜索**（MINOR：新增能力）：仓库详情新增「代码搜索」区块，输入关键词回车或点搜索，列出匹配文件路径与
+  代码片段（最多 3 段/文件，可加载更多），点击打开 GitHub 对应文件；空结果、限流、无权限均有专用提示。
+- Host：新增 `GET /dsh-git-bar/github/search?name=&q=&page=`，调用 GitHub `/search/code`
+  （自动加 `repo:owner/name` 限定，每页 20 条）：空查询 `missing-query`、超长 `query-too-long`、
+  422 `bad-query`、403/429 `rate-limit`；只保留有 path/htmlUrl 的条目，10s 读缓存。
+- 测试：pulls 新增查询作用域、结果映射/空行丢弃、空查询、超长查询、422、403 六项；
+  client-render 新增输入→搜索→渲染命中的交互用例；契约测试补路由与 UI 检查。18 个测试文件全过。
+
 ## [2.7.0] - 2027-01-02
 
 ### 新增

@@ -809,6 +809,46 @@ const releasesPageTwo = await ask('/dsh-git-bar/github/releases?name=o/r&page=2'
 check('releases: page two is mapped', releasesPageTwo.ok === true && releasesPageTwo.page === 2 && releasesPageTwo.releases.length === 0, JSON.stringify(releasesPageTwo))
 const releasesBad = await ask('/dsh-git-bar/github/releases?name=' + encodeURIComponent('../x'))
 check('releases: dot-segment repo names are rejected', releasesBad.ok === false && releasesBad.reason === 'bad-repo', JSON.stringify(releasesBad))
+// ── code search ──────────────────────────────────────────────────────────
+queued((url) => {
+  check(
+    'search: scopes the query to the repository',
+    url.startsWith('https://api.github.com/search/code?q=repo%3Ao%2Fr%20needle') && url.includes('per_page=20') && url.includes('page=1'),
+    url,
+  )
+  return json({
+    total_count: 2,
+    incomplete_results: false,
+    items: [
+      {
+        path: 'src/a.js',
+        name: 'a.js',
+        html_url: 'https://github.com/o/r/blob/main/src/a.js',
+        repository: { full_name: 'o/r' },
+        text_matches: [{ fragment: 'const needle = 1' }],
+      },
+      { path: '', name: '', html_url: '', repository: { full_name: 'o/r' } },
+    ],
+  })
+})
+const search = await ask('/dsh-git-bar/github/search?name=o/r&q=needle&page=1')
+check(
+  'search: results are mapped and empty rows dropped',
+  search.ok === true && search.totalCount === 2 && search.items.length === 1 && search.items[0].path === 'src/a.js'
+    && search.items[0].fragments[0] === 'const needle = 1',
+  JSON.stringify(search),
+)
+const searchEmpty = await ask('/dsh-git-bar/github/search?name=o/r&q=')
+check('search: empty query is rejected', searchEmpty.ok === false && searchEmpty.reason === 'missing-query', JSON.stringify(searchEmpty))
+const searchLong = await ask('/dsh-git-bar/github/search?name=o/r&q=' + 'x'.repeat(300))
+check('search: oversized query is rejected', searchLong.ok === false && searchLong.reason === 'query-too-long', JSON.stringify(searchLong))
+queued(() => json({ message: 'Validation Failed' }, { status: 422 }))
+const searchBad = await ask('/dsh-git-bar/github/search?name=o/r&q=%3A')
+check('search: 422 maps to bad-query', searchBad.ok === false && searchBad.reason === 'bad-query', JSON.stringify(searchBad))
+queued(() => json({ message: 'rate limited' }, { status: 403 }))
+const searchLimited = await ask('/dsh-git-bar/github/search?name=o/r&q=x')
+check('search: 403 maps to rate-limit', searchLimited.ok === false && searchLimited.reason === 'rate-limit', JSON.stringify(searchLimited))
+
 // ── PR comment ───────────────────────────────────────────────────────────
 queued((url, init) => {
   check(

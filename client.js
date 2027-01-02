@@ -314,6 +314,12 @@ window.__ModuleLoader__.load({
       githubReleaseCopyTag: '复制标签',
       githubReleaseTagCopied: '已复制标签',
       githubReleasesEmpty: '暂无 Release',
+      githubSearchTitle: '代码搜索',
+      githubSearchPlaceholder: '搜索这个仓库的代码…',
+      githubSearchAction: '搜索',
+      githubSearchEmpty: '没有匹配的代码',
+      githubSearchFail: '代码搜索失败（可能需要 repo 权限）',
+      githubSearchLoadMore: '加载更多结果',
       githubReleasesSearchPlaceholder: '筛选 Release（标签/标题/作者/说明/状态）',
       githubReleasesNoMatch: '没有匹配的 Release',
       githubReleasesLoadMore: '加载更多 Release',
@@ -1105,6 +1111,12 @@ window.__ModuleLoader__.load({
       githubReleaseCopyTag: 'Copy tag',
       githubReleaseTagCopied: 'Tag copied',
       githubReleasesEmpty: 'No releases',
+      githubSearchTitle: 'Code search',
+      githubSearchPlaceholder: 'Search this repository…',
+      githubSearchAction: 'Search',
+      githubSearchEmpty: 'No matching code',
+      githubSearchFail: 'Code search failed (repo scope may be required)',
+      githubSearchLoadMore: 'Load more results',
       githubReleasesSearchPlaceholder: 'Filter releases (tag/title/author/notes/state)',
       githubReleasesNoMatch: 'No matching releases',
       githubReleasesLoadMore: 'Load more releases',
@@ -8112,6 +8124,238 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** GitHub code search inside one repository (read-only). */
+    function RepoSearchSection(props) {
+      var t = props.t || translate
+      var repoName = toText(props.repoName)
+      var viewHook = useState({
+        query: '',
+        applied: '',
+        items: [],
+        totalCount: 0,
+        page: 1,
+        hasMore: false,
+        pending: false,
+        morePending: false,
+        error: '',
+        detail: '',
+        notice: ''
+      })
+      var view = viewHook[0]
+      var setView = viewHook[1]
+      var alive = useRef(true)
+      var searchAbort = useRef(null)
+
+      function runSearch(fullName, term, options) {
+        var name = toText(fullName)
+        var query = toText(term).trim()
+        if (!name || query === '') return
+        var opts = options && typeof options === 'object' ? options : {}
+        var page = Math.max(1, Math.min(100, Number(opts.page) || 1))
+        var append = opts.append === true
+        try {
+          if (searchAbort.current) searchAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        searchAbort.current = null
+        setView(function (previous) {
+          return Object.assign({}, previous, {
+            pending: append !== true,
+            morePending: append === true,
+            error: '',
+            detail: '',
+            notice: '',
+            applied: query,
+            page: append === true ? previous.page : page,
+            hasMore: append === true ? previous.hasMore : false
+          })
+        })
+        searchAbort.current = requestJson(
+          withQuery(GITHUB_BASE + '/search', [
+            { key: 'name', value: name },
+            { key: 'q', value: query },
+            { key: 'page', value: String(page) }
+          ]),
+          null,
+          function (result) {
+            searchAbort.current = null
+            if (!alive.current) return
+            if (result && result.ok === true) {
+              var incoming = Array.isArray(result.items) ? result.items : []
+              setView(function (previous) {
+                return Object.assign({}, previous, {
+                  pending: false,
+                  morePending: false,
+                  items: append ? previous.items.concat(incoming) : incoming,
+                  totalCount: Number(result.totalCount) || 0,
+                  page: Number(result.page) || page,
+                  hasMore: incoming.length >= 20,
+                  error: '',
+                  detail: ''
+                })
+              })
+              return
+            }
+            setView(function (previous) {
+              return Object.assign({}, previous, {
+                pending: false,
+                morePending: false,
+                items: append ? previous.items : [],
+                totalCount: 0,
+                error: toText(result && result.reason) || 'error',
+                detail: githubDetailText(result && result.detail)
+              })
+            })
+          }
+        )
+      }
+
+      function openHit(item) {
+        var url = safeHttpUrl(item && item.htmlUrl)
+        if (!url) return
+        if (!openExternalUrl(url)) {
+          notifyLinkCopy(url, t, function (message) {
+            setView(function (previous) {
+              return Object.assign({}, previous, { notice: message })
+            })
+          })
+        }
+      }
+
+      useEffect(function () {
+        alive.current = true
+        setView({
+          query: '',
+          applied: '',
+          items: [],
+          totalCount: 0,
+          page: 1,
+          hasMore: false,
+          pending: false,
+          morePending: false,
+          error: '',
+          detail: '',
+          notice: ''
+        })
+        return function () {
+          alive.current = false
+          try {
+            if (searchAbort.current) searchAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          searchAbort.current = null
+        }
+      }, [repoName])
+
+      try {
+        var searchHead = h(
+          'div',
+          { className: 'gitbar-pr-head', key: 'search-head' },
+          h(
+            'span',
+            { className: 'gitbar-repo-section-title' },
+            t('githubSearchTitle') + (view.applied !== '' && view.totalCount > 0 ? ' · ' + String(view.totalCount) : '')
+          ),
+          h('span', { className: 'gitbar-spacer' })
+        )
+        var searchInput = h('input', {
+          type: 'text',
+          className: 'gitbar-pr-search',
+          autoComplete: 'off',
+          spellCheck: false,
+          value: view.query,
+          placeholder: t('githubSearchPlaceholder'),
+          'aria-label': t('githubSearchPlaceholder'),
+          onChange: function (event) {
+            setView(function (previous) {
+              return Object.assign({}, previous, { query: event && event.target ? event.target.value : '' })
+            })
+          },
+          onKeyDown: function (event) {
+            if (event && (event.key === 'Enter' || event.keyCode === 13)) runSearch(repoName, view.query, { page: 1 })
+          }
+        })
+        var searchButton = h(
+          'button',
+          {
+            type: 'button',
+            className: 'gitbar-btn gitbar-github-btn',
+            disabled: view.pending || toText(view.query).trim() === '',
+            onClick: function () { runSearch(repoName, view.query, { page: 1 }) }
+          },
+          view.pending ? t('loading') : t('githubSearchAction')
+        )
+        var searchList = null
+        if (view.error) {
+          searchList = h(
+            'div',
+            { className: 'gitbar-pr-error', key: 'search-error', role: 'alert' },
+            h('span', null, githubLoadErrorText(t, view.error, 'githubSearchFail')),
+            view.detail ? h('div', { className: 'gitbar-repo-hint' }, view.detail) : null
+          )
+        } else if (view.pending) {
+          searchList = h('div', { className: 'gitbar-repo-hint', key: 'search-loading' }, t('loading'))
+        } else if (view.applied !== '' && view.items.length === 0) {
+          searchList = h('div', { className: 'gitbar-repo-hint', key: 'search-empty' }, t('githubSearchEmpty'))
+        } else if (view.items.length > 0) {
+          searchList = h(
+            'div',
+            { className: 'gitbar-pr-list', key: 'search-list' },
+            view.items.map(function (item, index) {
+              return h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-search-hit',
+                  key: 'hit-' + index + '-' + toText(item && item.path),
+                  title: toText(item && item.htmlUrl),
+                  onClick: function () { openHit(item) }
+                },
+                h('span', { className: 'gitbar-search-path' }, toText(item && item.path)),
+                Array.isArray(item && item.fragments) && item.fragments.length > 0
+                  ? h(
+                    'span',
+                    { className: 'gitbar-search-frag' },
+                    item.fragments.map(function (fragment, fragmentIndex) {
+                      return h('code', { className: 'gitbar-search-code', key: 'frag-' + fragmentIndex }, fragment)
+                    })
+                  )
+                  : null
+              )
+            })
+          )
+        }
+        var searchMore = view.hasMore && !view.pending && !view.error
+          ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-btn gitbar-github-btn gitbar-pr-more',
+              disabled: view.morePending,
+              onClick: function () {
+                if (view.morePending || !view.hasMore) return
+                runSearch(repoName, view.applied, { page: view.page + 1, append: true })
+              }
+            },
+            view.morePending ? t('loading') : t('githubSearchLoadMore')
+          )
+          : null
+        return h(
+          'div',
+          { className: 'gitbar-repo-section gitbar-pr-section gitbar-search-section' },
+          searchHead,
+          view.notice ? h('div', { className: 'gitbar-pr-notice', role: 'status' }, view.notice) : null,
+          h('div', { className: 'gitbar-search-bar' }, searchInput, searchButton),
+          searchList,
+          searchMore
+        )
+      } catch (error) {
+        return h('div', { className: 'gitbar-repo-section gitbar-pr-section' }, h('div', { className: 'gitbar-repo-hint' }, t('error')))
+      }
+    }
+
     /** GitHub releases (read-only). Own state so loading never re-renders the account page. */
     function RepoReleasesSection(props) {
       var t = props.t || translate
@@ -9638,6 +9882,13 @@ window.__ModuleLoader__.load({
         repoDetailBody.push(
           h(RepoIssuesSection, {
             key: 'issues-' + (toText(detailRepo.fullName) || detailName),
+            t: t,
+            repoName: toText(detailRepo.fullName) || detailName
+          })
+        )
+        repoDetailBody.push(
+          h(RepoSearchSection, {
+            key: 'search-' + (toText(detailRepo.fullName) || detailName),
             t: t,
             repoName: toText(detailRepo.fullName) || detailName
           })
@@ -12418,6 +12669,13 @@ window.__ModuleLoader__.load({
       '.gitbar-pr-main{display:flex;align-items:baseline;gap:6px;padding:0;border:none;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit}',
       '.gitbar-pr-number{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-release-tag{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-search-bar{display:flex;gap:6px;align-items:center}',
+      '.gitbar-search-bar .gitbar-pr-search{flex:1 1 auto;min-width:0}',
+      '.gitbar-search-hit{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;padding:5px 6px;border:none;border-radius:6px;background:transparent;color:inherit;font:inherit;cursor:pointer}',
+      '.gitbar-search-hit:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+      '.gitbar-search-path{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--dsw-alias-brand-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}',
+      '.gitbar-search-frag{display:flex;flex-direction:column;gap:1px;min-width:0}',
+      '.gitbar-search-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--dsw-alias-label-secondary);white-space:pre-wrap;word-break:break-all}',
       '.gitbar-release-filters{display:flex;gap:4px;flex-wrap:wrap;align-items:center}',
       '.gitbar-pr-title{font-size:12px;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.gitbar-pr-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:10.5px;color:var(--dsw-alias-label-secondary)}',
@@ -16767,6 +17025,8 @@ window.__ModuleLoader__.load({
       if (safe === 'not-actionable') return t('githubRunActionFail')
       if (safe === 'bad-action') return t('githubRunActionFail')
       if (safe === 'issues-disabled') return t('githubIssuesDisabled')
+      if (safe === 'missing-query' || safe === 'bad-query') return t('githubSearchEmpty')
+      if (safe === 'query-too-long') return t('githubTextTooLong')
       if (safe === 'payload-too-large') return t('githubPayloadTooLarge')
       if (safe === 'timeout') return t('githubTimeout')
       if (safe === 'not-signed-in') return t('githubReposSignIn')
@@ -23547,7 +23807,8 @@ window.__ModuleLoader__.load({
           RepoActionsSection: RepoActionsSection,
           RepoReleasesSection: RepoReleasesSection,
           BranchPicker: BranchPicker,
-          StashView: StashView
+          StashView: StashView,
+          RepoSearchSection: RepoSearchSection
         },
         enumerable: false
       })

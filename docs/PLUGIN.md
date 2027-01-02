@@ -112,6 +112,7 @@
 | `GET /dsh-git-bar/github/issue?name=owner/repo&number=12` | 单个 Issue 详情：摘要字段（`comments` 保持数字计数）+ `body`、`commentList`（最多 50 条评论：author/body/createdAt/htmlUrl）、`commentsError`；PR 编号返回 `not-an-issue`，不存在 `issue-not-found`；10s 读缓存 |
 | `GET /dsh-git-bar/github/actions/runs?name=owner/repo&page=1` | GitHub Actions 运行只读列表：每页 10 条，字段 id/runNumber/attempt/name/title/event/status/conclusion/branch/headSha/htmlUrl/createdAt/updatedAt，返回 page/hasMore/totalCount；10s 读缓存 |
 | `GET /dsh-git-bar/github/actions/run?name=owner/repo&runId=100` | 单个 Actions 运行详情（runId 接受 1–20 位正整数且 ≤ `Number.MAX_SAFE_INTEGER`，覆盖当前 GitHub 约 10^10 级大整数 run ID；超过安全整数上限明确返回 `bad-number`）：run 摘要 + `jobs`（id/name/status/conclusion/startedAt/completedAt/htmlUrl/steps[]）与 `jobsError`；不存在 `run-not-found`；10s 读缓存 |
+| `GET /dsh-git-bar/github/search?name=owner/repo&q=term&page=1` | 仓库内代码搜索：自动加 `repo:owner/repo` 限定，每页 20 条，返回 `items`（path/name/htmlUrl/repo/fragments[]）与 totalCount/incomplete；空查询 `missing-query`、超长 `query-too-long`、422 `bad-query`、403/429 `rate-limit`；10s 读缓存 |
 | `GET /dsh-git-bar/github/releases?name=owner/repo&page=1` | GitHub Releases 只读列表：每页 10 条，返回 `releases`（id/tagName/name/body（最多 20000 字符）/draft/prerelease/author/publishedAt/createdAt/htmlUrl）与 page/perPage/hasMore；`bad-repo` 校验；10s 读缓存 |
 | `GET /dsh-git-bar/github/pr/detail?name=owner/repo&number=9` | 单个 PR 详情：摘要字段 + `body`、`baseDefault`、`files`（最多 50：filename/status/additions/deletions/blobUrl）、`checks`（head sha 的 check-runs，最多 20：name/status/conclusion/htmlUrl）；文件或检查接口失败不影响主体；用于合并前 mergeable 预检与行内详情 |
 | `GET /dsh-git-bar/github/pr/comments?name=owner/repo&number=9` | PR 讨论只读视图：`comments`（issue 评论，最多 50：author/body/createdAt/htmlUrl）与 `reviews`（评审，最多 30：author/state/body/submittedAt/htmlUrl）及 `reviewsError`；服务端 10s 读缓存，客户端 15s 缓存并可点「刷新」 |
@@ -210,7 +211,7 @@ dsh-git-bar/                # ← 仓库根 = npm 包
 - 写请求保护：所有非 GET/HEAD 路由要求 `Origin` 与 `Host` 同源（http/https），并拒绝 `Sec-Fetch-Site: cross-site`；
   无 Origin、`Origin: null`、非 http(s) 的桌面端来源放行。声明的 `Content-Length` 超过 512KB 直接返回 413
   `payload-too-large`（PR 路由对 chunked 超限 body 也返回同一原因）；GitHub 内容路径拒绝 `.`/`..` 段。
-- GitHub 只读缓存：`github/repos|repo|tree|file|profile|activity|contributions|pulls|pr/detail|pr/comments|issues|issue|actions/runs|actions/run|releases` 走 10 秒内存缓存
+- GitHub 只读缓存：`github/repos|repo|tree|file|profile|activity|contributions|pulls|pr/detail|pr/comments|issues|issue|actions/runs|actions/run|releases|search` 走 10 秒内存缓存
   （仅 `ok:true`，按 URL 键），任何非 GET 清空；`github/repo?fresh=1` 绕过。`DSH_GIT_BAR_DISABLE_ROUTE_CACHE=1`
   同时关闭这层缓存。
 

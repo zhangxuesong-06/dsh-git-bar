@@ -170,6 +170,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 01-02 | v2.5.3 | **客户端渲染+交互测试**：微型 React 挂载 Issues/PR/Actions 并点击按钮断言请求；补错误映射/预检/keepDetail/410；18 测试文件 |
 | 01-02 | v2.6.0 | **本地分支合并**：`POST /merge`（冲突保留、拒绝 detached/未知分支/注入）；分支列表「合并到当前」二次确认；daily/client-render/契约测试；MINOR |
 | 01-02 | v2.7.0 | **Stash 预览**：`GET /stash/diff`（含 untracked 回退、200KB 截断）；stash 行「查看/收起」；daily/client-render/契约测试；MINOR |
+| 01-02 | v2.8.0 | **代码搜索**：`GET /github/search`（repo 限定、20/页、bad-query/rate-limit 映射）；仓库详情搜索框 + 命中片段；pulls/client-render/契约测试；MINOR |
 
 ## 4. 关键决策（含理由）
 

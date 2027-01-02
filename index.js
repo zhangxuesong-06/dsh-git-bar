@@ -4521,6 +4521,61 @@ function githubRunId(value) {
   return text
 }
 
+/** Search code inside one repository (GitHub code search). */
+async function githubCodeSearch(ctx, fullName, rawQuery, requestedPage) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(fullName)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const term = typeof rawQuery === 'string' ? rawQuery.trim() : ''
+  if (term === '') return { ok: false, reason: 'missing-query' }
+  if (term.length > 256) return { ok: false, reason: 'query-too-long' }
+  const page = Math.max(1, Math.min(100, Number(requestedPage) || 1))
+  const perPage = 20
+  const scope = `repo:${name}`
+  const q = encodeURIComponent(`${scope} ${term}`)
+  const result = await githubRequest(`/search/code?q=${q}&per_page=${perPage}&page=${page}`, { token: access.token })
+  if (!result.ok) {
+    const status = result.status ?? 0
+    return {
+      ok: false,
+      reason:
+        status === 422
+          ? 'bad-query'
+          : status === 403 || status === 429
+            ? 'rate-limit'
+            : (result.reason ?? 'http-error'),
+      detail: result.detail ?? '',
+      status,
+    }
+  }
+  const data = result.data && typeof result.data === 'object' ? result.data : {}
+  const items = (Array.isArray(data.items) ? data.items : [])
+    .filter((item) => item && typeof item === 'object')
+    .map((item) => ({
+      path: asText(item.path),
+      name: asText(item.name),
+      htmlUrl: asText(item.html_url),
+      repo: asText(item.repository && item.repository.full_name),
+      fragments: (Array.isArray(item.text_matches) ? item.text_matches : [])
+        .map((match) => asText(match && match.fragment))
+        .filter((fragment) => fragment !== '')
+        .slice(0, 3)
+        .map((fragment) => clipText(fragment)),
+    }))
+    .filter((item) => item.path !== '' && item.htmlUrl !== '')
+  return {
+    ok: true,
+    repo: name,
+    q: term,
+    page,
+    perPage,
+    totalCount: Number(data.total_count) || 0,
+    incomplete: data.incomplete_results === true,
+    items,
+  }
+}
+
 /** Shape one GitHub release row. */
 function githubReleaseSummary(release) {
   const item = release && typeof release === 'object' ? release : {}
@@ -6801,7 +6856,7 @@ async function handle(ctx, req, res) {
         send(200, await githubStatus(ctx))
         return
       }
-      const githubReadSteps = new Set(['repos', 'repo', 'tree', 'file', 'profile', 'activity', 'contributions', 'clone/status', 'network', 'client-log', 'gh', 'pulls', 'pr/detail', 'pr/comments', 'issues', 'issue', 'actions/runs', 'actions/run', 'releases'])
+      const githubReadSteps = new Set(['repos', 'repo', 'tree', 'file', 'profile', 'activity', 'contributions', 'clone/status', 'network', 'client-log', 'gh', 'pulls', 'pr/detail', 'pr/comments', 'issues', 'issue', 'actions/runs', 'actions/run', 'releases', 'search'])
       const githubReadMethod = req.method === 'GET' || req.method === 'HEAD'
       if (req.method !== 'POST' && !(githubReadMethod && githubReadSteps.has(step))) {
         send(405, { ok: false, reason: 'method-not-allowed' })
@@ -7021,6 +7076,20 @@ async function handle(ctx, req, res) {
           200,
           await cachedGithubRead('gh-actions-run|' + url.search, () =>
             githubActionsRunDetail(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('runId') ?? ''),
+          ),
+        )
+        return
+      }
+      if (step === 'search') {
+        send(
+          200,
+          await cachedGithubRead('gh-search|' + url.search, () =>
+            githubCodeSearch(
+              ctx,
+              url.searchParams.get('name') ?? '',
+              url.searchParams.get('q') ?? '',
+              url.searchParams.get('page') ?? '1',
+            ),
           ),
         )
         return

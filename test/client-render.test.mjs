@@ -459,6 +459,37 @@ const issueDetail = {
   mounted.runtime.unmount()
 }
 
+// ── Code search: typing + searching renders the hits ───────────────────────
+{
+  requests.length = 0
+  router = (url) => {
+    if (url.includes('/dsh-git-bar/github/search')) {
+      return {
+        ok: true,
+        totalCount: 1,
+        page: 1,
+        items: [{ path: 'src/a.js', htmlUrl: 'https://github.com/o/r/blob/main/src/a.js', fragments: ['const needle = 1'] }],
+      }
+    }
+    return { ok: false, reason: 'not-mocked' }
+  }
+  const mounted = mount('RepoSearchSection', { repoName: 'o/r' })
+  await mounted.settle()
+  const inputs = findAll(mounted.tree(), (node) => node.type === 'input')
+  check('render search: the input is rendered', inputs.length === 1, String(inputs.length))
+  inputs[0].props.onChange({ target: { value: 'needle' } })
+  await mounted.settle()
+  const searchButton = buttonWithText(mounted.tree(), 'githubSearchAction')
+  check('render search: the button enables after typing', searchButton.length === 1 && searchButton[0].props.disabled === false, String(searchButton.length))
+  searchButton[0].props.onClick({})
+  await mounted.settle()
+  const calls = requests.filter((entry) => entry.url.includes('/github/search'))
+  check('render search: the query is sent', calls.length === 1 && /q=needle/.test(calls[0].url), JSON.stringify(calls))
+  const hits = byClass(mounted.tree(), 'gitbar-search-hit')
+  check('render search: the hit renders with its path', hits.length === 1 && textOf(hits[0]).includes('src/a.js'), String(hits.length))
+  mounted.runtime.unmount()
+}
+
 const failed = results.filter((entry) => !entry.ok)
 console.log(JSON.stringify(results, null, 2))
 console.log(failed.length === 0 ? 'ALL CHECKS PASSED' : `FAILED: ${failed.map((entry) => entry.name).join(', ')}`)
