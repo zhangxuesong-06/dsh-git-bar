@@ -42,6 +42,7 @@ window.__ModuleLoader__.load({
     var DIFF_URL = '/dsh-git-bar/diff'
     var BRANCHES_URL = '/dsh-git-bar/branches'
     var SWITCH_URL = '/dsh-git-bar/switch'
+    var MERGE_URL = '/dsh-git-bar/merge'
     var COMMIT_URL = '/dsh-git-bar/commit'
     var COMMIT_DIFF_URL = '/dsh-git-bar/commit-diff'
     var AUTO_COMMIT_URL = '/dsh-git-bar/auto-commit'
@@ -837,6 +838,14 @@ window.__ModuleLoader__.load({
       branchRename: '重命名当前分支',
       branchRenameAction: '重命名',
       branchDelete: '删除分支',
+      branchMerge: '合并到当前',
+      branchMergeConfirm: '确认合并',
+      mergeDone: '已合并 {branch} 到当前分支',
+      mergeFastForward: '已快进合并 {branch}',
+      mergeConflicts: '合并产生冲突：请在文件列表里解决后提交',
+      mergeDetached: '游离 HEAD 下不能合并',
+      mergeUnknownBranch: '分支不存在',
+      mergeFailed: '合并失败',
       branchDeleteConfirm: '确认删除',
       branchForceDelete: '强制删除未合并分支',
       branchCreated: '已创建分支 {name}',
@@ -1616,6 +1625,14 @@ window.__ModuleLoader__.load({
       branchRename: 'Rename current branch',
       branchRenameAction: 'Rename',
       branchDelete: 'Delete branch',
+      branchMerge: 'Merge into current',
+      branchMergeConfirm: 'Confirm merge',
+      mergeDone: 'Merged {branch} into the current branch',
+      mergeFastForward: 'Fast-forwarded to {branch}',
+      mergeConflicts: 'Merge produced conflicts; resolve them from the file list',
+      mergeDetached: 'Cannot merge while HEAD is detached',
+      mergeUnknownBranch: 'Branch not found',
+      mergeFailed: 'Merge failed',
       branchDeleteConfirm: 'Confirm delete',
       branchForceDelete: 'Force delete unmerged branch',
       branchCreated: 'Created branch {name}',
@@ -12841,6 +12858,8 @@ window.__ModuleLoader__.load({
       '.gitbar-stash-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
       '.gitbar-picker-row{display:flex;align-items:center;gap:4px}',
       '.gitbar-picker-row .gitbar-branchrow{flex:1 1 auto;min-width:0}',
+      '.gitbar-branchmerge{height:22px;padding:0 6px;border:1px solid var(--dsw-alias-border-l1);border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:10.5px;cursor:pointer}',
+      '.gitbar-branchmerge-confirm{border-color:var(--dsw-alias-state-warn-primary);color:var(--dsw-alias-state-warn-primary)}',
       '.gitbar-branchdel{flex:0 0 auto;height:24px;padding:0 6px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;cursor:pointer}',
       '.gitbar-branchdel:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-state-error-primary)}',
       '.gitbar-branchdel-confirm{color:var(--dsw-alias-state-error-primary);border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 40%, transparent)}',
@@ -13664,6 +13683,15 @@ window.__ModuleLoader__.load({
       var branchQueryHook = useState('')
       var branchQueryState = branchQueryHook[0]
       var setBranchQueryState = branchQueryHook[1]
+      var mergeConfirmHook = useState('')
+      var mergeConfirm = mergeConfirmHook[0]
+      var setMergeConfirm = mergeConfirmHook[1]
+      var mergeNoticeHook = useState('')
+      var mergeNotice = mergeNoticeHook[0]
+      var setMergeNotice = mergeNoticeHook[1]
+      var mergeErrorHook = useState(null)
+      var mergeError = mergeErrorHook[0]
+      var setMergeError = mergeErrorHook[1]
 
       useEffect(function () {
         alive.current = true
@@ -13835,6 +13863,44 @@ window.__ModuleLoader__.load({
         })
       }
 
+      function mergeInto(branchName) {
+        var name = toText(branchName)
+        if (name === '' || actionBusy !== '') return
+        if (mergeConfirm !== name) {
+          setMergeConfirm(name)
+          setMergeNotice('')
+          setMergeError(null)
+          return
+        }
+        setMergeConfirm('')
+        setMergeNotice('')
+        setMergeError(null)
+        setActionBusy('merge:' + name)
+        requestJson(
+          withQuery(MERGE_URL, [{ key: 'session', value: sessionId }]),
+          { method: 'POST', body: JSON.stringify({ branch: name }) },
+          function (result) {
+            if (!alive.current) return
+            setActionBusy('')
+            setReload(function (value) { return value + 1 })
+            if (result && result.ok === true) {
+              setMergeNotice(toText(t(result.fastForward ? 'mergeFastForward' : 'mergeDone')).replace('{branch}', name))
+              try {
+                if (typeof props.onSwitched === 'function') props.onSwitched()
+              } catch (error) {
+                /* ignore */
+              }
+              return
+            }
+            setMergeError({
+              reason: toText(result && result.reason) || 'merge-failed',
+              detail: toText(result && result.detail),
+              files: Array.isArray(result && result.files) ? result.files : []
+            })
+          }
+        )
+      }
+
       function createTag() {
         var name = toText(tagName).trim()
         if (name === '' || tagBusy) return
@@ -13917,6 +13983,24 @@ window.__ModuleLoader__.load({
                 isPending ? h('span', { className: 'gitbar-busy', 'aria-hidden': 'true' }) : null,
                 h('span', { className: 'gitbar-branchrow-when' }, toText(branch.when))
               ),
+              !isCurrent
+                ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'gitbar-branchmerge' + (mergeConfirm === name ? ' gitbar-branchmerge-confirm' : ''),
+                    title: t('branchMerge'),
+                    'aria-label': t('branchMerge'),
+                    disabled: actionBusy !== '',
+                    onClick: function (boundName) {
+                      return function () {
+                        mergeInto(boundName)
+                      }
+                    }(name)
+                  },
+                  mergeConfirm === name ? t('branchMergeConfirm') : t('branchMerge')
+                )
+                : null,
               !isCurrent
                 ? h(
                   'button',
@@ -14157,6 +14241,23 @@ window.__ModuleLoader__.load({
           ),
           tagError ? h('div', { className: 'gitbar-branchops-error', role: 'alert' }, tagError) : null,
           tagNotice ? h('div', { className: 'gitbar-branchops-notice', role: 'status' }, tagNotice) : null,
+          mergeError
+            ? h(
+              'div',
+              { className: 'gitbar-branchops-error', role: 'alert' },
+              toText(mergeError.reason) === 'conflicts'
+                ? t('mergeConflicts')
+                : toText(mergeError.reason) === 'detached'
+                  ? t('mergeDetached')
+                  : toText(mergeError.reason) === 'unknown-branch'
+                    ? t('mergeUnknownBranch')
+                    : t('mergeFailed'),
+              mergeError.files.length > 0
+                ? h('div', { className: 'gitbar-branchops-hint' }, mergeError.files.slice(0, 8).join(' · '))
+                : null
+            )
+            : null,
+          mergeNotice ? h('div', { className: 'gitbar-branchops-notice', role: 'status' }, mergeNotice) : null,
           tags.length > 0
             ? h(
               'div',
@@ -23371,7 +23472,8 @@ window.__ModuleLoader__.load({
           RepoIssuesSection: RepoIssuesSection,
           RepoPullsSection: RepoPullsSection,
           RepoActionsSection: RepoActionsSection,
-          RepoReleasesSection: RepoReleasesSection
+          RepoReleasesSection: RepoReleasesSection,
+          BranchPicker: BranchPicker
         },
         enumerable: false
       })

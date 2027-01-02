@@ -632,6 +632,16 @@ check(
   'client-render.test.mjs missing',
 )
 check(
+  'host+client: local branches can be merged into the current one',
+  /async function mergeBranch\(root, payload = \{\}\)/.test(host)
+    && /action === 'merge'/.test(host)
+    && /already-current/.test(host)
+    && /function mergeInto/.test(client)
+    && /MERGE_URL/.test(client)
+    && /branchMergeConfirm/.test(client),
+  'local merge missing',
+)
+check(
   'client: issue comment button passes the row issue number (regression)',
   /onClick: function \(\) \{ submitIssueComment\(issueNumber\) \}/.test(client)
     && !/submitIssueComment\(number\) \}/.test(client)

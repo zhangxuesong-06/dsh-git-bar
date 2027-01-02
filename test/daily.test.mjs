@@ -10,7 +10,7 @@ for (const key of Object.keys(process.env)) {
 // stash save/list/apply/drop, tags, cherry-pick and revert, against a real
 // temporary repository.
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -77,6 +77,39 @@ const Q = '?session=s1'
   check('branch: invalid name refused', bad.ok === false && bad.reason === 'bad-branch', JSON.stringify(bad))
   const renamed = await ask(dir, `/dsh-git-bar/branch/rename${Q}`, 'POST', { from: 'feat/a', to: 'feat/b' })
   check('branch: rename', renamed.ok === true && sh(dir, ['branch', '--list', 'feat/b']).includes('feat/b'), JSON.stringify(renamed))
+  // ── merge ──────────────────────────────────────────────────────────────
+  sh(dir, ['checkout', '-b', 'merge-src'])
+  writeFileSync(join(dir, 'merged.txt'), 'from merge-src\n')
+  sh(dir, ['add', '-A'])
+  sh(dir, ['commit', '-m', 'merge source'])
+  sh(dir, ['checkout', 'main'])
+  const merged = await ask(dir, `/dsh-git-bar/merge${Q}`, 'POST', { branch: 'merge-src' })
+  check('merge: fast-forward merges the branch', merged.ok === true && merged.fastForward === true && existsSync(join(dir, 'merged.txt')), JSON.stringify(merged))
+  const sameBranch = await ask(dir, `/dsh-git-bar/merge${Q}`, 'POST', { branch: 'main' })
+  check('merge: current branch refused', sameBranch.ok === false && sameBranch.reason === 'already-current', JSON.stringify(sameBranch))
+  const unknownMerge = await ask(dir, `/dsh-git-bar/merge${Q}`, 'POST', { branch: 'nope' })
+  check('merge: unknown branch refused', unknownMerge.ok === false && unknownMerge.reason === 'unknown-branch', JSON.stringify(unknownMerge))
+  const badMergeName = await ask(dir, `/dsh-git-bar/merge${Q}`, 'POST', { branch: '--upload-pack=x' })
+  check('merge: option-like name refused', badMergeName.ok === false && badMergeName.reason === 'invalid-branch', JSON.stringify(badMergeName))
+  const missingMerge = await ask(dir, `/dsh-git-bar/merge${Q}`, 'POST', {})
+  check('merge: missing branch refused', missingMerge.ok === false && missingMerge.reason === 'missing-branch', JSON.stringify(missingMerge))
+
+  // A conflicting merge must stay in the tree with a readable reason.
+  sh(dir, ['checkout', '-b', 'conflict-a'])
+  writeFileSync(join(dir, 'a.js'), 'from conflict-a\n')
+  sh(dir, ['commit', '-am', 'conflict a'])
+  sh(dir, ['checkout', 'main'])
+  writeFileSync(join(dir, 'a.js'), 'from main\n')
+  sh(dir, ['commit', '-am', 'conflict main'])
+  const conflicted = await ask(dir, `/dsh-git-bar/merge${Q}`, 'POST', { branch: 'conflict-a' })
+  check(
+    'merge: conflicts are reported with the conflicted files',
+    conflicted.ok === false && conflicted.reason === 'conflicts' && Array.isArray(conflicted.files) && conflicted.files.includes('a.js'),
+    JSON.stringify(conflicted),
+  )
+  check('merge: conflicted file stays for resolution', sh(dir, ['status', '--porcelain']).includes('a.js'), 'missing conflict marker')
+  sh(dir, ['merge', '--abort'])
+
   const current = await ask(dir, `/dsh-git-bar/branch/delete${Q}`, 'POST', { name: 'main' })
   check('branch: current branch refused', current.ok === false && current.reason === 'current-branch', JSON.stringify(current))
 

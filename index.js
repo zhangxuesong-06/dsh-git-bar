@@ -1356,6 +1356,31 @@ export function installWorktreeHooks(ctx) {
   })
 }
 
+/** Merge one local branch into the current one; conflicts stay in the tree. */
+async function mergeBranch(root, payload = {}) {
+  const raw = typeof payload.branch === 'string' ? payload.branch.trim() : ''
+  if (raw === '') return { ok: false, reason: 'missing-branch' }
+  if (raw.startsWith('-') || raw.length > 255 || /[\s~^:?*\[\\]/.test(raw)) return { ok: false, reason: 'invalid-branch' }
+  const head = await git(root, ['rev-parse', '--abbrev-ref', 'HEAD'])
+  if (head.failed) return { ok: false, reason: 'git-error', detail: clipText(head.err || head.out) }
+  const current = head.out.trim()
+  if (current === 'HEAD') return { ok: false, reason: 'detached' }
+  if (current === raw) return { ok: false, reason: 'already-current', detail: current }
+  const exists = await git(root, ['show-ref', '--verify', '--quiet', `refs/heads/${raw}`])
+  if (exists.failed) return { ok: false, reason: 'unknown-branch' }
+  const status = await git(root, ['status', '--porcelain=v1', '-z', '-uall'])
+  if (parseStatus(status.out).some((file) => file.conflicted)) return { ok: false, reason: 'conflicts' }
+  const merged = await git(root, ['merge', '--no-edit', raw])
+  if (merged.failed) {
+    const after = await git(root, ['status', '--porcelain=v1', '-z', '-uall'])
+    const conflicted = parseStatus(after.out).filter((file) => file.conflicted).map((file) => file.path)
+    if (conflicted.length > 0) return { ok: false, reason: 'conflicts', files: conflicted.slice(0, 50), detail: clipText(merged.out || merged.err) }
+    return { ok: false, reason: 'merge-failed', detail: clipText(merged.err || merged.out) }
+  }
+  const summary = String(merged.out || '').trim().split('\n').filter(Boolean)
+  return { ok: true, branch: raw, current, fastForward: /Fast-forward/i.test(merged.out || ''), summary: clipText(summary[0] || '') }
+}
+
 /** Switch the work tree to a local branch; every refusal carries its reason. */
 async function switchBranch(root, requested, options = {}) {
   if (typeof requested !== 'string' || requested.length === 0) return { ok: false, reason: 'missing-branch' }
@@ -7176,6 +7201,20 @@ async function handle(ctx, req, res) {
         return
       }
       send(200, await detachTo(root, payload.detach))
+      return
+    }
+
+    if (action === 'merge') {
+      if (req.method !== 'POST') {
+        send(405, { ok: false, reason: 'method-not-allowed' })
+        return
+      }
+      const root = await repositoryRoot(resolveCwd(ctx, url))
+      if (!root) {
+        send(200, { ok: false, reason: 'not-a-repository' })
+        return
+      }
+      send(200, await mergeBranch(root, await readPayload(req)))
       return
     }
 

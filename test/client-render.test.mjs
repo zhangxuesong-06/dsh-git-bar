@@ -376,6 +376,61 @@ const issueDetail = {
   mounted.runtime.unmount()
 }
 
+// ── Branch picker: merging needs a second click and posts the branch ───────
+{
+  requests.length = 0
+  let branches = [
+    { name: 'main', current: true, upstream: 'origin/main', subject: 'base', when: 'now' },
+    { name: 'feat/x', current: false, upstream: '', subject: 'work', when: '1d' },
+  ]
+  let mergeOk = true
+  router = (url) => {
+    if (url.includes('/dsh-git-bar/branches')) return { ok: true, current: 'main', branches }
+    if (url.includes('/dsh-git-bar/tags')) return { ok: true, tags: [] }
+    if (url.includes('/dsh-git-bar/merge')) {
+      if (mergeOk) {
+        branches = [
+          { name: 'main', current: true, upstream: 'origin/main', subject: 'merged', when: 'now' },
+          { name: 'feat/x', current: false, upstream: '', subject: 'work', when: '1d' },
+        ]
+        return { ok: true, branch: 'feat/x', current: 'main', fastForward: true }
+      }
+      return { ok: false, reason: 'conflicts', files: ['a.js'], detail: '' }
+    }
+    return { ok: false, reason: 'not-mocked' }
+  }
+  const mounted = mount('BranchPicker', { sessionId: 's1' })
+  await mounted.settle()
+  const first = buttonWithText(mounted.tree(), 'branchMerge')
+  check('render branches: the merge button is rendered', first.length === 1, String(first.length))
+  first[0].props.onClick({})
+  await mounted.settle()
+  const beforeConfirm = requests.filter((entry) => entry.method === 'POST' && entry.url.includes('/dsh-git-bar/merge'))
+  check('render branches: the first click only asks for confirmation', beforeConfirm.length === 0, JSON.stringify(beforeConfirm))
+  const confirm = buttonWithText(mounted.tree(), 'branchMergeConfirm')
+  check('render branches: the confirm button appears', confirm.length === 1, String(confirm.length))
+  confirm[0].props.onClick({})
+  await mounted.settle()
+  const posted = requests.filter((entry) => entry.method === 'POST' && entry.url.includes('/dsh-git-bar/merge'))
+  check(
+    'render branches: confirming posts the merge for that branch',
+    posted.length === 1 && /"branch":"feat\/x"/.test(posted[0].body),
+    JSON.stringify(posted),
+  )
+  check('render branches: success shows the fast-forward notice', byClass(mounted.tree(), 'gitbar-branchops-notice').length >= 1, String(byClass(mounted.tree(), 'gitbar-branchops-notice').length))
+
+  // Conflict path reports an actionable error instead of a generic one.
+  mergeOk = false
+  const again = buttonWithText(mounted.tree(), 'branchMerge')
+  again[0].props.onClick({})
+  await mounted.settle()
+  const confirmAgain = buttonWithText(mounted.tree(), 'branchMergeConfirm')
+  confirmAgain[0].props.onClick({})
+  await mounted.settle()
+  check('render branches: conflicts use the conflict message', byClass(mounted.tree(), 'gitbar-branchops-error').length >= 1, String(byClass(mounted.tree(), 'gitbar-branchops-error').length))
+  mounted.runtime.unmount()
+}
+
 const failed = results.filter((entry) => !entry.ok)
 console.log(JSON.stringify(results, null, 2))
 console.log(failed.length === 0 ? 'ALL CHECKS PASSED' : `FAILED: ${failed.map((entry) => entry.name).join(', ')}`)

@@ -1,6 +1,6 @@
 # dsh-git-bar · DSH 的 Git 胶囊
 
-给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）Web GUI 加一枚**会话标题栏右上角的 Git 胶囊**：一眼看到当前工作区的分支与改动，点开看改动文件、最近提交，点分支名看**带连线泳道的 Git 图谱**并切分支/切版本，点文件把差异送进**右侧栏审查**。
+给 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）Web GUI 加一枚**会话标题栏右上角的 Git 胶囊**：一眼看到当前工作区的分支与改动，点开看改动文件、最近提交，点分支名看**带连线泳道的 Git 图谱**并切分支/切版本，分支列表可一键把任意本地分支合并进当前分支，点文件把差异送进**右侧栏审查**。
 
 > 纯本地插件：不联网、不上传代码、不读凭据；只在本机用 `git` 读你的仓库，写操作仅限「切分支 / 检出某个提交（先确认）」。
 
@@ -49,10 +49,10 @@
 | **GitHub Issues** | 仓库详情内只读 Issues 区：open/closed、每页 30 条加载更多、本地筛选（标题/作者/标签/编号）、标签与评论数、新建 Issue、行内详情（正文（Markdown）/标签/评论/就地评论/跳转 GitHub 评论）；独立组件与状态 |
 | **GitHub Actions** | 仓库详情内只读 Actions 区：每页 10 条运行、状态/结论本地化（通过/失败/进行中/排队等）、流程名/分支/事件/时间、本地筛选（流程/分支/事件/状态）、加载更多、点击打开 GitHub Actions 页面；行内「详情」展开 jobs、耗时与步骤（每个步骤也显示自身耗时），job 可打开 GitHub 页面；运行行可一键「重新运行」/「取消运行」（取消需二次确认）；独立组件与状态 |
 | **GitHub Releases** | 仓库详情内只读 Releases 区：每页 10 条、加载更多、全部/正式/预发布/草稿状态 tab、本地筛选（标签/标题/作者/说明/状态）、tag/标题/草稿/预发布标记/作者/时间，行内「复制标签」一键复制 tag；「详情」以 Markdown 展开发布说明（空说明提示）；点击打开 GitHub Release 页面（被拦截时复制链接并提示）；独立组件与 10s 读缓存（含最多 20000 字符正文） |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@2.5.3` |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@2.6.0` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-2.5.3.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-2.6.0.tgz` |
 
 对应的工具调用：
 
