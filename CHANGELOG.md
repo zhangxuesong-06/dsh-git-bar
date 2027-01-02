@@ -3,6 +3,18 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.11.0] - 2027-01-02
+
+### 新增
+
+- **仓库 Fork**（MINOR：新增写操作入口）：仓库详情头部新增「Fork」按钮，点击 fork 到当前账号，成功后提示
+  「已 Fork 到 owner/name」；本身已是 fork 的仓库按钮禁用；422（例如已存在同名 fork）映射为「已是 fork 仓库」。
+- **只重跑失败作业**（补齐已有后端能力）：失败的 Actions 运行行新增「只重跑失败作业」，调用
+  `rerun_failed`，与「重新运行」「取消运行」并列。
+- Host：新增 `POST /dsh-git-bar/github/fork`（`{ name }`），调用 GitHub `POST /repos/{o}/{r}/forks`。
+- 测试：pulls 新增 fork 端点、映射、422、无效仓库四项；client-render 新增失败运行出现「只重跑失败作业」并发出
+  `rerun_failed` 的交互用例；契约测试补路由与 UI 检查。18 个测试文件全过。
+
 ## [2.10.0] - 2027-01-02
 
 ### 新增

@@ -828,6 +828,19 @@ queued(() => json({ message: 'Not Found' }, { status: 404 }))
 const starMissing = await ask('/dsh-git-bar/github/star', 'POST', { name: 'o/nope', star: true })
 check('star: 404 maps to bad-repo', starMissing.ok === false && starMissing.reason === 'bad-repo', JSON.stringify(starMissing))
 
+// ── repo fork ────────────────────────────────────────────────────────────
+queued((url, init) => {
+  check('fork: posts to the forks endpoint', url === 'https://api.github.com/repos/o/r/forks' && init.method === 'POST', url + ' ' + init.method)
+  return json({ full_name: 'me/r', html_url: 'https://github.com/me/r' }, { status: 202 })
+})
+const forked = await ask('/dsh-git-bar/github/fork', 'POST', { name: 'o/r' })
+check('fork: the new repository is mapped', forked.ok === true && forked.fork.fullName === 'me/r' && forked.fork.htmlUrl === 'https://github.com/me/r', JSON.stringify(forked))
+queued(() => json({ message: 'already exists' }, { status: 422 }))
+const forkRejected = await ask('/dsh-git-bar/github/fork', 'POST', { name: 'o/r' })
+check('fork: 422 maps to fork-rejected', forkRejected.ok === false && forkRejected.reason === 'fork-rejected', JSON.stringify(forkRejected))
+const forkBad = await ask('/dsh-git-bar/github/fork', 'POST', { name: 'nope' })
+check('fork: invalid repository is rejected', forkBad.ok === false && forkBad.reason === 'bad-repo', JSON.stringify(forkBad))
+
 // ── code search ──────────────────────────────────────────────────────────
 queued((url) => {
   check(

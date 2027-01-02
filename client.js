@@ -392,6 +392,10 @@ window.__ModuleLoader__.load({
       githubStarAdded: '已 Star',
       githubStarRemoved: '已取消 Star',
       githubStarFail: 'Star 操作失败',
+      githubFork: 'Fork',
+      githubForkAlready: '这已经是一个 fork 仓库',
+      githubForkDone: '已 Fork 到 {name}',
+      githubRunRerunFailed: '只重跑失败作业',
       githubRepoNotFound: '仓库不存在或无权访问',
       githubRepoBadName: '仓库名称不合法',
       githubRepoStatIssues: '开放 issue {n}',
@@ -1203,6 +1207,10 @@ window.__ModuleLoader__.load({
       githubStarAdded: 'Starred',
       githubStarRemoved: 'Star removed',
       githubStarFail: 'Could not change the star',
+      githubFork: 'Fork',
+      githubForkAlready: 'This repository is already a fork',
+      githubForkDone: 'Forked to {name}',
+      githubRunRerunFailed: 'Re-run failed jobs',
       githubRepoNotFound: 'Repository not found or not accessible',
       githubRepoBadName: 'Invalid repository name',
       githubRepoStatIssues: 'Open issues {n}',
@@ -8019,6 +8027,19 @@ window.__ModuleLoader__.load({
                       view.actionBusy === runId ? t('loading') : t('githubRunRerun')
                     )
                     : null,
+                  runStatus === 'completed' && conclusion === 'failure'
+                    ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'gitbar-btn gitbar-github-btn',
+                        disabled: view.actionBusy > 0,
+                        title: t('githubRunRerunFailed'),
+                        onClick: function () { submitRunAction(run, 'rerun_failed') }
+                      },
+                      t('githubRunRerunFailed')
+                    )
+                    : null,
                   runStatus === 'in_progress' || runStatus === 'queued'
                     ? h(
                       'button',
@@ -8843,6 +8864,10 @@ window.__ModuleLoader__.load({
       var starError = starErrorHook[0]
       var setStarError = starErrorHook[1]
       var starAbort = useRef(null)
+      var forkBusyHook = useState(false)
+      var forkBusy = forkBusyHook[0]
+      var setForkBusy = forkBusyHook[1]
+      var forkAbort = useRef(null)
       var statusAbort = useRef(null)
       var networkAbort = useRef(null)
       var profileAbort = useRef(null)
@@ -9188,6 +9213,34 @@ window.__ModuleLoader__.load({
         copyClientText(url, function (ok) {
           showNotice(t(ok ? 'githubRepoCopyCloneDone' : 'copyFailed'))
         })
+      }
+
+      function forkRepo(repo) {
+        var info = repo && typeof repo === 'object' ? repo : {}
+        var name = toText(info.fullName)
+        if (!name || forkBusy) return
+        setForkBusy(true)
+        setStarError('')
+        try {
+          if (forkAbort.current) forkAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        forkAbort.current = requestJson(
+          GITHUB_BASE + '/fork',
+          { method: 'POST', body: JSON.stringify({ name: name }) },
+          function (result) {
+            forkAbort.current = null
+            if (!alive.current) return
+            setForkBusy(false)
+            if (result && result.ok === true) {
+              var forkName = toText(result.fork && result.fork.fullName)
+              showNotice(toText(t('githubForkDone')).replace('{name}', forkName || name))
+              return
+            }
+            setStarError(toText(result && result.reason) || 'error')
+          }
+        )
       }
 
       function toggleRepoStar(repo) {
@@ -9969,6 +10022,20 @@ window.__ModuleLoader__.load({
               onClick: function () { toggleRepoStar(detailRepo) }
             },
             (detailRepo.starred === true ? '★ ' : '☆ ') + t(detailRepo.starred === true ? 'githubStarred' : 'githubStar')
+          )
+        )
+        detailActions.push(
+          h(
+            'button',
+            {
+              type: 'button',
+              key: 'fork',
+              className: 'gitbar-btn gitbar-github-btn',
+              disabled: forkBusy || detailRepo.fork === true,
+              title: detailRepo.fork === true ? t('githubForkAlready') : t('githubFork'),
+              onClick: function () { forkRepo(detailRepo) }
+            },
+            forkBusy ? t('loading') : t('githubFork')
           )
         )
         if (toText(detailRepo.homepage)) detailActions.push(h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', key: 'site', onClick: function () { openRepoHome(detailRepo) } }, t('githubRepoOpenSite')))
@@ -17255,6 +17322,7 @@ window.__ModuleLoader__.load({
       if (safe === 'bad-credentials') return t('githubBadCredentials')
       if (safe === 'bad-repo') return t('githubRepoNotFound')
       if (safe === 'review-rejected') return t('githubPrReviewRejected')
+      if (safe === 'fork-rejected') return t('githubForkAlready')
       if (safe === 'bad-event') return t('error')
       if (safe === 'bad-message') return t('githubNeedBody')
       if (safe === 'body-too-long' || safe === 'title-too-long') return t('githubTextTooLong')

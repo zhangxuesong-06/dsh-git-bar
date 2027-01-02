@@ -192,6 +192,10 @@ function buttonWithText(tree, text) {
   return findAll(tree, (node) => node.type === 'button' && textOf(node).includes(text))
 }
 
+function buttonWithExactText(tree, text) {
+  return findAll(tree, (node) => node.type === 'button' && textOf(node).trim() === text)
+}
+
 const issueList = {
   ok: true,
   issues: [
@@ -363,7 +367,7 @@ const issueDetail = {
   }
   const mounted = mount('RepoActionsSection', { repoName: 'o/r' })
   await mounted.settle()
-  const rerun = buttonWithText(mounted.tree(), 'githubRunRerun')
+  const rerun = buttonWithExactText(mounted.tree(), 'githubRunRerun')
   check('render actions: the rerun button is rendered', rerun.length === 1, String(rerun.length))
   rerun[0].props.onClick({})
   await mounted.settle()
@@ -488,7 +492,7 @@ const issueDetail = {
   }
   const mounted = mount('RepoActionsSection', { repoName: 'o/r' })
   await mounted.settle()
-  buttonWithText(mounted.tree(), 'githubRunRerun')[0].props.onClick({})
+  buttonWithExactText(mounted.tree(), 'githubRunRerun')[0].props.onClick({})
   await mounted.settle()
   const notice = byClass(mounted.tree(), 'gitbar-pr-notice')
   check(
@@ -496,6 +500,39 @@ const issueDetail = {
     notice.length >= 1 && textOf(notice[0]).includes('githubRunQueued'),
     JSON.stringify(notice.map((node) => textOf(node))),
   )
+  mounted.runtime.unmount()
+}
+
+// ── Actions: a failed run offers "re-run failed jobs" ──────────────────────
+{
+  requests.length = 0
+  const failedRun = {
+    id: 555,
+    runNumber: 9,
+    name: 'CI',
+    title: 'CI',
+    event: 'push',
+    status: 'completed',
+    conclusion: 'failure',
+    branch: 'main',
+    headSha: 'abc1234',
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:01:00Z',
+    htmlUrl: 'https://github.com/o/r/actions/runs/555',
+  }
+  router = (url) => {
+    if (url.includes('/github/actions/runs')) return { ok: true, runs: [failedRun], page: 1, hasMore: false, totalCount: 1 }
+    if (url.includes('/github/actions/act')) return { ok: true }
+    return { ok: false, reason: 'not-mocked' }
+  }
+  const mounted = mount('RepoActionsSection', { repoName: 'o/r' })
+  await mounted.settle()
+  const retry = buttonWithText(mounted.tree(), 'githubRunRerunFailed')
+  check('render actions: failed runs offer a failed-jobs re-run', retry.length === 1, String(retry.length))
+  retry[0].props.onClick({})
+  await mounted.settle()
+  const act = requests.filter((entry) => entry.method === 'POST' && entry.url.includes('/github/actions/act'))
+  check('render actions: the failed-jobs button posts rerun_failed', act.length === 1 && /"action":"rerun_failed"/.test(act[0].body), JSON.stringify(act))
   mounted.runtime.unmount()
 }
 

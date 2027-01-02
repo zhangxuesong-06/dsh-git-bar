@@ -4796,6 +4796,34 @@ async function githubIssueCreate(ctx, payload = {}) {
   }
 }
 
+/** Fork one repository into the signed-in account. */
+async function githubRepoFork(ctx, payload = {}) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(payload.name)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const result = await githubRequest(`/repos/${encoded}/forks`, { token: access.token, method: 'POST', body: {} })
+  if (!result.ok) {
+    const status = result.status ?? 0
+    return {
+      ok: false,
+      reason: status === 404 ? 'bad-repo' : status === 422 ? 'fork-rejected' : (result.reason ?? 'http-error'),
+      detail: result.detail ?? '',
+      status,
+    }
+  }
+  const data = result.data && typeof result.data === 'object' ? result.data : {}
+  return {
+    ok: true,
+    repo: name,
+    fork: {
+      fullName: asText(data.full_name),
+      htmlUrl: asText(data.html_url) || (asText(data.full_name) ? `https://github.com/${asText(data.full_name)}` : ''),
+    },
+  }
+}
+
 /** Star or unstar one repository for the signed-in account. */
 async function githubRepoStar(ctx, payload = {}) {
   const access = await githubAccessToken(ctx)
@@ -7137,6 +7165,15 @@ async function handle(ctx, req, res) {
             githubActionsRunDetail(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('runId') ?? ''),
           ),
         )
+        return
+      }
+      if (step === 'fork') {
+        const payload = await readPrPayload(req)
+        if (payload.__tooLarge === true) {
+          send(200, { ok: false, reason: 'payload-too-large' })
+          return
+        }
+        send(200, await githubRepoFork(ctx, payload))
         return
       }
       if (step === 'star') {
