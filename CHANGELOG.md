@@ -3,6 +3,25 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.5.2] - 2027-01-02
+
+### 修复（独立审计）
+
+- **致命**：Issue 评论按钮传给 `submitIssueComment` 的是未绑定的 `number`（该作用域里行内变量叫
+  `issueNumber`），点击会抛 `ReferenceError`，v2.5.0 的 Issue 评论 UI 实际无法发出任何请求。已改为
+  `submitIssueComment(issueNumber)`，并加契约回归断言防止再次写错变量。
+- **切换行时草稿串号**：展开另一个 PR / Issue 时清空评论草稿、提交状态与错误，避免把给 #1 写的文字发到 #2。
+- **写操作失败文案**：`githubLoadErrorText` 增加 `bad-message` / `body-too-long` / `title-too-long` /
+  `bad-title` / `not-actionable` / `bad-action` / `issues-disabled` / `payload-too-large` / `timeout`
+  的中英文专用提示，不再一律显示通用错误。
+- **Issue 写操作同步防重**：新增 `issueBusyRef`，同一 tick 的双击不会重复建 Issue/发评论；发起前中止上一个在途
+  写请求，避免回调互相清空引用导致卸载时无法取消。
+- **Actions**：任一运行操作进行中时禁用所有行的重跑/取消；操作成功后刷新列表但保留正在看的运行详情
+  （`keepDetail`），不再把用户刚展开的详情收起。
+- **评审长度**：`REQUEST_CHANGES` 也做 20000 字符本地预检。
+- Host：GitHub 410（仓库禁用 Issues）在建 Issue 时映射为 `issues-disabled`。
+- 测试：pulls 新增 410 映射；契约测试新增变量绑定、错误映射、同步忙锁与 `keepDetail` 断言；17 个测试文件全过。
+
 ## [2.5.1] - 2027-01-02
 
 ### 修复

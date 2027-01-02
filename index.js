@@ -4656,7 +4656,12 @@ async function githubIssueCreate(ctx, payload = {}) {
   if (!result.ok) {
     return {
       ok: false,
-      reason: result.status === 404 ? 'bad-repo' : (result.reason ?? 'http-error'),
+      reason:
+        result.status === 404
+          ? 'bad-repo'
+          : result.status === 410
+            ? 'issues-disabled'
+            : (result.reason ?? 'http-error'),
       detail: result.detail ?? '',
       status: result.status ?? 0,
     }

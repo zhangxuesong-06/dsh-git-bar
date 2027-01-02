@@ -918,6 +918,10 @@ check('pr review: 422 maps to review-rejected', reviewRejected.ok === false && r
 const reviewGet = await ask('/dsh-git-bar/github/pr/review', 'GET')
 check('pr review: GET is rejected', reviewGet.ok === false && reviewGet.reason === 'method-not-allowed', JSON.stringify(reviewGet))
 
+queued(() => json({ message: 'Gone' }, { status: 410 }))
+const issuesDisabled = await ask('/dsh-git-bar/github/issue/create', 'POST', { name: 'o/r', title: 't' })
+check('issue create: disabled issues map to issues-disabled', issuesDisabled.ok === false && issuesDisabled.reason === 'issues-disabled', JSON.stringify(issuesDisabled))
+
 const putComment = await ask('/dsh-git-bar/github/pr/comment', 'PUT')
 check('pr comment: non-POST method is rejected', putComment.ok === false && putComment.reason === 'method-not-allowed', JSON.stringify(putComment))
 

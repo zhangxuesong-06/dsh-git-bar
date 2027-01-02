@@ -338,6 +338,13 @@ window.__ModuleLoader__.load({
       githubPrReviewApproved: '已批准该 PR',
       githubPrReviewRequested: '已提交「请求修改」评审',
       githubPrReviewRejected: '评审被拒绝（可能不能评审自己的 PR，或需要写权限）',
+      githubNeedBody: '请填写内容或理由',
+      githubTextTooLong: '内容超出长度上限',
+      githubNeedTitle: '请填写标题',
+      githubIssuesDisabled: '该仓库已禁用 Issues',
+      githubPayloadTooLarge: '请求内容过大',
+      githubTimeout: '请求超时，请重试',
+      githubIssueCommentDone: '评论已发表',
       githubPrNoComments: '暂无评论或评审',
       githubPrReviewsLoadFail: '评审加载失败',
       githubPrCommentCount: '{n} 条评论',
@@ -1110,6 +1117,13 @@ window.__ModuleLoader__.load({
       githubPrReviewApproved: 'Pull request approved',
       githubPrReviewRequested: 'Change request submitted',
       githubPrReviewRejected: 'Review rejected (own PRs or missing write access)',
+      githubNeedBody: 'Write something first',
+      githubTextTooLong: 'Content is over the length limit',
+      githubNeedTitle: 'A title is required',
+      githubIssuesDisabled: 'Issues are disabled for this repository',
+      githubPayloadTooLarge: 'The request body is too large',
+      githubTimeout: 'Request timed out; try again',
+      githubIssueCommentDone: 'Comment posted',
       githubPrNoComments: 'No comments or reviews yet',
       githubPrReviewsLoadFail: 'Failed to load reviews',
       githubPrCommentCount: '{n} comments',
@@ -5302,6 +5316,9 @@ window.__ModuleLoader__.load({
     function prDetailExpandState(previous, number, cachedPr) {
       return Object.assign({}, previous, {
         expanded: number,
+        commentDraft: '',
+        commentBusy: false,
+        commentError: '',
         rowDetail: cachedPr || null,
         detailPending: !cachedPr,
         detailError: '',
@@ -5751,6 +5768,12 @@ window.__ModuleLoader__.load({
         if (wanted === 'REQUEST_CHANGES' && text === '') {
           setPr(function (previous) {
             return Object.assign({}, previous, { commentError: 'bad-message' })
+          })
+          return
+        }
+        if (text.length > 20000) {
+          setPr(function (previous) {
+            return Object.assign({}, previous, { commentError: 'body-too-long' })
           })
           return
         }
@@ -6801,6 +6824,7 @@ window.__ModuleLoader__.load({
       var abort = useRef(null)
       var detailAbort = useRef(null)
       var issueActionAbort = useRef(null)
+      var issueBusyRef = useRef('')
 
       function loadIssues(fullName, requestedState, options) {
         var name = toText(fullName)
@@ -6886,7 +6910,7 @@ window.__ModuleLoader__.load({
 
       function submitIssueCreate() {
         var title = toText(view.createTitle).trim()
-        if (!title || view.createBusy) return
+        if (!title || view.createBusy || issueBusyRef.current !== '') return
         if (title.length > 256) {
           setView(function (previous) {
             return Object.assign({}, previous, { createError: 'title-too-long' })
@@ -6896,6 +6920,8 @@ window.__ModuleLoader__.load({
         setView(function (previous) {
           return Object.assign({}, previous, { createBusy: true, createError: '' })
         })
+        issueBusyRef.current = 'create'
+        if (issueActionAbort.current) issueActionAbort.current()
         issueActionAbort.current = requestJson(
           GITHUB_BASE + '/issue/create',
           {
@@ -6904,6 +6930,7 @@ window.__ModuleLoader__.load({
           },
           function (result) {
             issueActionAbort.current = null
+            issueBusyRef.current = ''
             if (!alive.current) return
             if (result && result.ok === true) {
               var created = result.issue || {}
@@ -6932,7 +6959,7 @@ window.__ModuleLoader__.load({
 
       function submitIssueComment(number) {
         var text = toText(view.commentDraft).trim()
-        if (!text || view.commentBusy) return
+        if (!text || view.commentBusy || issueBusyRef.current !== '') return
         if (text.length > 20000) {
           setView(function (previous) {
             return Object.assign({}, previous, { commentError: 'body-too-long' })
@@ -6942,6 +6969,8 @@ window.__ModuleLoader__.load({
         setView(function (previous) {
           return Object.assign({}, previous, { commentBusy: true, commentError: '' })
         })
+        issueBusyRef.current = 'comment'
+        if (issueActionAbort.current) issueActionAbort.current()
         issueActionAbort.current = requestJson(
           GITHUB_BASE + '/issue/comment',
           {
@@ -6950,6 +6979,7 @@ window.__ModuleLoader__.load({
           },
           function (result) {
             issueActionAbort.current = null
+            issueBusyRef.current = ''
             if (!alive.current) return
             if (result && result.ok === true) {
               setView(function (previous) {
@@ -6957,7 +6987,7 @@ window.__ModuleLoader__.load({
                   commentBusy: false,
                   commentError: '',
                   commentDraft: '',
-                  notice: t('githubPrCommentDone')
+                  notice: t('githubIssueCommentDone')
                 })
               })
               loadIssueDetail(number, { keepDetail: true })
@@ -6998,7 +7028,10 @@ window.__ModuleLoader__.load({
             expanded: number,
             issueDetail: keepDetail ? previous.issueDetail : null,
             issueDetailPending: true,
-            issueDetailError: ''
+            issueDetailError: '',
+            commentDraft: keepDetail ? previous.commentDraft : '',
+            commentBusy: keepDetail ? previous.commentBusy : false,
+            commentError: keepDetail ? previous.commentError : ''
           })
         })
         detailAbort.current = requestJson(
@@ -7437,7 +7470,7 @@ window.__ModuleLoader__.load({
                                         type: 'button',
                                         className: 'gitbar-btn gitbar-github-primary',
                                         disabled: view.commentBusy || toText(view.commentDraft).trim() === '',
-                                        onClick: function () { submitIssueComment(number) }
+                                        onClick: function () { submitIssueComment(issueNumber) }
                                       },
                                       view.commentBusy ? t('githubPrCommentBusy') : t('githubPrCommentSubmit')
                                     )
@@ -7543,10 +7576,10 @@ window.__ModuleLoader__.load({
             notice: '',
             page: append === true ? previous.page : page,
             hasMore: append === true ? previous.hasMore : false,
-            expanded: append === true ? previous.expanded : 0,
-            runDetail: append === true ? previous.runDetail : null,
-            runDetailPending: append === true ? previous.runDetailPending : false,
-            runDetailError: append === true ? previous.runDetailError : ''
+            expanded: append === true || opts.keepDetail === true ? previous.expanded : 0,
+            runDetail: append === true || opts.keepDetail === true ? previous.runDetail : null,
+            runDetailPending: append === true || opts.keepDetail === true ? previous.runDetailPending : false,
+            runDetailError: append === true || opts.keepDetail === true ? previous.runDetailError : ''
           })
         })
         abort.current = requestJson(
@@ -7639,7 +7672,7 @@ window.__ModuleLoader__.load({
                   notice: t(wanted === 'cancel' ? 'githubRunCancelled' : 'githubRunQueued')
                 })
               })
-              loadRuns(repoName, { page: 1 })
+              loadRuns(repoName, { page: 1, keepDetail: true })
               return
             }
             setView(function (previous) {
@@ -7909,7 +7942,7 @@ window.__ModuleLoader__.load({
                       {
                         type: 'button',
                         className: 'gitbar-btn gitbar-github-btn',
-                        disabled: view.actionBusy === runId,
+                        disabled: view.actionBusy > 0,
                         title: t('githubRunRerun'),
                         onClick: function () { submitRunAction(run, 'rerun') }
                       },
@@ -7922,7 +7955,7 @@ window.__ModuleLoader__.load({
                       {
                         type: 'button',
                         className: 'gitbar-btn gitbar-github-danger',
-                        disabled: view.actionBusy === runId,
+                        disabled: view.actionBusy > 0,
                         title: t('githubRunCancel'),
                         onClick: function () { submitRunAction(run, 'cancel') }
                       },
@@ -16554,6 +16587,14 @@ window.__ModuleLoader__.load({
       if (safe === 'bad-repo') return t('githubRepoNotFound')
       if (safe === 'review-rejected') return t('githubPrReviewRejected')
       if (safe === 'bad-event') return t('error')
+      if (safe === 'bad-message') return t('githubNeedBody')
+      if (safe === 'body-too-long' || safe === 'title-too-long') return t('githubTextTooLong')
+      if (safe === 'bad-title') return t('githubNeedTitle')
+      if (safe === 'not-actionable') return t('githubRunActionFail')
+      if (safe === 'bad-action') return t('githubRunActionFail')
+      if (safe === 'issues-disabled') return t('githubIssuesDisabled')
+      if (safe === 'payload-too-large') return t('githubPayloadTooLarge')
+      if (safe === 'timeout') return t('githubTimeout')
       if (safe === 'not-signed-in') return t('githubReposSignIn')
       if (safe === 'run-not-found') return t('githubActionRunNotFound')
       if (safe === 'pr-not-found') return t('githubPrNotFound')

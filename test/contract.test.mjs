@@ -619,6 +619,21 @@ check(
   'GitHub read single-flight missing',
 )
 check(
+  'client: issue comment button passes the row issue number (regression)',
+  /onClick: function \(\) \{ submitIssueComment\(issueNumber\) \}/.test(client)
+    && !/submitIssueComment\(number\) \}/.test(client)
+    && /var issueNumber = Number\(issue && issue\.number\) \|\| 0/.test(client),
+  'issue comment composer references an unbound identifier',
+)
+check(
+  'client: write failures map to specific messages and busy guards stay synchronous',
+  /safe === 'bad-message'\) return t\('githubNeedBody'\)/.test(client)
+    && /safe === 'body-too-long' \|\| safe === 'title-too-long'\) return t\('githubTextTooLong'\)/.test(client)
+    && /issueBusyRef\.current = 'comment'/.test(client)
+    && /loadRuns\(repoName, \{ page: 1, keepDetail: true \}\)/.test(client),
+  'write error mapping or busy guards missing',
+)
+check(
   'client: posting an issue comment refreshes the open detail instead of closing it',
   /function loadIssueDetail\(number, options\)/.test(client)
     && /loadIssueDetail\(number, \{ keepDetail: true \}\)/.test(client)
