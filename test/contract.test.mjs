@@ -632,6 +632,15 @@ check(
   'client-render.test.mjs missing',
 )
 check(
+  'host+client: stashes can be previewed without applying them',
+  /action === 'stash\/diff'/.test(host)
+    && /include-untracked/.test(host)
+    && /function togglePreview/.test(client)
+    && /STASH_DIFF_URL/.test(client)
+    && /gitbar-stash-diff/.test(client),
+  'stash preview missing',
+)
+check(
   'host+client: local branches can be merged into the current one',
   /async function mergeBranch\(root, payload = \{\}\)/.test(host)
     && /action === 'merge'/.test(host)

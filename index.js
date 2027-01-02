@@ -7235,6 +7235,40 @@ async function handle(ctx, req, res) {
       return
     }
 
+    if (action === 'stash/diff') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        send(405, { ok: false, reason: 'method-not-allowed' })
+        return
+      }
+      const root = await repositoryRoot(resolveCwd(ctx, url))
+      if (!root) {
+        send(200, { ok: false, reason: 'not-a-repository' })
+        return
+      }
+      const index = Number(url.searchParams.get('index') ?? '')
+      if (!Number.isInteger(index) || index < 0 || index > 99) {
+        send(200, { ok: false, reason: 'bad-number' })
+        return
+      }
+      // Untracked files only appear with --include-untracked (git 2.35+); fall
+      // back to the plain form so older gits still preview tracked changes.
+      let shown = await git(root, ['stash', 'show', '-p', '--include-untracked', `stash@{${index}}`])
+      if (shown.failed) shown = await git(root, ['stash', 'show', '-p', `stash@{${index}}`])
+      if (shown.failed) {
+        send(200, { ok: false, reason: 'stash-not-found', detail: clipText(shown.err || shown.out) })
+        return
+      }
+      const text = String(shown.out || '')
+      const limit = 200 * 1024
+      send(200, {
+        ok: true,
+        index,
+        diff: text.length > limit ? text.slice(0, limit) : text,
+        truncated: text.length > limit,
+      })
+      return
+    }
+
     if (action === 'stashes') {
       const cwd = resolveCwd(ctx, url)
       send(

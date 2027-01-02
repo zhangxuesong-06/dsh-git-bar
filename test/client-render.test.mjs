@@ -431,6 +431,34 @@ const issueDetail = {
   mounted.runtime.unmount()
 }
 
+// ── Stash: preview the patch without applying it ───────────────────────────
+{
+  requests.length = 0
+  router = (url) => {
+    if (url.includes('/dsh-git-bar/stashes')) {
+      return { ok: true, stashes: [{ ref: 'stash@{0}', subject: 'WIP: preview', when: 'now' }] }
+    }
+    if (url.includes('/dsh-git-bar/stash/diff')) return { ok: true, index: 0, diff: 'diff --git a/x b/x\n+hello', truncated: false }
+    return { ok: false, reason: 'not-mocked' }
+  }
+  const mounted = mount('StashView', { sessionId: 's1' })
+  await mounted.settle()
+  const viewButton = buttonWithText(mounted.tree(), 'stashView')
+  check('render stash: the view button is rendered', viewButton.length === 1, String(viewButton.length))
+  viewButton[0].props.onClick({})
+  await mounted.settle()
+  const diffCalls = requests.filter((entry) => entry.url.includes('/stash/diff'))
+  check(
+    'render stash: viewing requests the diff for index 0',
+    diffCalls.length === 1 && /index=0/.test(diffCalls[0].url),
+    JSON.stringify(diffCalls),
+  )
+  check('render stash: the patch is rendered', byClass(mounted.tree(), 'gitbar-stash-diff').length === 1, String(byClass(mounted.tree(), 'gitbar-stash-diff').length))
+  const applyCalls = requests.filter((entry) => entry.url.includes('/stash/apply'))
+  check('render stash: previewing never applies the stash', applyCalls.length === 0, JSON.stringify(applyCalls))
+  mounted.runtime.unmount()
+}
+
 const failed = results.filter((entry) => !entry.ok)
 console.log(JSON.stringify(results, null, 2))
 console.log(failed.length === 0 ? 'ALL CHECKS PASSED' : `FAILED: ${failed.map((entry) => entry.name).join(', ')}`)

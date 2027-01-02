@@ -30,7 +30,7 @@
 | 新会话的建议行 | 输入框上方一行建议（来自当前工作区的 Git 状态与远端仓库）：**每次进入新会话只展示一条**（不轮播），悬停显示详细解释，点击把提示词填入对话框。位置锚定在输入区布局里——输入框变高、左右侧栏开合、窗口缩放时**同一帧跟着走**，不会滞后或停在原地 |
 | **工作树管理** | 胶囊头部的「工作树」按钮（新会话页工作区行也有入口）列出仓库全部检出：路径、分支/游离 HEAD、短哈希、主检出/锁定/失效登记；可**打开为工作区**、**移除**（非主检出、未锁定，二次确认，脏工作树拒绝）、**清理失效登记**；首次列出时自动**登记旧工作树**（旧版本创建、未登记的 `dsh-*` 工作树按 Session 前缀补登记，归档时自动清理；手动按钮可补扫）。官方 worktree 已启用时只做这些补全；未启用时还能**新建**（分支 + 起点 + 默认 `.agents/worktrees/<分支>`，建完直接开新工作区） |
 | **分支管理** | 分支面板可新建分支（可选创建并切换）、重命名当前分支、删除分支（当前分支与被其他工作树占用的拒绝；未合并需再次确认后强制删除）；同面板列出标签并可在当前分支创建标签（填写说明即为附注标签） |
-| **Stash** | 胶囊头部的 stash 入口：保存当前改动（可选包含未跟踪文件）、查看列表、应用 / 弹出 / 删除；冲突时 stash 保留并提示去文件列表解决 |
+| **Stash** | 胶囊头部的 stash 入口：保存当前改动（可选包含未跟踪文件）、查看列表、预览补丁（不应用）、应用 / 弹出 / 删除；冲突时 stash 保留并提示去文件列表解决 |
 | **提交重放** | 提交详情可 Cherry-pick / Revert（二次确认；冲突提示去文件列表解决） |
 | **推送选项** | 提交面板的「包含标签」「强制推送（with-lease）」；强制推送需再次点击推送确认 |
 | **切分支保护** | 有未提交改动时切分支（分支面板、图谱、新建分支并切换）先询问：「先 stash 再切换 / 直接切换 / 取消」；选 stash 后还要再确认一次才会执行 |
@@ -49,10 +49,10 @@
 | **GitHub Issues** | 仓库详情内只读 Issues 区：open/closed、每页 30 条加载更多、本地筛选（标题/作者/标签/编号）、标签与评论数、新建 Issue、行内详情（正文（Markdown）/标签/评论/就地评论/跳转 GitHub 评论）；独立组件与状态 |
 | **GitHub Actions** | 仓库详情内只读 Actions 区：每页 10 条运行、状态/结论本地化（通过/失败/进行中/排队等）、流程名/分支/事件/时间、本地筛选（流程/分支/事件/状态）、加载更多、点击打开 GitHub Actions 页面；行内「详情」展开 jobs、耗时与步骤（每个步骤也显示自身耗时），job 可打开 GitHub 页面；运行行可一键「重新运行」/「取消运行」（取消需二次确认）；独立组件与状态 |
 | **GitHub Releases** | 仓库详情内只读 Releases 区：每页 10 条、加载更多、全部/正式/预发布/草稿状态 tab、本地筛选（标签/标题/作者/说明/状态）、tag/标题/草稿/预发布标记/作者/时间，行内「复制标签」一键复制 tag；「详情」以 Markdown 展开发布说明（空说明提示）；点击打开 GitHub Release 页面（被拦截时复制链接并提示）；独立组件与 10s 读缓存（含最多 20000 字符正文） |
-| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@2.6.0` |
+| npm 包（已发布） | `dsh-git-bar`（跟随 latest），或锁定版本 `dsh-git-bar@2.7.0` |
 | GitHub 仓库 | `git+https://github.com/zhangxuesong-06/dsh-git-bar.git` |
 | 本地目录（开发） | `link:<仓库绝对路径>` |
-| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-2.6.0.tgz` |
+| 离线包 | `file:<仓库绝对路径>/dsh-git-bar-2.7.0.tgz` |
 
 对应的工具调用：
 
@@ -127,6 +127,7 @@ conversation.session.header          会话 ID → ctx.sessions.get(id)
 | `POST /dsh-git-bar/branch/delete` | body `{name, force?}`：删除分支；当前分支 `current-branch`、未合并 `unmerged`、被工作树占用 `checked-out` |
 | `POST /dsh-git-bar/branch/rename` | body `{from, to}`：重命名分支；重名 `branch-exists` |
 | `GET /dsh-git-bar/stashes` | 列出 stash（ref / 时间 / 说明） |
+| `GET /dsh-git-bar/stash/diff?index=0` | 预览单个 stash 的补丁（`--include-untracked`，旧 git 自动回退；超过 200KB 截断） |
 | `POST /dsh-git-bar/stash/push` | body `{message?, includeUntracked?}`：保存当前改动，无改动返回 `created:false` |
 | `POST /dsh-git-bar/stash/apply` | body `{ref, pop?}`：应用或弹出；冲突返回 `conflict`（stash 保留） |
 | `POST /dsh-git-bar/stash/drop` | body `{ref}`：删除 stash |

@@ -3,6 +3,18 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.7.0] - 2027-01-02
+
+### 新增
+
+- **Stash 内容预览**（MINOR：新增只读能力）：stash 列表中每条新增「查看 / 收起」，就地展开补丁内容（等宽、可滚动、
+  超长截断），不需要先 apply/pop；失败显示专用提示。补丁优先带 `--include-untracked`（git 2.35+），
+  旧 git 自动回退到普通 `stash show`。
+- Host：新增 `GET /dsh-git-bar/stash/diff?session=&index=`：index 仅接受 0–99 整数（`bad-number`），
+  不存在的 stash 返回 `stash-not-found`，补丁超过 200KB 截断并标记 `truncated`。
+- 测试：daily 新增补丁内容、非法 index、缺失 stash、POST 拒绝四项；client-render 新增「点查看只拉 diff、
+  不触发 apply」交互用例；契约测试补路由与 UI 检查。18 个测试文件全过。
+
 ## [2.6.0] - 2027-01-02
 
 ### 新增

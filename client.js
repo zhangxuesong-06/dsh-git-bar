@@ -92,6 +92,7 @@ window.__ModuleLoader__.load({
     var STASHES_URL = '/dsh-git-bar/stashes'
     var STASH_PUSH_URL = '/dsh-git-bar/stash/push'
     var STASH_APPLY_URL = '/dsh-git-bar/stash/apply'
+    var STASH_DIFF_URL = '/dsh-git-bar/stash/diff'
     var STASH_DROP_URL = '/dsh-git-bar/stash/drop'
     var TAGS_URL = '/dsh-git-bar/tags'
     var TAG_CREATE_URL = '/dsh-git-bar/tag/create'
@@ -821,6 +822,10 @@ window.__ModuleLoader__.load({
       stashSaveConfirmAction: '确认保存',
       stashNothing: '没有可保存的改动',
       stashApply: '应用',
+      stashView: '查看',
+      stashHide: '收起',
+      stashDiffFail: '无法读取 stash 内容',
+      stashDiffEmpty: '这个 stash 没有差异内容',
       stashPop: '弹出',
       stashDrop: '删除',
       stashDropConfirm: '再次点击删除',
@@ -1608,6 +1613,10 @@ window.__ModuleLoader__.load({
       stashSaveConfirmAction: 'Confirm save',
       stashNothing: 'Nothing to stash',
       stashApply: 'Apply',
+      stashView: 'View',
+      stashHide: 'Hide',
+      stashDiffFail: 'Could not read the stash diff',
+      stashDiffEmpty: 'This stash has no diff content',
       stashPop: 'Pop',
       stashDrop: 'Drop',
       stashDropConfirm: 'Click again to drop',
@@ -12850,6 +12859,8 @@ window.__ModuleLoader__.load({
       '.gitbar-stash-saveconfirm-text{flex:1 1 auto;min-width:0}',
       '.gitbar-stash-check{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--dsw-alias-label-secondary);white-space:nowrap}',
       '.gitbar-stash-list{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}',
+      '.gitbar-stash-preview{margin-top:2px}',
+      '.gitbar-stash-diff{max-height:220px;overflow:auto;margin:0;padding:6px 8px;border-radius:6px;background:var(--dsw-alias-bg-layer-2);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}',
       '.gitbar-stash-row{display:flex;flex-direction:column;gap:3px;padding:6px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}',
       '.gitbar-stash-main{display:flex;align-items:baseline;gap:8px;min-width:0}',
       '.gitbar-stash-ref{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}',
@@ -13399,6 +13410,13 @@ window.__ModuleLoader__.load({
       var noticeHook = useState('')
       var notice = noticeHook[0]
       var setNotice = noticeHook[1]
+      var previewRefHook = useState('')
+      var previewRef = previewRefHook[0]
+      var setPreviewRef = previewRefHook[1]
+      var previewHook = useState(null)
+      var preview = previewHook[0]
+      var setPreview = previewHook[1]
+      var previewAbort = useRef(null)
       var saveConfirmHook = useState(false)
       var saveConfirm = saveConfirmHook[0]
       var setSaveConfirm = saveConfirmHook[1]
@@ -13434,6 +13452,12 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
           abort.current = null
+          try {
+            if (previewAbort.current) previewAbort.current()
+          } catch (error2) {
+            /* ignore */
+          }
+          previewAbort.current = null
         }
       }, [sessionId, token])
 
@@ -13488,6 +13512,40 @@ window.__ModuleLoader__.load({
         })
       }
 
+      function togglePreview(ref, index) {
+        var target = toText(ref)
+        if (target === '') return
+        try {
+          if (previewAbort.current) previewAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        previewAbort.current = null
+        if (previewRef === target && preview && preview.ok === true) {
+          setPreviewRef('')
+          setPreview(null)
+          return
+        }
+        setPreviewRef(target)
+        setPreview({ loading: true })
+        previewAbort.current = requestJson(
+          withQuery(STASH_DIFF_URL, [
+            { key: 'session', value: sessionId },
+            { key: 'index', value: String(index) }
+          ]),
+          null,
+          function (result) {
+            previewAbort.current = null
+            if (!alive.current) return
+            setPreview(
+              result && result.ok === true
+                ? { ok: true, diff: toText(result.diff), truncated: result.truncated === true }
+                : { ok: false, reason: toText(result && result.reason) }
+            )
+          }
+        )
+      }
+
       try {
         var stashes = listing && listing.ok === true ? listing.stashes : []
         var rows = stashes.map(function (stash, index) {
@@ -13506,14 +13564,29 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: 'gitbar-stash-actions' },
-              h('button', { type: 'button', className: 'gitbar-btn', disabled: busy, onClick: function () { apply(ref, false) } }, t('stashApply')),
+              h('button', { type: 'button', className: 'gitbar-btn', disabled: busy, onClick: function () { togglePreview(ref, index) } }, previewRef === ref ? t('stashHide') : t('stashView')),
               h('button', { type: 'button', className: 'gitbar-btn', disabled: busy, onClick: function () { apply(ref, true) } }, t('stashPop')),
               h(
                 'button',
                 { type: 'button', className: 'gitbar-btn' + (confirm === ref ? ' gitbar-github-danger' : ''), disabled: busy, onClick: function () { drop(ref) } },
                 confirm === ref ? t('stashDropConfirm') : t('stashDrop')
               )
-            )
+            ),
+            previewRef === ref
+              ? h(
+                'div',
+                { className: 'gitbar-stash-preview' },
+                !preview || preview.loading === true
+                  ? h('div', { className: 'gitbar-gp-hint' }, t('loading'))
+                  : preview.ok !== true
+                    ? h('div', { className: 'gitbar-gp-error' }, githubLoadErrorText(t, preview.reason, 'stashDiffFail'))
+                    : h(
+                      'pre',
+                      { className: 'gitbar-stash-diff' },
+                      preview.diff === '' ? t('stashDiffEmpty') : preview.diff + (preview.truncated ? '\n…' : '')
+                    )
+              )
+              : null
           )
         })
         var content
@@ -23473,7 +23546,8 @@ window.__ModuleLoader__.load({
           RepoPullsSection: RepoPullsSection,
           RepoActionsSection: RepoActionsSection,
           RepoReleasesSection: RepoReleasesSection,
-          BranchPicker: BranchPicker
+          BranchPicker: BranchPicker,
+          StashView: StashView
         },
         enumerable: false
       })

@@ -85,6 +85,24 @@ const Q = '?session=s1'
   sh(dir, ['checkout', 'main'])
   const merged = await ask(dir, `/dsh-git-bar/merge${Q}`, 'POST', { branch: 'merge-src' })
   check('merge: fast-forward merges the branch', merged.ok === true && merged.fastForward === true && existsSync(join(dir, 'merged.txt')), JSON.stringify(merged))
+  // ── stash diff ──────────────────────────────────────────────────────────
+  writeFileSync(join(dir, 'stashed.txt'), 'stashed content\n')
+  const saved = await ask(dir, `/dsh-git-bar/stash/push${Q}`, 'POST', { message: 'preview me', includeUntracked: true })
+  check('stash diff: stash created for preview', saved.ok === true, JSON.stringify(saved))
+  const stashDiff = await ask(dir, `/dsh-git-bar/stash/diff${Q}&index=0`)
+  check(
+    'stash diff: shows the stashed patch',
+    stashDiff.ok === true && stashDiff.index === 0 && /stashed content/.test(String(stashDiff.diff)),
+    JSON.stringify(stashDiff).slice(0, 300),
+  )
+  const stashDiffBad = await ask(dir, `/dsh-git-bar/stash/diff${Q}&index=abc`)
+  check('stash diff: non-numeric index refused', stashDiffBad.ok === false && stashDiffBad.reason === 'bad-number', JSON.stringify(stashDiffBad))
+  const stashDiffMissing = await ask(dir, `/dsh-git-bar/stash/diff${Q}&index=9`)
+  check('stash diff: missing stash reports stash-not-found', stashDiffMissing.ok === false && stashDiffMissing.reason === 'stash-not-found', JSON.stringify(stashDiffMissing))
+  const stashDiffPost = await ask(dir, `/dsh-git-bar/stash/diff${Q}&index=0`, 'POST', {})
+  check('stash diff: POST refused', stashDiffPost.ok === false && stashDiffPost.reason === 'method-not-allowed', JSON.stringify(stashDiffPost))
+  sh(dir, ['stash', 'drop'])
+
   const sameBranch = await ask(dir, `/dsh-git-bar/merge${Q}`, 'POST', { branch: 'main' })
   check('merge: current branch refused', sameBranch.ok === false && sameBranch.reason === 'already-current', JSON.stringify(sameBranch))
   const unknownMerge = await ask(dir, `/dsh-git-bar/merge${Q}`, 'POST', { branch: 'nope' })
