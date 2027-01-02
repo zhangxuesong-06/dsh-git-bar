@@ -632,6 +632,16 @@ check(
   'client-render.test.mjs missing',
 )
 check(
+  'host+client: a repository can be starred from its detail view',
+  /async function githubRepoStar/.test(host)
+    && /step === 'star'/.test(host)
+    && /user\/starred/.test(host)
+    && /function toggleRepoStar/.test(client)
+    && /githubStarAdd/.test(client)
+    && /starred: starredResult/.test(host),
+  'repo star missing',
+)
+check(
   'host+client: repository code search is wired through the host',
   /async function githubCodeSearch/.test(host)
     && /step === 'search'/.test(host)

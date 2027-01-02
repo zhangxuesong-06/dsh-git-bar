@@ -322,6 +322,7 @@ check('rewrite: https remote untouched', githubRewriteArgs('https://github.com/o
     ]),
   )
   queued(() => respond([{ name: 'v1.4.40', commit: { sha: 'cccccccccccccccc' } }]))
+  queued(() => new Response(null, { status: 204 }))
   const detail = await ask(repo, '/dsh-git-bar/github/repo?name=octo/alpha')
   check(
     'repo detail: metadata',

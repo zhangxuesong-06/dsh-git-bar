@@ -809,6 +809,25 @@ const releasesPageTwo = await ask('/dsh-git-bar/github/releases?name=o/r&page=2'
 check('releases: page two is mapped', releasesPageTwo.ok === true && releasesPageTwo.page === 2 && releasesPageTwo.releases.length === 0, JSON.stringify(releasesPageTwo))
 const releasesBad = await ask('/dsh-git-bar/github/releases?name=' + encodeURIComponent('../x'))
 check('releases: dot-segment repo names are rejected', releasesBad.ok === false && releasesBad.reason === 'bad-repo', JSON.stringify(releasesBad))
+// ── repo star ────────────────────────────────────────────────────────────
+queued((url, init) => {
+  check('star: PUT adds the star for that repository', url === 'https://api.github.com/user/starred/o/r' && init.method === 'PUT', url + ' ' + init.method)
+  return new Response(null, { status: 204 })
+})
+const starred = await ask('/dsh-git-bar/github/star', 'POST', { name: 'o/r', star: true })
+check('star: adding reports starred', starred.ok === true && starred.starred === true, JSON.stringify(starred))
+queued((url, init) => {
+  check('star: DELETE removes the star', url === 'https://api.github.com/user/starred/o/r' && init.method === 'DELETE', url + ' ' + init.method)
+  return new Response(null, { status: 204 })
+})
+const unstarred = await ask('/dsh-git-bar/github/star', 'POST', { name: 'o/r', star: false })
+check('star: removing reports unstarred', unstarred.ok === true && unstarred.starred === false, JSON.stringify(unstarred))
+const starBadRepo = await ask('/dsh-git-bar/github/star', 'POST', { name: 'bad name' })
+check('star: invalid repo is rejected', starBadRepo.ok === false && starBadRepo.reason === 'bad-repo', JSON.stringify(starBadRepo))
+queued(() => json({ message: 'Not Found' }, { status: 404 }))
+const starMissing = await ask('/dsh-git-bar/github/star', 'POST', { name: 'o/nope', star: true })
+check('star: 404 maps to bad-repo', starMissing.ok === false && starMissing.reason === 'bad-repo', JSON.stringify(starMissing))
+
 // ── code search ──────────────────────────────────────────────────────────
 queued((url) => {
   check(

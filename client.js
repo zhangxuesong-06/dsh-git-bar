@@ -377,6 +377,13 @@ window.__ModuleLoader__.load({
       githubReviewDismissed: '已驳回',
       githubReviewPending: '待处理',
       githubRepoOpenSite: '打开主页',
+      githubStar: 'Star',
+      githubStarred: '已 Star',
+      githubStarAdd: 'Star 这个仓库',
+      githubStarRemove: '取消 Star',
+      githubStarAdded: '已 Star',
+      githubStarRemoved: '已取消 Star',
+      githubStarFail: 'Star 操作失败',
       githubRepoNotFound: '仓库不存在或无权访问',
       githubRepoBadName: '仓库名称不合法',
       githubRepoStatIssues: '开放 issue {n}',
@@ -1174,6 +1181,13 @@ window.__ModuleLoader__.load({
       githubReviewDismissed: 'Dismissed',
       githubReviewPending: 'Pending',
       githubRepoOpenSite: 'Open homepage',
+      githubStar: 'Star',
+      githubStarred: 'Starred',
+      githubStarAdd: 'Star this repository',
+      githubStarRemove: 'Remove star',
+      githubStarAdded: 'Starred',
+      githubStarRemoved: 'Star removed',
+      githubStarFail: 'Could not change the star',
       githubRepoNotFound: 'Repository not found or not accessible',
       githubRepoBadName: 'Invalid repository name',
       githubRepoStatIssues: 'Open issues {n}',
@@ -8804,6 +8818,13 @@ window.__ModuleLoader__.load({
       var detailCommitsOpen = detailCommitsHook[0]
       var setDetailCommitsOpen = detailCommitsHook[1]
       var alive = useRef(true)
+      var starBusyHook = useState(false)
+      var starBusy = starBusyHook[0]
+      var setStarBusy = starBusyHook[1]
+      var starErrorHook = useState('')
+      var starError = starErrorHook[0]
+      var setStarError = starErrorHook[1]
+      var starAbort = useRef(null)
       var statusAbort = useRef(null)
       var networkAbort = useRef(null)
       var profileAbort = useRef(null)
@@ -9142,6 +9163,40 @@ window.__ModuleLoader__.load({
         copyClientText(url, function (ok) {
           showNotice(t(ok ? 'githubRepoCopyCloneDone' : 'copyFailed'))
         })
+      }
+
+      function toggleRepoStar(repo) {
+        var info = repo && typeof repo === 'object' ? repo : {}
+        var name = toText(info.fullName)
+        if (!name || starBusy) return
+        var next = info.starred !== true
+        setStarBusy(true)
+        setStarError('')
+        try {
+          if (starAbort.current) starAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        starAbort.current = requestJson(
+          GITHUB_BASE + '/star',
+          { method: 'POST', body: JSON.stringify({ name: name, star: next }) },
+          function (result) {
+            starAbort.current = null
+            if (!alive.current) return
+            setStarBusy(false)
+            if (result && result.ok === true) {
+              setDetailData(function (previous) {
+                if (!previous || !previous.repo) return previous
+                return Object.assign({}, previous, {
+                  repo: Object.assign({}, previous.repo, { starred: result.starred === true })
+                })
+              })
+              showNotice(t(result.starred === true ? 'githubStarAdded' : 'githubStarRemoved'))
+              return
+            }
+            setStarError(toText(result && result.reason) || 'error')
+          }
+        )
       }
 
       function openRepoHome(repo) {
@@ -9864,7 +9919,23 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', key: 'open', onClick: function () { openRepo(detailRepo) } }, t('githubRepoOpen')),
           h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', key: 'copy', onClick: function () { copyRepoClone(detailRepo) } }, t('githubRepoCopyClone'))
         ]
+        detailActions.push(
+          h(
+            'button',
+            {
+              type: 'button',
+              key: 'star',
+              className: 'gitbar-btn gitbar-github-btn' + (detailRepo.starred === true ? ' gitbar-star-on' : ''),
+              disabled: starBusy || detailRepo.starred === null || detailRepo.starred === undefined,
+              title: t(detailRepo.starred === true ? 'githubStarRemove' : 'githubStarAdd'),
+              'aria-pressed': detailRepo.starred === true ? 'true' : 'false',
+              onClick: function () { toggleRepoStar(detailRepo) }
+            },
+            (detailRepo.starred === true ? '★ ' : '☆ ') + t(detailRepo.starred === true ? 'githubStarred' : 'githubStar')
+          )
+        )
         if (toText(detailRepo.homepage)) detailActions.push(h('button', { type: 'button', className: 'gitbar-btn gitbar-github-btn', key: 'site', onClick: function () { openRepoHome(detailRepo) } }, t('githubRepoOpenSite')))
+        if (starError) detailActions.push(h('span', { key: 'star-error', className: 'gitbar-pr-error', role: 'alert' }, githubLoadErrorText(t, starError, 'githubStarFail')))
         repoDetailBody.push(h('div', { className: 'gitbar-repo-actions', key: 'actions' }, detailActions))
 
         repoDetailBody.push(
@@ -12669,6 +12740,7 @@ window.__ModuleLoader__.load({
       '.gitbar-pr-main{display:flex;align-items:baseline;gap:6px;padding:0;border:none;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit}',
       '.gitbar-pr-number{font-family:ui-monospace,"Cascadia Code",Consolas,monospace;font-size:11px;color:var(--dsw-alias-label-secondary)}',
       '.gitbar-release-tag{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.gitbar-star-on{color:var(--dsw-alias-state-warn-primary);border-color:var(--dsw-alias-state-warn-primary)}',
       '.gitbar-search-bar{display:flex;gap:6px;align-items:center}',
       '.gitbar-search-bar .gitbar-pr-search{flex:1 1 auto;min-width:0}',
       '.gitbar-search-hit{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;padding:5px 6px;border:none;border-radius:6px;background:transparent;color:inherit;font:inherit;cursor:pointer}',

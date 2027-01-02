@@ -4232,12 +4232,13 @@ async function githubRepoDetail(ctx, fullName) {
   const name = String(fullName ?? '').trim()
   if (githubRepoSlug(name) === '') return { ok: false, reason: 'bad-repo' }
   const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
-  const [repoResult, commitsResult, readmeResult, branchesResult, tagsResult] = await Promise.all([
+  const [repoResult, commitsResult, readmeResult, branchesResult, tagsResult, starredResult] = await Promise.all([
     githubRequest(`/repos/${encoded}`, { token: access.token }),
     githubRequest(`/repos/${encoded}/commits?per_page=6`, { token: access.token }),
     githubRequest(`/repos/${encoded}/readme`, { token: access.token }),
     githubRequest(`/repos/${encoded}/branches?per_page=30`, { token: access.token }),
     githubRequest(`/repos/${encoded}/tags?per_page=30`, { token: access.token }),
+    githubRequest(`/user/starred/${encoded}`, { token: access.token }),
   ])
   if (!repoResult.ok) {
     return { ok: false, reason: repoResult.reason ?? 'http-error', detail: repoResult.detail ?? '' }
@@ -4292,6 +4293,7 @@ async function githubRepoDetail(ctx, fullName) {
       archived: repo.archived === true,
       fork: repo.fork === true,
       visibility: asText(repo.visibility),
+      starred: starredResult.ok ? true : starredResult.status === 404 ? false : null,
       topics: Array.isArray(repo.topics) ? repo.topics.map((topic) => asText(topic)).filter(Boolean).slice(0, 12) : [],
       htmlUrl: asText(repo.html_url) || `https://github.com/${name}`,
       cloneUrl: asText(repo.clone_url),
@@ -4758,6 +4760,29 @@ async function githubIssueCreate(ctx, payload = {}) {
       htmlUrl: asText(data.html_url),
     },
   }
+}
+
+/** Star or unstar one repository for the signed-in account. */
+async function githubRepoStar(ctx, payload = {}) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(payload.name)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const star = payload.star === true
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const result = await githubRequest(`/user/starred/${encoded}`, {
+    token: access.token,
+    method: star ? 'PUT' : 'DELETE',
+  })
+  if (!result.ok) {
+    return {
+      ok: false,
+      reason: result.status === 404 ? 'bad-repo' : (result.reason ?? 'http-error'),
+      detail: result.detail ?? '',
+      status: result.status ?? 0,
+    }
+  }
+  return { ok: true, repo: name, starred: star }
 }
 
 /** Publish one comment on a pull request or issue and return the created row. */
@@ -7078,6 +7103,15 @@ async function handle(ctx, req, res) {
             githubActionsRunDetail(ctx, url.searchParams.get('name') ?? '', url.searchParams.get('runId') ?? ''),
           ),
         )
+        return
+      }
+      if (step === 'star') {
+        const payload = await readPrPayload(req)
+        if (payload.__tooLarge === true) {
+          send(200, { ok: false, reason: 'payload-too-large' })
+          return
+        }
+        send(200, await githubRepoStar(ctx, payload))
         return
       }
       if (step === 'search') {

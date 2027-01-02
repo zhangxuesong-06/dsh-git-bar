@@ -3,6 +3,18 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.9.0] - 2027-01-02
+
+### 新增
+
+- **仓库 Star / 取消 Star**（MINOR：新增写操作入口）：仓库详情头部新增 ★/☆ 按钮，点击切换当前账号对仓库的 star，
+  成功后按钮与提示同步更新，失败显示专用错误；详情加载时并行查询 `GET /user/starred/{owner}/{repo}` 得到初始状态
+  （权限不足时为未知，按钮禁用）。
+- Host：新增 `POST /dsh-git-bar/github/star`（`{ name, star }`），按 `star` 走 PUT/DELETE
+  `/user/starred/{owner}/{repo}`；无效仓库 `bad-repo`、404 同样映射 `bad-repo`。
+- 测试：pulls 新增 PUT/DELETE 端点、返回状态、无效仓库、404 四项；github 详情的 mock 队列补计用户 star 状态请求；
+  契约测试补路由与 UI 检查。18 个测试文件全过。
+
 ## [2.8.0] - 2027-01-02
 
 ### 新增
