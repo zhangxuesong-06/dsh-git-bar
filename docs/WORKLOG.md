@@ -165,6 +165,7 @@ conversation.session.header.utilities    会话 ID → ctx.sessions.get(id)
 | 01-02 | v2.3.0 | **PR 评审**：`POST /github/pr/review` + 批准/请求修改按钮，复用评论文本；pulls/契约测试；MINOR |
 | 01-02 | v2.4.0 | **Actions 运行控制**：`POST /github/actions/act` 支持 rerun/rerun_failed/cancel；行内按钮 + 二次确认；pulls/契约测试；MINOR |
 | 01-02 | v2.5.0 | **Issues 可写**：新建 Issue 表单 + 详情评论框；`POST /github/issue/create`、`/issue/comment`；pulls/契约测试；MINOR |
+| 01-02 | v2.5.1 | **写操作自查修复**：Issue 评论后保留详情刷新、issue-not-found 文案、卸载中止写请求；pulls/契约测试；PATCH |
 
 ## 4. 关键决策（含理由）
 

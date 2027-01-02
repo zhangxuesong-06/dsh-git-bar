@@ -619,6 +619,20 @@ check(
   'GitHub read single-flight missing',
 )
 check(
+  'client: posting an issue comment refreshes the open detail instead of closing it',
+  /function loadIssueDetail\(number, options\)/.test(client)
+    && /loadIssueDetail\(number, \{ keepDetail: true \}\)/.test(client)
+    && /issueDetail: keepDetail \? previous\.issueDetail : null/.test(client)
+    && /issueActionAbort\.current = null/.test(client),
+  'issue detail refresh regression',
+)
+check(
+  'host: issue comments report issue-not-found rather than pr-not-found',
+  /githubPrComment\(ctx, payload, 'issue-not-found'\)/.test(host)
+    && /notFoundReason = 'pr-not-found'/.test(host),
+  'issue comment not-found mapping missing',
+)
+check(
   'host+client: issues can be created and commented on',
   /async function githubIssueCreate/.test(host)
     && /step === 'issue\/create'/.test(host)

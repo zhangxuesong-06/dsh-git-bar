@@ -4676,7 +4676,7 @@ async function githubIssueCreate(ctx, payload = {}) {
 }
 
 /** Publish one comment on a pull request or issue and return the created row. */
-async function githubPrComment(ctx, payload = {}) {
+async function githubPrComment(ctx, payload = {}, notFoundReason = 'pr-not-found') {
   const access = await githubAccessToken(ctx)
   if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
   const name = githubRepoSlug(payload.name)
@@ -4695,7 +4695,7 @@ async function githubPrComment(ctx, payload = {}) {
   if (!result.ok) {
     return {
       ok: false,
-      reason: result.status === 404 ? 'pr-not-found' : (result.reason ?? 'http-error'),
+      reason: result.status === 404 ? notFoundReason : (result.reason ?? 'http-error'),
       detail: result.detail ?? '',
       status: result.status ?? 0,
     }
@@ -7064,7 +7064,7 @@ async function handle(ctx, req, res) {
           send(200, { ok: false, reason: 'payload-too-large' })
           return
         }
-        send(200, await githubPrComment(ctx, payload))
+        send(200, await githubPrComment(ctx, payload, 'issue-not-found'))
         return
       }
       if (step === 'pr/state') {

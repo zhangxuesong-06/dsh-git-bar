@@ -6960,7 +6960,7 @@ window.__ModuleLoader__.load({
                   notice: t('githubPrCommentDone')
                 })
               })
-              toggleIssueDetail(number)
+              loadIssueDetail(number, { keepDetail: true })
               return
             }
             setView(function (previous) {
@@ -6985,28 +6985,18 @@ window.__ModuleLoader__.load({
         }
       }
 
-      function toggleIssueDetail(number) {
+      function loadIssueDetail(number, options) {
+        var keepDetail = options && options.keepDetail === true
         try {
           if (detailAbort.current) detailAbort.current()
         } catch (error) {
           /* ignore */
         }
         detailAbort.current = null
-        if (view.expanded === number) {
-          setView(function (previous) {
-            return Object.assign({}, previous, {
-              expanded: 0,
-              issueDetail: null,
-              issueDetailPending: false,
-              issueDetailError: ''
-            })
-          })
-          return
-        }
         setView(function (previous) {
           return Object.assign({}, previous, {
             expanded: number,
-            issueDetail: null,
+            issueDetail: keepDetail ? previous.issueDetail : null,
             issueDetailPending: true,
             issueDetailError: ''
           })
@@ -7037,6 +7027,27 @@ window.__ModuleLoader__.load({
             })
           }
         )
+      }
+
+      function toggleIssueDetail(number) {
+        if (view.expanded === number) {
+          try {
+            if (detailAbort.current) detailAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          detailAbort.current = null
+          setView(function (previous) {
+            return Object.assign({}, previous, {
+              expanded: 0,
+              issueDetail: null,
+              issueDetailPending: false,
+              issueDetailError: ''
+            })
+          })
+          return
+        }
+        loadIssueDetail(number)
       }
 
       useEffect(function () {
@@ -7080,6 +7091,12 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
           detailAbort.current = null
+          try {
+            if (issueActionAbort.current) issueActionAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          issueActionAbort.current = null
         }
       }, [repoName])
 
@@ -7733,6 +7750,12 @@ window.__ModuleLoader__.load({
             /* ignore */
           }
           detailAbort.current = null
+          try {
+            if (actionAbort.current) actionAbort.current()
+          } catch (error) {
+            /* ignore */
+          }
+          actionAbort.current = null
         }
       }, [repoName])
 

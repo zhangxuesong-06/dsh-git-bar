@@ -3,6 +3,20 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.5.1] - 2027-01-02
+
+### 修复
+
+- `f9d3c1` 级问题自查（写操作回归）：
+  - **Issue 评论后详情被关闭**：原来调用 `toggleIssueDetail` 会在已展开状态下收起；抽出 `loadIssueDetail(number, { keepDetail })`，
+    评论成功后保留详情并刷新评论；
+  - **Issue 评论 404 文案错误**：Host 的评论处理器支持传入 `notFoundReason`，`/issue/comment` 现在返回
+    `issue-not-found`（此前误报 PR 不存在）；
+  - **卸载时未中止写请求**：Issues 与 Actions 区在仓库切换/卸载时会中止在途的创建/评论/重跑请求并清空引用
+    （此前可能对已卸载组件 setState 或留下悬挂请求）。
+- 测试：pulls 新增 Issue 评论 404 → issue-not-found；契约测试补详情刷新、`issueActionAbort` 与 Host 映射检查；
+  17 个测试文件全过。
+
 ## [2.5.0] - 2027-01-02
 
 ### 新增

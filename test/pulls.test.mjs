@@ -876,6 +876,9 @@ queued((url, init) => {
 })
 const issueComment = await ask('/dsh-git-bar/github/issue/comment', 'POST', { name: 'o/r', number: 12, body: 'thanks' })
 check('issue comment: succeeds through the shared comment handler', issueComment.ok === true && issueComment.comment.id === 91, JSON.stringify(issueComment))
+queued(() => json({ message: 'Not Found' }, { status: 404 }))
+const issueCommentMissing = await ask('/dsh-git-bar/github/issue/comment', 'POST', { name: 'o/r', number: 404, body: 'hi' })
+check('issue comment: missing issue maps to issue-not-found', issueCommentMissing.ok === false && issueCommentMissing.reason === 'issue-not-found', JSON.stringify(issueCommentMissing))
 const issueCommentEmpty = await ask('/dsh-git-bar/github/issue/comment', 'POST', { name: 'o/r', number: 12, body: '' })
 check('issue comment: blank body is rejected', issueCommentEmpty.ok === false && issueCommentEmpty.reason === 'bad-message', JSON.stringify(issueCommentEmpty))
 
