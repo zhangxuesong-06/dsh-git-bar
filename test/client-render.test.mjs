@@ -399,7 +399,8 @@ const issueDetail = {
     }
     return { ok: false, reason: 'not-mocked' }
   }
-  const mounted = mount('BranchPicker', { sessionId: 's1' })
+  const switched = []
+  const mounted = mount('BranchPicker', { sessionId: 's1', onSwitched: function (name) { switched.push(String(name)) } })
   await mounted.settle()
   const first = buttonWithText(mounted.tree(), 'branchMerge')
   check('render branches: the merge button is rendered', first.length === 1, String(first.length))
@@ -418,6 +419,7 @@ const issueDetail = {
     JSON.stringify(posted),
   )
   check('render branches: success shows the fast-forward notice', byClass(mounted.tree(), 'gitbar-branchops-notice').length >= 1, String(byClass(mounted.tree(), 'gitbar-branchops-notice').length))
+  check('render branches: the switch callback receives the current branch name', switched.length === 1 && switched[0] === 'main', JSON.stringify(switched))
 
   // Conflict path reports an actionable error instead of a generic one.
   mergeOk = false
@@ -428,6 +430,72 @@ const issueDetail = {
   confirmAgain[0].props.onClick({})
   await mounted.settle()
   check('render branches: conflicts use the conflict message', byClass(mounted.tree(), 'gitbar-branchops-error').length >= 1, String(byClass(mounted.tree(), 'gitbar-branchops-error').length))
+  mounted.runtime.unmount()
+}
+
+// ── Issue create: the confirmation must survive the list reload ────────────
+{
+  requests.length = 0
+  router = (url) => {
+    if (url.includes('/github/issues')) return issueList
+    if (url.includes('/github/issue/create')) return { ok: true, issue: { number: 13, title: 'New', htmlUrl: 'https://github.com/o/r/issues/13' } }
+    return { ok: false, reason: 'not-mocked' }
+  }
+  const mounted = mount('RepoIssuesSection', { repoName: 'o/r' })
+  await mounted.settle()
+  const openButton = buttonWithText(mounted.tree(), 'githubIssueNew')
+  openButton[0].props.onClick({})
+  await mounted.settle()
+  const titleInput = findAll(mounted.tree(), (node) => node.type === 'input' && node.props && node.props.placeholder === 'githubIssueTitlePlaceholder')
+  check('render issues: the create form exposes a title field', titleInput.length === 1, String(titleInput.length))
+  titleInput[0].props.onChange({ target: { value: 'New' } })
+  await mounted.settle()
+  const createButton = buttonWithText(mounted.tree(), 'githubIssueCreateAction')
+  createButton[0].props.onClick({})
+  await mounted.settle()
+  const created = requests.filter((entry) => entry.method === 'POST' && entry.url.includes('/github/issue/create'))
+  check('render issues: creating posts the issue', created.length === 1 && /"title":"New"/.test(created[0].body), JSON.stringify(created))
+  const notice = byClass(mounted.tree(), 'gitbar-pr-notice')
+  check(
+    'render issues: the created confirmation stays visible after the reload',
+    notice.length >= 1 && textOf(notice[0]).includes('githubIssueCreated'),
+    JSON.stringify(notice.map((node) => textOf(node))),
+  )
+  mounted.runtime.unmount()
+}
+
+// ── Actions: the rerun confirmation must survive the list reload ───────────
+{
+  requests.length = 0
+  const run = {
+    id: 424243,
+    runNumber: 8,
+    name: 'CI',
+    title: 'CI',
+    event: 'push',
+    status: 'completed',
+    conclusion: 'failure',
+    branch: 'main',
+    headSha: 'abc1234',
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:01:00Z',
+    htmlUrl: 'https://github.com/o/r/actions/runs/424243',
+  }
+  router = (url) => {
+    if (url.includes('/github/actions/runs')) return { ok: true, runs: [run], page: 1, hasMore: false, totalCount: 1 }
+    if (url.includes('/github/actions/act')) return { ok: true }
+    return { ok: false, reason: 'not-mocked' }
+  }
+  const mounted = mount('RepoActionsSection', { repoName: 'o/r' })
+  await mounted.settle()
+  buttonWithText(mounted.tree(), 'githubRunRerun')[0].props.onClick({})
+  await mounted.settle()
+  const notice = byClass(mounted.tree(), 'gitbar-pr-notice')
+  check(
+    'render actions: the rerun confirmation stays visible after the reload',
+    notice.length >= 1 && textOf(notice[0]).includes('githubRunQueued'),
+    JSON.stringify(notice.map((node) => textOf(node))),
+  )
   mounted.runtime.unmount()
 }
 

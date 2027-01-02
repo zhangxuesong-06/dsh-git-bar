@@ -5951,6 +5951,9 @@ window.__ModuleLoader__.load({
             prActionAbort.current = null
             prBusyRef.current = ''
             if (result && result.ok === true) {
+              invalidatePrListCache(repoName)
+              loadPulls(repoName, 'open', { page: 1, fresh: true })
+              // Set the confirmation after the loader, which resets notice.
               setPr(function (previous) {
                 return Object.assign({}, previous, {
                   busy: '',
@@ -5959,8 +5962,6 @@ window.__ModuleLoader__.load({
                   notice: toText(t('githubPrCreated')).replace('{n}', String(result.number || ''))
                 })
               })
-              invalidatePrListCache(repoName)
-              loadPulls(repoName, 'open', { page: 1, fresh: true })
               return
             }
             setPr(function (previous) {
@@ -6069,6 +6070,9 @@ window.__ModuleLoader__.load({
                 else if (branchReason === 'base-branch') notice += ' · ' + t('githubPrBranchBase')
                 else notice += ' · ' + t('githubPrBranchKept')
               }
+              invalidatePrListCache(repoName)
+              loadPulls(repoName, stateAtSubmit, { page: 1, fresh: true })
+              // After the loader, which resets notice.
               setPr(function (previous) {
                 return Object.assign({}, previous, {
                   busy: '',
@@ -6080,8 +6084,6 @@ window.__ModuleLoader__.load({
                   notice: notice
                 })
               })
-              invalidatePrListCache(repoName)
-              loadPulls(repoName, stateAtSubmit, { page: 1, fresh: true })
               if (typeof props.onRefreshRepo === 'function') {
                 try {
                   props.onRefreshRepo()
@@ -6986,6 +6988,8 @@ window.__ModuleLoader__.load({
             if (!alive.current) return
             if (result && result.ok === true) {
               var created = result.issue || {}
+              loadIssues(repoName, 'open', { page: 1 })
+              // The loader resets notice, so set the confirmation after it.
               setView(function (previous) {
                 return Object.assign({}, previous, {
                   createBusy: false,
@@ -6996,7 +7000,6 @@ window.__ModuleLoader__.load({
                   notice: t('githubIssueCreated').replace('{n}', String(Number(created.number) || 0))
                 })
               })
-              loadIssues(repoName, 'open', { page: 1 })
               return
             }
             setView(function (previous) {
@@ -7717,6 +7720,7 @@ window.__ModuleLoader__.load({
             actionAbort.current = null
             if (!alive.current) return
             if (result && result.ok === true) {
+              loadRuns(repoName, { page: 1, keepDetail: true })
               setView(function (previous) {
                 return Object.assign({}, previous, {
                   actionBusy: 0,
@@ -7724,7 +7728,6 @@ window.__ModuleLoader__.load({
                   notice: t(wanted === 'cancel' ? 'githubRunCancelled' : 'githubRunQueued')
                 })
               })
-              loadRuns(repoName, { page: 1, keepDetail: true })
               return
             }
             setView(function (previous) {
@@ -9099,6 +9102,7 @@ window.__ModuleLoader__.load({
         abortRepoDetail()
         setDetailPending(true)
         setDetailError('')
+        setStarError('')
         var detailParams = [{ key: 'name', value: name }]
         if (force === true) detailParams.push({ key: 'fresh', value: '1' })
         detailAbort.current = requestJson(
@@ -9135,6 +9139,12 @@ window.__ModuleLoader__.load({
       }
 
       function closeRepoDetail() {
+        try {
+          if (starAbort.current) starAbort.current()
+        } catch (error) {
+          /* ignore */
+        }
+        starAbort.current = null
         if (!detailOpen) return
         abortRepoDetail()
         try {
@@ -9185,8 +9195,20 @@ window.__ModuleLoader__.load({
             if (!alive.current) return
             setStarBusy(false)
             if (result && result.ok === true) {
+              // The detail dialog is served from a 60s cache, so patch the cached
+              // payload too or reopening the repo would show the old star state.
+              var hit = detailCache.current[name]
+              if (hit && hit.data && hit.data.repo) {
+                detailCache.current[name] = {
+                  at: hit.at,
+                  data: Object.assign({}, hit.data, {
+                    repo: Object.assign({}, hit.data.repo, { starred: result.starred === true })
+                  })
+                }
+              }
               setDetailData(function (previous) {
                 if (!previous || !previous.repo) return previous
+                if (toText(previous.repo.fullName) !== name) return previous
                 return Object.assign({}, previous, {
                   repo: Object.assign({}, previous.repo, { starred: result.starred === true })
                 })
@@ -13827,6 +13849,9 @@ window.__ModuleLoader__.load({
 
       function apply(ref, pop) {
         act(STASH_APPLY_URL, { ref: ref, pop: pop === true }, 'apply:' + ref, function (result) {
+          // Stash indices shift after apply/pop, so drop the open preview.
+          setPreviewRef('')
+          setPreview(null)
           setNotice(toText(t(pop ? 'stashPopped' : 'stashApplied')).replace('{ref}', toText(result.ref)))
         })
       }
@@ -13838,6 +13863,8 @@ window.__ModuleLoader__.load({
         }
         act(STASH_DROP_URL, { ref: ref }, 'drop:' + ref, function (result) {
           setConfirm('')
+          setPreviewRef('')
+          setPreview(null)
           setNotice(toText(t('stashDropped')).replace('{ref}', toText(result.ref)))
         })
       }
@@ -14289,7 +14316,7 @@ window.__ModuleLoader__.load({
             if (result && result.ok === true) {
               setMergeNotice(toText(t(result.fastForward ? 'mergeFastForward' : 'mergeDone')).replace('{branch}', name))
               try {
-                if (typeof props.onSwitched === 'function') props.onSwitched()
+                if (typeof props.onSwitched === 'function') props.onSwitched(toText(result.current) || name)
               } catch (error) {
                 /* ignore */
               }
