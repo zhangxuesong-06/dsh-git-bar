@@ -619,6 +619,17 @@ check(
   'GitHub read single-flight missing',
 )
 check(
+  'host+client: issues can be created and commented on',
+  /async function githubIssueCreate/.test(host)
+    && /step === 'issue\/create'/.test(host)
+    && /step === 'issue\/comment'/.test(host)
+    && /function submitIssueCreate/.test(client)
+    && /function submitIssueComment/.test(client)
+    && /githubIssueNew/.test(client)
+    && /githubIssueTitlePlaceholder/.test(client),
+  'issue create/comment missing',
+)
+check(
   'host+client: Actions runs can be re-run or cancelled',
   /async function githubActionRunAction/.test(host)
     && /GITHUB_RUN_ACTIONS/.test(host)

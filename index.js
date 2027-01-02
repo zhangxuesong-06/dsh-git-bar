@@ -4636,6 +4636,45 @@ async function githubActionsRunDetail(ctx, fullName, requestedRunId) {
   }
 }
 
+/** Open a new issue in one repository and return its summary. */
+async function githubIssueCreate(ctx, payload = {}) {
+  const access = await githubAccessToken(ctx)
+  if (!access.token) return { ok: false, reason: access.reason ?? 'not-signed-in', detail: access.detail ?? '' }
+  const name = githubRepoSlug(payload.name)
+  if (name === '') return { ok: false, reason: 'bad-repo' }
+  const title = typeof payload.title === 'string' ? payload.title.trim() : ''
+  if (title === '') return { ok: false, reason: 'bad-title' }
+  if (title.length > 256) return { ok: false, reason: 'title-too-long' }
+  const body = typeof payload.body === 'string' ? payload.body.trim() : ''
+  if (body.length > GITHUB_PR_COMMENT_MAX) return { ok: false, reason: 'body-too-long' }
+  const encoded = name.split('/').map((part) => encodeURIComponent(part)).join('/')
+  const result = await githubRequest(`/repos/${encoded}/issues`, {
+    token: access.token,
+    method: 'POST',
+    body: body === '' ? { title } : { title, body },
+  })
+  if (!result.ok) {
+    return {
+      ok: false,
+      reason: result.status === 404 ? 'bad-repo' : (result.reason ?? 'http-error'),
+      detail: result.detail ?? '',
+      status: result.status ?? 0,
+    }
+  }
+  const data = result.data && typeof result.data === 'object' ? result.data : {}
+  return {
+    ok: true,
+    repo: name,
+    issue: {
+      number: Number(data.number) || 0,
+      title: asText(data.title),
+      state: asText(data.state),
+      createdAt: asText(data.created_at),
+      htmlUrl: asText(data.html_url),
+    },
+  }
+}
+
 /** Publish one comment on a pull request or issue and return the created row. */
 async function githubPrComment(ctx, payload = {}) {
   const access = await githubAccessToken(ctx)
@@ -7008,6 +7047,24 @@ async function handle(ctx, req, res) {
           return
         }
         send(200, await githubActionRunAction(ctx, payload))
+        return
+      }
+      if (step === 'issue/create') {
+        const payload = await readPrPayload(req)
+        if (payload.__tooLarge === true) {
+          send(200, { ok: false, reason: 'payload-too-large' })
+          return
+        }
+        send(200, await githubIssueCreate(ctx, payload))
+        return
+      }
+      if (step === 'issue/comment') {
+        const payload = await readPrPayload(req)
+        if (payload.__tooLarge === true) {
+          send(200, { ok: false, reason: 'payload-too-large' })
+          return
+        }
+        send(200, await githubPrComment(ctx, payload))
         return
       }
       if (step === 'pr/state') {

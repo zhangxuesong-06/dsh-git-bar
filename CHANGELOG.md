@@ -3,6 +3,20 @@
 本文件记录面向使用者的版本变化。工程细节与踩坑记录见 [`docs/WORKLOG.md`](docs/WORKLOG.md)。
 版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.5.0] - 2027-01-02
+
+### 新增
+
+- **Issues 板块可写**（MINOR：新增写操作入口）：
+  - 工具条新增「新建 Issue」：标题（≤256）+ 可选 Markdown 描述，创建成功后收起表单、刷新列表并提示
+    「已创建 Issue #N」；
+  - Issue 详情底部新增评论框，发表后重新拉取该 Issue 详情，评论立即出现。
+- Host：新增 `POST /dsh-git-bar/github/issue/create`（`{ name, title, body }`，空标题 `bad-title`、
+  超长标题 `title-too-long`、超长正文 `body-too-long`）与 `POST /dsh-git-bar/github/issue/comment`
+  （复用评论处理器，空正文 `bad-message`）。
+- 测试：pulls 新增建 Issue 的标题/正文、返回映射、空标题、超长标题、Issue 评论、空评论六项；
+  契约测试补两条 Host 路由与新建/评论函数检查；17 个测试文件全过。
+
 ## [2.4.0] - 2027-01-02
 
 ### 新增

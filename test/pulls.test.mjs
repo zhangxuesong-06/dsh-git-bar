@@ -846,6 +846,39 @@ check('pr comment: non-numeric PR number is rejected', badNumberComment.ok === f
 queued(() => json({ message: 'Not Found' }, { status: 404 }))
 const missingPrComment = await ask('/dsh-git-bar/github/pr/comment', 'POST', { name: 'o/r', number: 77, body: 'hi' })
 check('pr comment: missing PR maps to pr-not-found', missingPrComment.ok === false && missingPrComment.reason === 'pr-not-found', JSON.stringify(missingPrComment))
+// ── Issue create / comment ───────────────────────────────────────────────
+queued((url, init) => {
+  const payload = JSON.parse(init.body)
+  check(
+    'issue create: posts title and body to the issues endpoint',
+    url === 'https://api.github.com/repos/o/r/issues' && init.method === 'POST' && payload.title === 'Bug: x' && payload.body === 'Steps\n1. a',
+    url + ' ' + init.body,
+  )
+  return json({ number: 12, title: 'Bug: x', state: 'open', created_at: '2026-01-02T02:00:00Z', html_url: 'https://github.com/o/r/issues/12' }, { status: 201 })
+})
+const createdIssue = await ask('/dsh-git-bar/github/issue/create', 'POST', { name: 'o/r', title: '  Bug: x  ', body: ' Steps\n1. a ' })
+check(
+  'issue create: created issue is mapped',
+  createdIssue.ok === true && createdIssue.issue.number === 12 && createdIssue.issue.htmlUrl === 'https://github.com/o/r/issues/12',
+  JSON.stringify(createdIssue),
+)
+const issueNoTitle = await ask('/dsh-git-bar/github/issue/create', 'POST', { name: 'o/r', title: '   ' })
+check('issue create: blank title is rejected', issueNoTitle.ok === false && issueNoTitle.reason === 'bad-title', JSON.stringify(issueNoTitle))
+const issueLongTitle = await ask('/dsh-git-bar/github/issue/create', 'POST', { name: 'o/r', title: 'x'.repeat(257) })
+check('issue create: oversized title is rejected', issueLongTitle.ok === false && issueLongTitle.reason === 'title-too-long', JSON.stringify(issueLongTitle))
+queued((url, init) => {
+  check(
+    'issue comment: posts to the issue comments endpoint',
+    url === 'https://api.github.com/repos/o/r/issues/12/comments' && init.method === 'POST' && JSON.parse(init.body).body === 'thanks',
+    url + ' ' + init.body,
+  )
+  return json({ id: 91, user: { login: 'octo' }, body: 'thanks', created_at: '', html_url: '' }, { status: 201 })
+})
+const issueComment = await ask('/dsh-git-bar/github/issue/comment', 'POST', { name: 'o/r', number: 12, body: 'thanks' })
+check('issue comment: succeeds through the shared comment handler', issueComment.ok === true && issueComment.comment.id === 91, JSON.stringify(issueComment))
+const issueCommentEmpty = await ask('/dsh-git-bar/github/issue/comment', 'POST', { name: 'o/r', number: 12, body: '' })
+check('issue comment: blank body is rejected', issueCommentEmpty.ok === false && issueCommentEmpty.reason === 'bad-message', JSON.stringify(issueCommentEmpty))
+
 // ── PR review ────────────────────────────────────────────────────────────
 queued((url, init) => {
   check(

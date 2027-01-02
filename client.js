@@ -271,6 +271,13 @@ window.__ModuleLoader__.load({
       githubIssueDetails: '详情',
       githubIssueHide: '收起',
       githubIssueNoBody: '没有描述',
+      githubIssueNew: '新建 Issue',
+      githubIssueTitlePlaceholder: 'Issue 标题',
+      githubIssueBodyPlaceholder: '描述（可选，支持 Markdown）',
+      githubIssueCreateAction: '创建 Issue',
+      githubIssueCreating: '创建中…',
+      githubIssueCreateFail: '创建 Issue 失败（需要 repo 写权限）',
+      githubIssueCreated: '已创建 Issue #{n}',
       githubIssueNotFound: 'Issue 不存在',
       githubNotAnIssue: '该编号不是 Issue',
       githubIssueCommentsTitle: '评论',
@@ -1036,6 +1043,13 @@ window.__ModuleLoader__.load({
       githubIssueDetails: 'Details',
       githubIssueHide: 'Hide',
       githubIssueNoBody: 'No description',
+      githubIssueNew: 'New issue',
+      githubIssueTitlePlaceholder: 'Issue title',
+      githubIssueBodyPlaceholder: 'Description (optional, Markdown supported)',
+      githubIssueCreateAction: 'Create issue',
+      githubIssueCreating: 'Creating…',
+      githubIssueCreateFail: 'Could not create the issue (repo write access required)',
+      githubIssueCreated: 'Created issue #{n}',
       githubIssueNotFound: 'Issue not found',
       githubNotAnIssue: 'That number is not an issue',
       githubIssueCommentsTitle: 'Comments',
@@ -6771,6 +6785,14 @@ window.__ModuleLoader__.load({
         issueDetail: null,
         issueDetailPending: false,
         issueDetailError: '',
+        createOpen: false,
+        createTitle: '',
+        createBody: '',
+        createBusy: false,
+        createError: '',
+        commentDraft: '',
+        commentBusy: false,
+        commentError: '',
         notice: ''
       })
       var view = viewHook[0]
@@ -6778,6 +6800,7 @@ window.__ModuleLoader__.load({
       var alive = useRef(true)
       var abort = useRef(null)
       var detailAbort = useRef(null)
+      var issueActionAbort = useRef(null)
 
       function loadIssues(fullName, requestedState, options) {
         var name = toText(fullName)
@@ -6855,6 +6878,95 @@ window.__ModuleLoader__.load({
                 issues: append ? previous.issues : [],
                 error: toText(result && result.reason) || 'error',
                 detail: githubDetailText(result && result.detail)
+              })
+            })
+          }
+        )
+      }
+
+      function submitIssueCreate() {
+        var title = toText(view.createTitle).trim()
+        if (!title || view.createBusy) return
+        if (title.length > 256) {
+          setView(function (previous) {
+            return Object.assign({}, previous, { createError: 'title-too-long' })
+          })
+          return
+        }
+        setView(function (previous) {
+          return Object.assign({}, previous, { createBusy: true, createError: '' })
+        })
+        issueActionAbort.current = requestJson(
+          GITHUB_BASE + '/issue/create',
+          {
+            method: 'POST',
+            body: JSON.stringify({ name: repoName, title: title, body: toText(view.createBody).trim() })
+          },
+          function (result) {
+            issueActionAbort.current = null
+            if (!alive.current) return
+            if (result && result.ok === true) {
+              var created = result.issue || {}
+              setView(function (previous) {
+                return Object.assign({}, previous, {
+                  createBusy: false,
+                  createError: '',
+                  createOpen: false,
+                  createTitle: '',
+                  createBody: '',
+                  notice: t('githubIssueCreated').replace('{n}', String(Number(created.number) || 0))
+                })
+              })
+              loadIssues(repoName, 'open', { page: 1 })
+              return
+            }
+            setView(function (previous) {
+              return Object.assign({}, previous, {
+                createBusy: false,
+                createError: toText(result && result.reason) || 'error'
+              })
+            })
+          }
+        )
+      }
+
+      function submitIssueComment(number) {
+        var text = toText(view.commentDraft).trim()
+        if (!text || view.commentBusy) return
+        if (text.length > 20000) {
+          setView(function (previous) {
+            return Object.assign({}, previous, { commentError: 'body-too-long' })
+          })
+          return
+        }
+        setView(function (previous) {
+          return Object.assign({}, previous, { commentBusy: true, commentError: '' })
+        })
+        issueActionAbort.current = requestJson(
+          GITHUB_BASE + '/issue/comment',
+          {
+            method: 'POST',
+            body: JSON.stringify({ name: repoName, number: number, body: text })
+          },
+          function (result) {
+            issueActionAbort.current = null
+            if (!alive.current) return
+            if (result && result.ok === true) {
+              setView(function (previous) {
+                return Object.assign({}, previous, {
+                  commentBusy: false,
+                  commentError: '',
+                  commentDraft: '',
+                  notice: t('githubPrCommentDone')
+                })
+              })
+              toggleIssueDetail(number)
+              return
+            }
+            setView(function (previous) {
+              return Object.assign({}, previous, {
+                commentBusy: false,
+                commentError: toText(result && result.reason) || 'error'
               })
             })
           }
@@ -6943,6 +7055,14 @@ window.__ModuleLoader__.load({
           issueDetail: null,
           issueDetailPending: false,
           issueDetailError: '',
+          createOpen: false,
+          createTitle: '',
+          createBody: '',
+          createBusy: false,
+          createError: '',
+          commentDraft: '',
+          commentBusy: false,
+          commentError: '',
           notice: ''
         })
         loadIssues(repoName, 'open', { page: 1 })
@@ -7000,6 +7120,20 @@ window.__ModuleLoader__.load({
               onClick: function () { loadIssues(repoName, view.state, { page: 1 }) }
             },
             t('githubPullsRefresh')
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'gitbar-btn gitbar-github-btn',
+              'aria-expanded': view.createOpen ? 'true' : 'false',
+              onClick: function () {
+                setView(function (previous) {
+                  return Object.assign({}, previous, { createOpen: !previous.createOpen, createError: '' })
+                })
+              }
+            },
+            t('githubIssueNew')
           )
         )
         var issueSearch = h('input', {
@@ -7014,6 +7148,70 @@ window.__ModuleLoader__.load({
             })
           }
         })
+        var issueCreateForm = view.createOpen
+          ? h(
+            'div',
+            { className: 'gitbar-pr-form', key: 'issue-create' },
+            h('input', {
+              type: 'text',
+              className: 'gitbar-pr-search',
+              value: view.createTitle,
+              placeholder: t('githubIssueTitlePlaceholder'),
+              'aria-label': t('githubIssueTitlePlaceholder'),
+              maxLength: 256,
+              disabled: view.createBusy,
+              onChange: function (event) {
+                setView(function (previous) {
+                  return Object.assign({}, previous, { createTitle: event && event.target ? event.target.value : '' })
+                })
+              }
+            }),
+            h('textarea', {
+              className: 'gitbar-pr-commentinput',
+              rows: 3,
+              value: view.createBody,
+              placeholder: t('githubIssueBodyPlaceholder'),
+              'aria-label': t('githubIssueBodyPlaceholder'),
+              disabled: view.createBusy,
+              onChange: function (event) {
+                setView(function (previous) {
+                  return Object.assign({}, previous, { createBody: event && event.target ? event.target.value : '' })
+                })
+              }
+            }),
+            view.createError
+              ? h('div', { className: 'gitbar-pr-error', role: 'alert' }, githubLoadErrorText(t, view.createError, 'githubIssueCreateFail'))
+              : null,
+            h(
+              'div',
+              { className: 'gitbar-pr-commentactions' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn gitbar-github-primary',
+                  disabled: view.createBusy || toText(view.createTitle).trim() === '',
+                  onClick: submitIssueCreate
+                },
+                view.createBusy ? t('githubIssueCreating') : t('githubIssueCreateAction')
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'gitbar-btn',
+                  disabled: view.createBusy,
+                  onClick: function () {
+                    setView(function (previous) {
+                      return Object.assign({}, previous, { createOpen: false, createError: '' })
+                    })
+                  }
+                },
+                t('cancel')
+              )
+            )
+          )
+          : null
         var issueList = null
         if (view.pending) {
           issueList = h('div', { className: 'gitbar-repo-hint', key: 'issues-loading' }, t('loading'))
@@ -7187,6 +7385,48 @@ window.__ModuleLoader__.load({
                                   h('div', { className: 'gitbar-repo-hint', key: 'issue-comments-empty' }, t('githubIssueNoComments'))
                                 )
                               }
+                              detailParts.push(
+                                h(
+                                  'div',
+                                  { className: 'gitbar-pr-commentform', key: 'issue-comment-form' },
+                                  h('textarea', {
+                                    className: 'gitbar-pr-commentinput',
+                                    rows: 3,
+                                    value: view.commentDraft,
+                                    placeholder: t('githubPrCommentPlaceholder'),
+                                    'aria-label': t('githubPrCommentPlaceholder'),
+                                    disabled: view.commentBusy,
+                                    onChange: function (event) {
+                                      setView(function (previous) {
+                                        return Object.assign({}, previous, {
+                                          commentDraft: event && event.target ? event.target.value : ''
+                                        })
+                                      })
+                                    }
+                                  }),
+                                  view.commentError
+                                    ? h(
+                                      'div',
+                                      { className: 'gitbar-pr-error', role: 'alert' },
+                                      githubLoadErrorText(t, view.commentError, 'githubPrCommentFail')
+                                    )
+                                    : null,
+                                  h(
+                                    'div',
+                                    { className: 'gitbar-pr-commentactions' },
+                                    h(
+                                      'button',
+                                      {
+                                        type: 'button',
+                                        className: 'gitbar-btn gitbar-github-primary',
+                                        disabled: view.commentBusy || toText(view.commentDraft).trim() === '',
+                                        onClick: function () { submitIssueComment(number) }
+                                      },
+                                      view.commentBusy ? t('githubPrCommentBusy') : t('githubPrCommentSubmit')
+                                    )
+                                  )
+                                )
+                              )
                               return h('div', { className: 'gitbar-pr-comments' }, detailParts)
                             })()
                             : null
@@ -7218,6 +7458,7 @@ window.__ModuleLoader__.load({
           issueHead,
           view.notice ? h('div', { className: 'gitbar-pr-notice', role: 'status' }, view.notice) : null,
           issueSearch,
+          issueCreateForm,
           issueList,
           issueMore
         )
@@ -12123,6 +12364,7 @@ window.__ModuleLoader__.load({
       '.gitbar-pr-check-pending{color:var(--dsw-alias-state-warn-primary)}',
       '.gitbar-pr-comments{display:flex;flex-direction:column;gap:3px}',
       '.gitbar-pr-commentform{display:flex;flex-direction:column;gap:4px;margin-top:6px}',
+      '.gitbar-pr-form{display:flex;flex-direction:column;gap:4px;padding:6px 0 2px}',
       '.gitbar-pr-commentinput{width:100%;box-sizing:border-box;resize:vertical;min-height:56px;padding:6px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;line-height:1.5}',
       '.gitbar-pr-commentinput:disabled{opacity:.6}',
       '.gitbar-pr-commentactions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}',
